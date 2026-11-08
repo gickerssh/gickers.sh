@@ -6,7 +6,7 @@ namespace App\Tests\Integration\Repo\Git;
 
 use App\Repo\Domain\Git\GitRepository;
 use App\Repo\Infrastructure\Git\GitRepositoryReader;
-use App\Repo\Infrastructure\Git\GitRepositoryWriter;
+use App\Tests\GitTestHelper;
 use App\Shared\Domain\Exception\InvalidInput;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -24,14 +24,14 @@ final class GitRepositoryReaderTest extends TestCase
         $this->reader = new GitRepositoryReader();
 
         // Target codes.sh.src as existing populated git repo, or create a fixture repo
-        $srcPath = dirname(__DIR__, 5).'/codes.sh.src';
-        if (is_dir($srcPath.'/.git')) {
+        $srcPath = dirname(__DIR__, 5) . '/codes.sh.src';
+        if (is_dir($srcPath . '/.git')) {
             $this->testRepoPath = $srcPath;
         } else {
             // Fallback fixture repository
             $this->testRepoPath = $this->createTempDir('test_git_reader_');
             exec(sprintf('cd %s && git init -b main && git config user.email "test@example.com" && git config user.name "Tester"', escapeshellarg($this->testRepoPath)));
-            file_put_contents($this->testRepoPath.'/README.md', "# Test Repo\nHello world\n");
+            file_put_contents($this->testRepoPath . '/README.md', "# Test Repo\nHello world\n");
             exec(sprintf('cd %s && git add README.md && git commit -m "initial commit"', escapeshellarg($this->testRepoPath)));
         }
     }
@@ -48,7 +48,7 @@ final class GitRepositoryReaderTest extends TestCase
 
     private function createTempDir(string $prefix = 'reader_test_'): string
     {
-        $path = sys_get_temp_dir().'/'.$prefix.uniqid('', true);
+        $path = sys_get_temp_dir() . '/' . $prefix . uniqid('', true);
         mkdir($path, 0755, true);
         $this->tempDirs[] = $path;
 
@@ -142,13 +142,13 @@ final class GitRepositoryReaderTest extends TestCase
     public function testReadmeDiscoversReadmeMd(): void
     {
         $dir = $this->createTempDir('readme_md_');
-        $writer = new GitRepositoryWriter();
+
 
         // Bare repo
         (new Process(['git', 'init', '--bare', '-b', 'main', $dir]))->mustRun();
         $repo = $this->reader->openRepository($dir);
 
-        $writer->writeFile($repo, 'main', 'README.md', "# My Project\nDocumentation here.\n", 'add readme', 'Tester', 'test@codes.sh');
+        GitTestHelper::writeFile($repo, 'main', 'README.md', "# My Project\nDocumentation here.\n", 'add readme', 'Tester', 'test@codes.sh');
 
         $readme = $this->reader->readme($repo, 'main');
         $this->assertNotNull($readme);
@@ -159,12 +159,12 @@ final class GitRepositoryReaderTest extends TestCase
     public function testReadmeDiscoversCaseInsensitiveReadmeTxt(): void
     {
         $dir = $this->createTempDir('readme_txt_');
-        $writer = new GitRepositoryWriter();
+
 
         (new Process(['git', 'init', '--bare', '-b', 'main', $dir]))->mustRun();
         $repo = $this->reader->openRepository($dir);
 
-        $writer->writeFile($repo, 'main', 'readme.txt', "Plain text readme\n", 'add txt readme', 'Tester', 'test@codes.sh');
+        GitTestHelper::writeFile($repo, 'main', 'readme.txt', "Plain text readme\n", 'add txt readme', 'Tester', 'test@codes.sh');
 
         $readme = $this->reader->readme($repo, 'main');
         $this->assertNotNull($readme);
@@ -175,13 +175,13 @@ final class GitRepositoryReaderTest extends TestCase
     public function testReadmePrefersReadmeMdOverTxt(): void
     {
         $dir = $this->createTempDir('readme_multi_');
-        $writer = new GitRepositoryWriter();
+
 
         (new Process(['git', 'init', '--bare', '-b', 'main', $dir]))->mustRun();
         $repo = $this->reader->openRepository($dir);
 
-        $writer->writeFile($repo, 'main', 'README.txt', "txt version\n", 'add txt', 'Tester', 'test@codes.sh');
-        $writer->writeFile($repo, 'main', 'README.md', "markdown version\n", 'add md', 'Tester', 'test@codes.sh');
+        GitTestHelper::writeFile($repo, 'main', 'README.txt', "txt version\n", 'add txt', 'Tester', 'test@codes.sh');
+        GitTestHelper::writeFile($repo, 'main', 'README.md', "markdown version\n", 'add md', 'Tester', 'test@codes.sh');
 
         $readme = $this->reader->readme($repo, 'main');
         $this->assertNotNull($readme);
@@ -192,12 +192,12 @@ final class GitRepositoryReaderTest extends TestCase
     public function testReadmeReturnsNullWhenNoReadmeExists(): void
     {
         $dir = $this->createTempDir('readme_none_');
-        $writer = new GitRepositoryWriter();
+
 
         (new Process(['git', 'init', '--bare', '-b', 'main', $dir]))->mustRun();
         $repo = $this->reader->openRepository($dir);
 
-        $writer->writeFile($repo, 'main', 'src/Main.php', "<?php\n", 'add code', 'Tester', 'test@codes.sh');
+        GitTestHelper::writeFile($repo, 'main', 'src/Main.php', "<?php\n", 'add code', 'Tester', 'test@codes.sh');
 
         $readme = $this->reader->readme($repo, 'main');
         $this->assertNull($readme);
@@ -210,12 +210,12 @@ final class GitRepositoryReaderTest extends TestCase
      */
     public static function optionLikeRevisionCalls(): iterable
     {
-        yield 'show' => [static fn (GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->show($repo, $rev)];
-        yield 'commits' => [static fn (GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->getCommits($repo, $rev)];
-        yield 'diff' => [static fn (GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->getDiff($repo, $rev)];
-        yield 'tree' => [static fn (GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->getTree($repo, $rev)];
-        yield 'blame' => [static fn (GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->getBlame($repo, $rev, 'a.txt')];
-        yield 'recursive-tree' => [static fn (GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->getRecursiveTree($repo, $rev)];
+        yield 'show' => [static fn(GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->show($repo, $rev)];
+        yield 'commits' => [static fn(GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->getCommits($repo, $rev)];
+        yield 'diff' => [static fn(GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->getDiff($repo, $rev)];
+        yield 'tree' => [static fn(GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->getTree($repo, $rev)];
+        yield 'blame' => [static fn(GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->getBlame($repo, $rev, 'a.txt')];
+        yield 'recursive-tree' => [static fn(GitRepositoryReader $r, GitRepository $repo, string $rev) => $r->getRecursiveTree($repo, $rev)];
     }
 
     #[DataProvider('optionLikeRevisionCalls')]
@@ -224,11 +224,11 @@ final class GitRepositoryReaderTest extends TestCase
         $dir = $this->createTempDir('reader_inject_');
         (new Process(['git', 'init', '--bare', '-b', 'main', $dir]))->mustRun();
         $repo = $this->reader->openRepository($dir);
-        (new GitRepositoryWriter())->writeFile($repo, 'main', 'a.txt', "a\n", 'add', 'Tester', 'test@codes.sh');
-        $target = $this->createTempDir('reader_inject_out_').'/written';
+        GitTestHelper::writeFile($repo, 'main', 'a.txt', "a\n", 'add', 'Tester', 'test@codes.sh');
+        $target = $this->createTempDir('reader_inject_out_') . '/written';
 
         try {
-            $call($this->reader, $repo, '--output='.$target);
+            $call($this->reader, $repo, '--output=' . $target);
             $this->fail('option-like revision was accepted');
         } catch (InvalidInput) {
         }
@@ -241,7 +241,7 @@ final class GitRepositoryReaderTest extends TestCase
         $dir = $this->createTempDir('reader_show_');
         (new Process(['git', 'init', '--bare', '-b', 'main', $dir]))->mustRun();
         $repo = $this->reader->openRepository($dir);
-        (new GitRepositoryWriter())->writeFile($repo, 'main', '-dash.txt', "dash line\n", 'add dash file', 'Tester', 'test@codes.sh');
+        GitTestHelper::writeFile($repo, 'main', '-dash.txt', "dash line\n", 'add dash file', 'Tester', 'test@codes.sh');
 
         $this->assertStringContainsString('add dash file', (string) $this->reader->show($repo, 'main'));
         $this->assertStringNotContainsString('add dash file', (string) $this->reader->show($repo, 'main~0', patchOnly: true));
@@ -257,13 +257,12 @@ final class GitRepositoryReaderTest extends TestCase
         $dir = $this->createTempDir('reader_recursive_tree_');
         (new Process(['git', 'init', '--bare', '-b', 'main', $dir]))->mustRun();
         $repo = $this->reader->openRepository($dir);
-        $writer = new GitRepositoryWriter();
-        $writer->writeFile($repo, 'main', 'README.md', "# Root\n", 'add readme', 'Tester', 'test@codes.sh');
-        $writer->writeFile($repo, 'main', 'src/Service/Calculator.php', "<?php\n", 'add calc', 'Tester', 'test@codes.sh');
-        $writer->writeFile($repo, 'main', 'tests/Unit/CalculatorTest.php', "<?php\n", 'add test', 'Tester', 'test@codes.sh');
+        GitTestHelper::writeFile($repo, 'main', 'README.md', "# Root\n", 'add readme', 'Tester', 'test@codes.sh');
+        GitTestHelper::writeFile($repo, 'main', 'src/Service/Calculator.php', "<?php\n", 'add calc', 'Tester', 'test@codes.sh');
+        GitTestHelper::writeFile($repo, 'main', 'tests/Unit/CalculatorTest.php', "<?php\n", 'add test', 'Tester', 'test@codes.sh');
 
         $entries = $this->reader->getRecursiveTree($repo, 'main');
-        $paths = array_map(static fn ($e): string => $e->path, $entries);
+        $paths = array_map(static fn($e): string => $e->path, $entries);
 
         $this->assertSame([
             'README.md',

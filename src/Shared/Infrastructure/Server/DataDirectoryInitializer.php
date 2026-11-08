@@ -58,9 +58,7 @@ final readonly class DataDirectoryInitializer
 
         SH;
 
-    public function __construct(private ServerSettings $settings)
-    {
-    }
+    public function __construct(private ServerSettings $settings) {}
 
     public function initialize(): void
     {
@@ -68,10 +66,9 @@ final readonly class DataDirectoryInitializer
             $this->settings->dataPath => 0o755,
             $this->settings->sshPath() => 0o700,
             $this->settings->hooksPath() => 0o755,
-            $this->settings->dataPath.'/log' => 0o755,
+            $this->settings->dataPath . '/log' => 0o755,
             $this->settings->reposPath() => 0o755,
             $this->settings->lfsPath() => 0o755,
-            $this->settings->codeIntelPath() => 0o755,
         ];
         foreach ($dirs as $dir => $mode) {
             if (!is_dir($dir) && !mkdir($dir, $mode, true) && !is_dir($dir)) {
@@ -79,7 +76,7 @@ final readonly class DataDirectoryInitializer
             }
         }
 
-        $sample = $this->settings->hooksPath().'/update.sample';
+        $sample = $this->settings->hooksPath() . '/update.sample';
         if (!is_file($sample)) {
             if (false === file_put_contents($sample, self::UPDATE_HOOK_SAMPLE)) {
                 throw new \RuntimeException(sprintf('Failed to write "%s"', $sample));

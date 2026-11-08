@@ -106,7 +106,6 @@ final class CommandCatalog
         $root->addChild($this->leaf('help [command]', 'Help about any command'));
         $root->addChild($this->leaf('info', 'Show your info'));
         $root->addChild($this->leaf('jwt [repository1 repository2...]', 'Generate a JSON Web Token'));
-        $root->addChild($this->pullRequests());
         $root->addChild($this->pubkey());
         $root->addChild($this->repo());
         $root->addChild($this->leaf('set-username USERNAME', 'Set your username'));
@@ -117,36 +116,6 @@ final class CommandCatalog
         return $root;
     }
 
-    private function pullRequests(): CommandSpec
-    {
-        $pr = $this->group('pr', 'Manage pull requests', ['prs', 'pull-request', 'pull-requests']);
-        $pr->addChild($this->leaf('close REPOSITORY NUMBER', 'Close a pull request without merging'));
-        $pr->addChild($this->leaf('comment REPOSITORY NUMBER BODY...', 'Add a comment to a pull request'));
-        $pr->addChild($this->leaf(
-            'create REPOSITORY --head <[REPO:]BRANCH> [--base <BRANCH>] [--title <TITLE>] [--body <BODY>]',
-            'Create a new pull request',
-            '',
-            [],
-            [
-                new FlagSpec('B', 'base', 'string', 'target branch to merge into (defaults to default branch)'),
-                new FlagSpec('b', 'body', 'string', 'description/body of the pull request'),
-                new FlagSpec('H', 'head', 'string', "source branch to merge from (e.g. 'my-feature' or 'my-fork:feature')"),
-                new FlagSpec('t', 'title', 'string', 'title of the pull request'),
-            ],
-        ));
-        $pr->addChild($this->leaf('delete REPOSITORY NUMBER', 'Permanently delete a pull request', '', ['rm']));
-        $pr->addChild($this->leaf('diff REPOSITORY NUMBER', 'Show diff for a pull request'));
-        $pr->addChild($this->leaf('list REPOSITORY', 'List pull requests for a repository', '', [], [
-            new FlagSpec('s', 'status', 'string', 'filter by status (open, closed, merged, all)', '"open"'),
-        ]));
-        $pr->addChild($this->leaf('merge REPOSITORY NUMBER', 'Merge a pull request', '', [], [
-            new FlagSpec('t', 'title', 'string', 'custom merge commit title'),
-        ]));
-        $pr->addChild($this->leaf('reopen REPOSITORY NUMBER', 'Reopen a closed pull request'));
-        $pr->addChild($this->leaf('view REPOSITORY NUMBER', 'View details of a pull request'));
-
-        return $pr;
-    }
 
     private function pubkey(): CommandSpec
     {
@@ -246,7 +215,6 @@ final class CommandCatalog
             new FlagSpec('a', 'all', '', 'List all repositories'),
         ]));
         $repo->addChild($this->leaf('mirror REPOSITORY [true|false]', 'Set or get a repository mirror property'));
-        $repo->addChild($this->pullRequests());
         $repo->addChild($this->leaf('private REPOSITORY [true|false]', 'Set or get a repository private property'));
         $repo->addChild($this->leaf('project-name REPOSITORY [NAME]', 'Set or get the project name for a repository', '', ['project']));
         $repo->addChild($this->leaf('rename REPOSITORY NEW_NAME', 'Rename an existing repository', '', ['mv', 'move']));

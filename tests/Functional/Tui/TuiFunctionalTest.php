@@ -20,9 +20,10 @@ use App\Repo\Infrastructure\Git\GitRepositoryWriter;
 use App\UI\Console\Command\Admin\ReindexCodeIntelCommand;
 use App\UI\Console\Command\BrowseCommand;
 use App\UI\Console\Command\TuiCommand;
+use App\UI\Tui\AsyncLoader;
 use App\UI\Tui\Render\TermstrapRenderer;
-use App\UI\Tui\TuiPageFactory;
-use App\UI\Tui\Widget\AnsiDocumentWidget;
+use App\UI\Tui\TuiAppFactory;
+use App\UI\Tui\Widget\DocumentWidget;
 use Revolt\EventLoop;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -32,7 +33,7 @@ use Symfony\Component\Tui\Tui;
 
 final class TuiFunctionalTest extends KernelTestCase
 {
-    private TuiPageFactory $factory;
+    private TuiAppFactory $apps;
     private UserStore $userStore;
     private RepoStore $repoStore;
     private CreateRepo $createRepo;
@@ -49,7 +50,7 @@ final class TuiFunctionalTest extends KernelTestCase
         self::bootKernel();
         $container = static::getContainer();
 
-        $this->factory = $container->get(TuiPageFactory::class);
+        $this->apps = $container->get(TuiAppFactory::class);
         $this->userStore = $container->get(UserStore::class);
         $this->repoStore = $container->get(RepoStore::class);
         $this->createRepo = $container->get(CreateRepo::class);
@@ -73,7 +74,7 @@ final class TuiFunctionalTest extends KernelTestCase
 
     private function createTempDir(string $prefix = 'tui_test_'): string
     {
-        $path = sys_get_temp_dir() . '/' . $prefix . uniqid('', true);
+        $path = sys_get_temp_dir().'/'.$prefix.uniqid('', true);
         mkdir($path, 0755, true);
         $this->tempDirs[] = $path;
 
@@ -92,10 +93,10 @@ final class TuiFunctionalTest extends KernelTestCase
         );
         exec($cmd);
 
-        file_put_contents($dir . '/README.md', "# Demo Repository\n\nWelcome to demo.");
-        mkdir($dir . '/src', 0755, true);
+        file_put_contents($dir.'/README.md', "# Demo Repository\n\nWelcome to demo.");
+        mkdir($dir.'/src', 0755, true);
         file_put_contents(
-            $dir . '/src/Calculator.php',
+            $dir.'/src/Calculator.php',
             "<?php\n\nnamespace App;\n\nclass Calculator\n{\n    public function add(int \$a, int \$b): int\n    {\n        return \$a + \$b;\n    }\n}\n"
         );
 
@@ -141,10 +142,9 @@ final class TuiFunctionalTest extends KernelTestCase
         ($this->createRepo)($user, 'feed-project', false, false, 'A public project', 'feed-project');
 
         $vt = new VirtualTerminal(80, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createRoot($tui, $user);
-        $page = $this->factory->selectionPage($user);
-        $root->start($page);
+        $app = $this->apps->create($vt, $user, true);
+        $app->start($app->views()->selection());
+        $tui = $app->tui();
 
         $tui->start();
         $output = $this->tickUntilSettled($tui, $vt);
@@ -188,10 +188,9 @@ final class TuiFunctionalTest extends KernelTestCase
         $this->userStore->save($user);
 
         $vt = new VirtualTerminal(80, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createRoot($tui, $user);
-        $page = $this->factory->selectionPage($user);
-        $root->start($page);
+        $app = $this->apps->create($vt, $user, true);
+        $app->start($app->views()->selection());
+        $tui = $app->tui();
 
         $tui->start();
         $tui->tick();
@@ -245,10 +244,9 @@ final class TuiFunctionalTest extends KernelTestCase
     public function testSelectionPageHelpModal(): void
     {
         $vt = new VirtualTerminal(80, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createRoot($tui, null);
-        $page = $this->factory->selectionPage(null);
-        $root->start($page);
+        $app = $this->apps->create($vt, null, true);
+        $app->start($app->views()->selection());
+        $tui = $app->tui();
 
         $tui->start();
         $tui->tick();
@@ -304,10 +302,9 @@ final class TuiFunctionalTest extends KernelTestCase
         $this->userStore->save($user);
 
         $vt = new VirtualTerminal(80, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createBrowseRoot($tui, $user);
-        $page = $this->factory->repoPageForGit($user, $git);
-        $root->start($page);
+        $app = $this->apps->create($vt, $user, false);
+        $app->start($app->views()->repoForGit($git));
+        $tui = $app->tui();
 
         $tui->start();
         // Tab 1: Readme (renders spinner first, then resolves README)
@@ -327,13 +324,11 @@ final class TuiFunctionalTest extends KernelTestCase
         $tui->tick();
         $vt->simulateInput("\r");
         $output = $this->tickUntilSettled($tui, $vt);
-        $this->assertStringContainsString('Loading files...', $output);
         $this->assertStringContainsString('Calculator.php', $output);
 
         // Open Calculator.php
         $vt->simulateInput("\r");
         $output = $this->tickUntilSettled($tui, $vt);
-        $this->assertStringContainsString('Loading src/Calculator.php...', $output);
         $plainCode = (string) preg_replace('/\e\[[0-9;]*m/', '', $output);
         $this->assertStringContainsString('class Calculator', $plainCode);
         $this->assertStringContainsString('public function add', $plainCode);
@@ -368,16 +363,16 @@ final class TuiFunctionalTest extends KernelTestCase
 
         // Cmd/Ctrl+click navigation: a modified click on the definition symbol
         // (source line 7 / body row 7) lists references, mirroring Go symbolNavCmds.
-        $filesTab = $page->activeTab();
-        $this->assertTrue($filesTab->onClick(7, 10, true));
-        $page->sync();
-        $tui->requestRender();
+        // Body row 7 is terminal row 13 (margin + 2 header rows + 2 tab-bar rows), inner col 10 is x=13.
+        $vt->simulateInput("\e[<16;13;13M"); // Ctrl+left click
         $output = $this->tickUntilSettled($tui, $vt);
         $this->assertStringContainsString('1 reference(s)', $output);
-        // A plain (non-nav) click on the same cell does not trigger navigation.
-        $this->assertFalse($filesTab->onClick(7, 10, false));
         $vt->simulateInput("\x1b"); // close references
-        $tui->tick();
+        $this->tickUntilSettled($tui, $vt);
+        // A plain (non-nav) click on the same cell does not trigger navigation.
+        $vt->simulateInput("\e[<0;13;13M");
+        $output = $this->tickUntilSettled($tui, $vt);
+        $this->assertStringNotContainsString('1 reference(s)', $output);
 
         // Exit file viewer with Esc
         $vt->simulateInput("\x1b");
@@ -386,13 +381,11 @@ final class TuiFunctionalTest extends KernelTestCase
         // Test Commits tab
         $vt->simulateInput("\t");
         $output = $this->tickUntilSettled($tui, $vt);
-        $this->assertStringContainsString('Loading commits...', $output);
         $this->assertStringContainsString('initial commit', $output);
 
         // Test Branches tab
         $vt->simulateInput("\t");
         $output = $this->tickUntilSettled($tui, $vt);
-        $this->assertStringContainsString('Loading branches...', $output);
         $this->assertStringContainsString('main', $output);
 
         // Test Tags tab
@@ -425,10 +418,9 @@ final class TuiFunctionalTest extends KernelTestCase
         $this->userStore->save($normal);
 
         $vt = new VirtualTerminal(80, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createRoot($tui, $admin);
-        $page = $this->factory->adminPage($admin);
-        $root->start($page);
+        $app = $this->apps->create($vt, $admin, true);
+        $app->start($app->views()->admin());
+        $tui = $app->tui();
 
         $tui->start();
         $tui->tick();
@@ -462,27 +454,29 @@ final class TuiFunctionalTest extends KernelTestCase
         $tui->stop();
     }
 
-    public function testAnsiDocumentWidget(): void
+    public function testDocumentWidgetRendersAndScrolls(): void
     {
-        $renderer = new TermstrapRenderer();
-        $widget = new AnsiDocumentWidget($renderer);
-
-        $widget->setDocument('TEST.md', "# Heading\n\nParagraph with **bold** text.\nLine 3\nLine 4");
+        $vt = new VirtualTerminal(80, 2);
+        $tui = new Tui(terminal: $vt);
+        $async = new AsyncLoader($tui);
+        $tui->onTick(static fn (): bool => $async->poll());
+        $widget = new DocumentWidget(new TermstrapRenderer(), $async);
+        $tui->add($widget);
+        $tui->setFocus($widget->scrollWidget());
         $this->assertTrue($widget->isVerticallyExpanded());
-        $this->assertSame(0, $widget->getScroll());
 
-        $lines = $widget->getLines(80);
-        $this->assertNotEmpty($lines);
-        $this->assertGreaterThanOrEqual(3, $widget->lineCount(80));
+        $widget->setDocument('TEST.md', "# Heading\n\nParagraph with **bold** text.\nLine 3\nLine 4\nLine 5\nLine 6");
+        $tui->start();
+        $this->tickUntilSettled($tui, $vt);
+        $scroll = $widget->scrollWidget();
+        $this->assertGreaterThanOrEqual(3, \count($scroll->lines()));
+        $this->assertSame(0, $scroll->scroll());
 
-        $widget->setScroll(2);
-        $this->assertSame(2, $widget->getScroll());
-
-        $widget->scrollBy(1);
-        $this->assertSame(3, $widget->getScroll());
-
-        $widget->expandVertically(false);
-        $this->assertFalse($widget->isVerticallyExpanded());
+        $scroll->setScroll(1);
+        $this->assertSame(1, $scroll->scroll());
+        $tui->handleInput('k');
+        $this->assertSame(0, $scroll->scroll());
+        $tui->stop();
     }
 
     public function testBrowseCommand(): void
@@ -490,7 +484,7 @@ final class TuiFunctionalTest extends KernelTestCase
         [$dir] = $this->createFixtureRepo();
         $vt = new VirtualTerminal(80, 24);
 
-        $cmd = new BrowseCommand($this->factory, $this->gitReader, null, $vt);
+        $cmd = new BrowseCommand($this->apps, $this->gitReader, null, $vt);
         $tester = new CommandTester($cmd);
 
         EventLoop::defer(static function () use ($vt): void {
@@ -505,7 +499,7 @@ final class TuiFunctionalTest extends KernelTestCase
     {
         $vt = new VirtualTerminal(80, 24);
 
-        $cmd = new TuiCommand($this->factory, null, $vt);
+        $cmd = new TuiCommand($this->apps, null, $vt);
         $tester = new CommandTester($cmd);
 
         EventLoop::defer(static function () use ($vt): void {
@@ -541,10 +535,10 @@ final class TuiFunctionalTest extends KernelTestCase
     public function testRepoPagePullRequestsListAndMerge(): void
     {
         $container = static::getContainer();
-        $user = new User('prowner' . uniqid(), true, new \DateTimeImmutable());
+        $user = new User('prowner'.uniqid(), true, new \DateTimeImmutable());
         $this->userStore->save($user);
 
-        $repo = ($this->createRepo)($user, 'pulls-repo-' . uniqid(), false, false, 'PR testing repo');
+        $repo = ($this->createRepo)($user, 'pulls-repo-'.uniqid(), false, false, 'PR testing repo');
         $repoPath = $this->repoDirectory->pathFor($repo->name());
         $gitRepo = $this->gitReader->openRepository($repoPath);
 
@@ -560,10 +554,9 @@ final class TuiFunctionalTest extends KernelTestCase
         $this->assertSame(1, $pr->number());
 
         $vt = new VirtualTerminal(80, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createRoot($tui, $user);
-        $page = $this->factory->repoPageForName($user, $repo->nameString());
-        $root->start($page);
+        $app = $this->apps->create($vt, $user, true);
+        $app->start($app->views()->repoByName($repo->nameString()));
+        $tui = $app->tui();
 
         $tui->start();
         $this->tickUntilSettled($tui, $vt);
@@ -653,10 +646,9 @@ final class TuiFunctionalTest extends KernelTestCase
         $repo = ($this->createRepo)($user, 'settings-test-repo', false, false, 'Initial description', 'initial-project');
 
         $vt = new VirtualTerminal(80, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createRoot($tui, $user);
-        $page = $this->factory->repoPageForName($user, $repo->nameString());
-        $root->start($page);
+        $app = $this->apps->create($vt, $user, true);
+        $app->start($app->views()->repoByName($repo->nameString()));
+        $tui = $app->tui();
 
         $tui->start();
         $this->tickUntilSettled($tui, $vt);
@@ -736,10 +728,9 @@ final class TuiFunctionalTest extends KernelTestCase
         $this->userStore->save($user);
 
         $vt = new VirtualTerminal(80, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createBrowseRoot($tui, $user);
-        $page = $this->factory->repoPageForGit($user, $git);
-        $root->start($page);
+        $app = $this->apps->create($vt, $user, false);
+        $app->start($app->views()->repoForGit($git));
+        $tui = $app->tui();
 
         $tui->start();
         // First tick renders immediately with spinner frame 0 (⠋) while git ls-tree runs in background
@@ -758,9 +749,9 @@ final class TuiFunctionalTest extends KernelTestCase
     public function testFilesTabFuzzySearchFiltersAndOpensNestedFile(): void
     {
         [$dir] = $this->createFixtureRepo();
-        mkdir($dir . '/src/Deep/Nested', 0755, true);
+        mkdir($dir.'/src/Deep/Nested', 0755, true);
         file_put_contents(
-            $dir . '/src/Deep/Nested/TargetService.php',
+            $dir.'/src/Deep/Nested/TargetService.php',
             "<?php\n\nnamespace App\\Deep\\Nested;\n\nfinal class TargetService {}\n"
         );
         exec(sprintf('cd %s && git add . && git commit -m "add nested target"', escapeshellarg($dir)));
@@ -770,10 +761,9 @@ final class TuiFunctionalTest extends KernelTestCase
         $this->userStore->save($user);
 
         $vt = new VirtualTerminal(80, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createBrowseRoot($tui, $user);
-        $page = $this->factory->repoPageForGit($user, $git);
-        $root->start($page);
+        $app = $this->apps->create($vt, $user, false);
+        $app->start($app->views()->repoForGit($git));
+        $tui = $app->tui();
 
         $tui->start();
         $this->tickUntilSettled($tui, $vt);
@@ -823,7 +813,7 @@ final class TuiFunctionalTest extends KernelTestCase
         $bob = new User('bob-reviewer', false, new \DateTimeImmutable());
         $this->userStore->save($bob);
 
-        $repo = ($this->createRepo)($user, 'fuzzy-all-tabs-' . uniqid(), false, false, 'Fuzzy tabs repo');
+        $repo = ($this->createRepo)($user, 'fuzzy-all-tabs-'.uniqid(), false, false, 'Fuzzy tabs repo');
         $repoPath = $this->repoDirectory->pathFor($repo->name());
         $gitRepo = $this->gitReader->openRepository($repoPath);
 
@@ -865,10 +855,9 @@ final class TuiFunctionalTest extends KernelTestCase
         $prStore->save(new PullRequest($repo, 2, 'Rotate OAuth refresh tokens', 'Prevents replay attacks on mobile clients', 'main', str_repeat('a', 40), $repo, 'feature/oauth-refresh', str_repeat('b', 40), $bob, $now));
 
         $vt = new VirtualTerminal(100, 28);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createRoot($tui, $user);
-        $page = $this->factory->repoPageForName($user, $repo->nameString());
-        $root->start($page);
+        $app = $this->apps->create($vt, $user, true);
+        $app->start($app->views()->repoByName($repo->nameString()));
+        $tui = $app->tui();
 
         $tui->start();
         $this->tickUntilSettled($tui, $vt);
@@ -963,9 +952,9 @@ final class TuiFunctionalTest extends KernelTestCase
 
     public function testSelectionPageFeedAndMyRepositoriesFuzzySearch(): void
     {
-        $alice = new User('alice-owner-' . uniqid(), false, new \DateTimeImmutable());
+        $alice = new User('alice-owner-'.uniqid(), false, new \DateTimeImmutable());
         $this->userStore->save($alice);
-        $bob = new User('bob-owner-' . uniqid(), false, new \DateTimeImmutable());
+        $bob = new User('bob-owner-'.uniqid(), false, new \DateTimeImmutable());
         $this->userStore->save($bob);
 
         ($this->createRepo)($alice, 'alpha-engine', false, false, 'High performance physics engine', 'Alpha Engine');
@@ -973,10 +962,9 @@ final class TuiFunctionalTest extends KernelTestCase
         ($this->createRepo)($bob, 'omega-payments', false, false, 'Stripe billing gateway', 'Omega Payments');
 
         $vt = new VirtualTerminal(90, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createRoot($tui, $alice);
-        $page = $this->factory->selectionPage($alice);
-        $root->start($page);
+        $app = $this->apps->create($vt, $alice, true);
+        $app->start($app->views()->selection());
+        $tui = $app->tui();
 
         $tui->start();
         $this->tickUntilSettled($tui, $vt);
@@ -1026,10 +1014,10 @@ final class TuiFunctionalTest extends KernelTestCase
 
     public function testSelectionPageShowsFlashMessageWhenOpeningOrphanRepositoryWithoutDiskDirectory(): void
     {
-        $user = new User('orphan-tester-' . uniqid(), true, new \DateTimeImmutable());
+        $user = new User('orphan-tester-'.uniqid(), true, new \DateTimeImmutable());
         $this->userStore->save($user);
 
-        $repo = ($this->createRepo)($user, 'orphan-repo-' . uniqid(), false, false, 'An orphan test repo', 'Orphan Repo');
+        $repo = ($this->createRepo)($user, 'orphan-repo-'.uniqid(), false, false, 'An orphan test repo', 'Orphan Repo');
         $repoDiskPath = $this->repoDirectory->pathFor($repo->name());
         $this->assertTrue(is_dir($repoDiskPath));
         // Simulate the orphan state by deleting the git repository directory on disk
@@ -1037,10 +1025,9 @@ final class TuiFunctionalTest extends KernelTestCase
         $this->assertFalse(is_dir($repoDiskPath));
 
         $vt = new VirtualTerminal(90, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createRoot($tui, $user);
-        $page = $this->factory->selectionPage($user);
-        $root->start($page);
+        $app = $this->apps->create($vt, $user, true);
+        $app->start($app->views()->selection());
+        $tui = $app->tui();
 
         $tui->start();
         $this->tickUntilSettled($tui, $vt);
@@ -1078,13 +1065,12 @@ final class TuiFunctionalTest extends KernelTestCase
         // Point the repo at the fixture working tree so it opens on disk.
         $target = $this->repoDirectory->pathFor($repo->name());
         (new Process(['rm', '-rf', $target]))->run();
-        (new Process(['cp', '-R', $dir . '/.git', $target]))->run();
+        (new Process(['cp', '-R', $dir.'/.git', $target]))->run();
 
         $vt = new VirtualTerminal(80, 24);
-        $tui = new Tui(terminal: $vt);
-        $root = $this->factory->createRoot($tui, $user);
-        $page = $this->factory->selectionPage($user);
-        $root->start($page);
+        $app = $this->apps->create($vt, $user, true);
+        $app->start($app->views()->selection());
+        $tui = $app->tui();
         $tui->start();
         $this->tickUntilSettled($tui, $vt);
 
