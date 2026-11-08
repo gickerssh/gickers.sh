@@ -38,28 +38,24 @@ final readonly class ServerSettings
 
     public function reposPath(): string
     {
-        return $this->dataPath.'/repos';
+        return $this->dataPath . '/repos';
     }
 
     public function lfsPath(): string
     {
-        return $this->dataPath.'/lfs';
+        return $this->dataPath . '/lfs';
     }
 
     public function hooksPath(): string
     {
-        return $this->dataPath.'/hooks';
+        return $this->dataPath . '/hooks';
     }
 
     public function sshPath(): string
     {
-        return $this->dataPath.'/ssh';
+        return $this->dataPath . '/ssh';
     }
 
-    public function codeIntelPath(): string
-    {
-        return $this->dataPath.'/codeintel';
-    }
 
     /**
      * The SOFT_SERVE_* variables this object was built from (config/packages/codes_sh.yaml),

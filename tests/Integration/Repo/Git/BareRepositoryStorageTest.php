@@ -8,7 +8,7 @@ use App\Repo\Domain\Git\GitRepository;
 use App\Repo\Domain\RepoName;
 use App\Repo\Infrastructure\Git\BareRepositoryStorage;
 use App\Repo\Infrastructure\Git\GitRepositoryReader;
-use App\Repo\Infrastructure\Git\GitRepositoryWriter;
+use App\Tests\GitTestHelper;
 use App\Shared\Infrastructure\Config\ServerSettings;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
@@ -53,7 +53,7 @@ final class BareRepositoryStorageTest extends TestCase
 
     private function createTempDir(string $prefix = 'storage_test_'): string
     {
-        $path = sys_get_temp_dir().'/'.$prefix.uniqid('', true);
+        $path = sys_get_temp_dir() . '/' . $prefix . uniqid('', true);
         mkdir($path, 0755, true);
         $this->tempDirs[] = $path;
 
@@ -81,11 +81,11 @@ final class BareRepositoryStorageTest extends TestCase
         $this->assertSame('main', $repo->defaultBranch);
         $this->assertSame('A shiny new repository', $repo->description);
 
-        $expectedPath = $this->tempDataDir.'/repos/my-new-repo.git';
+        $expectedPath = $this->tempDataDir . '/repos/my-new-repo.git';
         $this->assertDirectoryExists($expectedPath);
-        $this->assertFileExists($expectedPath.'/HEAD');
-        $this->assertFileExists($expectedPath.'/git-daemon-export-ok');
-        $this->assertStringContainsString('A shiny new repository', (string) file_get_contents($expectedPath.'/description'));
+        $this->assertFileExists($expectedPath . '/HEAD');
+        $this->assertFileExists($expectedPath . '/git-daemon-export-ok');
+        $this->assertStringContainsString('A shiny new repository', (string) file_get_contents($expectedPath . '/description'));
     }
 
     public function testInitDuplicateThrowsException(): void
@@ -153,7 +153,7 @@ final class BareRepositoryStorageTest extends TestCase
 
         $this->storage->delete($repoName);
         $this->assertFalse($this->storage->exists($repoName));
-        $this->assertDirectoryDoesNotExist($this->tempDataDir.'/repos/doomed-repo.git');
+        $this->assertDirectoryDoesNotExist($this->tempDataDir . '/repos/doomed-repo.git');
     }
 
     public function testFork(): void
@@ -163,15 +163,14 @@ final class BareRepositoryStorageTest extends TestCase
 
         $sourceRepo = $this->storage->init($sourceName, 'main', 'Source repository');
 
-        $writer = new GitRepositoryWriter();
-        $writer->writeFile(
+        GitTestHelper::writeFile(
             repo: $sourceRepo,
             branch: 'main',
             filePath: 'greeting.txt',
             content: "Hello from source!\n",
             message: 'init source',
             authorName: 'Author',
-            authorEmail: 'author@codes.sh'
+            authorEmail: 'author@codes.sh',
         );
 
         $forkedRepo = $this->storage->fork($sourceName, $targetName, 'Forked repository');
@@ -197,9 +196,7 @@ final class BareRepositoryStorageTest extends TestCase
         (new Process(['git', 'init', '--bare', '-b', 'main', $sourceDir]))->mustRun();
 
         $reader = new GitRepositoryReader();
-        $writer = new GitRepositoryWriter();
-        $sourceRepo = $reader->openRepository($sourceDir);
-        $writer->writeFile($sourceRepo, 'main', 'file.txt', "import content\n", 'init', 'Importer', 'import@codes.sh');
+        GitTestHelper::writeFile($sourceRepo, 'main', 'file.txt', "import content\n", 'init', 'Importer', 'import@codes.sh');
 
         $targetName = RepoName::fromInput('mirrored-target');
         $mirrored = $this->storage->importMirror($sourceDir, $targetName, true);

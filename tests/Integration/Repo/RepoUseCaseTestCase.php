@@ -26,6 +26,7 @@ use App\Repo\Domain\Git\GitRepository;
 use App\Repo\Domain\Model\Repo;
 use App\Repo\Domain\RepoName;
 use App\Repo\Domain\RepoStore;
+use App\Tests\GitTestHelper;
 use App\Repo\Infrastructure\Git\BareRepositoryStorage;
 use App\Repo\Infrastructure\Git\GitRepositoryReader;
 use App\Repo\Infrastructure\Git\GitRepositoryWriter;
@@ -69,8 +70,8 @@ abstract class RepoUseCaseTestCase extends KernelTestCase
         self::bootKernel();
         $container = static::getContainer();
 
-        $this->dataPath = sys_get_temp_dir().'/repo_uc_'.uniqid('', true);
-        mkdir($this->dataPath.'/repos', 0755, true);
+        $this->dataPath = sys_get_temp_dir() . '/repo_uc_' . uniqid('', true);
+        mkdir($this->dataPath . '/repos', 0755, true);
         $this->tempDirs[] = $this->dataPath;
 
         $settings = new ServerSettings(
@@ -91,7 +92,7 @@ abstract class RepoUseCaseTestCase extends KernelTestCase
         $this->reader = new GitRepositoryReader();
         $this->storage = new BareRepositoryStorage($settings, $this->reader);
         $this->writer = new GitRepositoryWriter();
-        $this->hookInstaller = new HookInstaller($this->dataPath.'/bin/console');
+        $this->hookInstaller = new HookInstaller($this->dataPath . '/bin/console');
 
         $this->repoStore = $container->get(RepoStore::class);
         $this->collabStore = $container->get(CollaboratorStore::class);
@@ -150,7 +151,7 @@ abstract class RepoUseCaseTestCase extends KernelTestCase
     {
         $repoName = RepoName::fromInput($name);
         $gitRepo = $this->storage->init($repoName, 'main');
-        $this->writer->writeFile($gitRepo, 'main', 'README.md', "# {$name}\n", 'init', 'Tester', 'tester@codes.sh');
+        GitTestHelper::writeFile($gitRepo, 'main', 'README.md', "# {$name}\n", 'init', 'Tester', 'tester@codes.sh');
 
         return $this->storage->open($repoName);
     }
@@ -165,7 +166,7 @@ abstract class RepoUseCaseTestCase extends KernelTestCase
     protected function singleEvent(string $class): object
     {
         $matches = $this->eventsOf($class);
-        self::assertCount(1, $matches, $class.' should be emitted exactly once');
+        self::assertCount(1, $matches, $class . ' should be emitted exactly once');
 
         return $matches[0];
     }
@@ -179,7 +180,7 @@ abstract class RepoUseCaseTestCase extends KernelTestCase
      */
     protected function eventsOf(string $class): array
     {
-        return array_values(array_filter($this->events->events, static fn (object $e): bool => $e instanceof $class));
+        return array_values(array_filter($this->events->events, static fn(object $e): bool => $e instanceof $class));
     }
 
     protected function createRepoUseCase(): CreateRepo

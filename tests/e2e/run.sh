@@ -171,6 +171,7 @@ proc must {pattern code} {
 }
 spawn {*}$argv
 must "My Repositories" 1
+send "\t"
 must "demo" 2
 send "\r"
 must "hello e2e" 3
