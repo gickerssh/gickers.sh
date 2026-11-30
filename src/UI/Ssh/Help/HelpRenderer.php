@@ -506,6 +506,8 @@ final class HelpRenderer
                 'ssh', 'sshprefix', 'ssh_prefix' => $sshCommand,
                 'ssh-base', 'ssh_base', 'sshbase' => $baseSsh,
                 'http', 'httpprefix', 'http_prefix' => $httpBase,
+                'app', 'app_name', 'appname' => 'gickers.sh',
+                'server_name', 'servername' => $host,
                 default => $m[0],
             };
         }, $result);
@@ -522,8 +524,8 @@ final class HelpRenderer
 
         // 4. Resolve explicit backward-compatible placeholders
         return str_replace(
-            ['{ssh-base}', '{ssh}', '{host}', '{http}', '{username}'],
-            [$baseSsh, $sshCommand, $httpBase, $host, null !== $activeUser ? $activeUser : 'username'],
+            ['{ssh-base}', '{ssh}', '{host}', '{http}', '{username}', '{app}', '{server_name}'],
+            [$baseSsh, $sshCommand, $httpBase, $host, null !== $activeUser ? $activeUser : 'username', 'gickers.sh', $host],
             $result
         );
     }

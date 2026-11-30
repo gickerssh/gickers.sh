@@ -16,57 +16,65 @@ final class WikiContentInterpolatorTest extends TestCase
         $this->interpolator = new WikiContentInterpolator();
     }
 
-    public function testInterpolatesHostAndSshPrefix(): void
+    public function testInterpolatesHostAndSshPrefixWhilePreservingAppName(): void
     {
         $input = <<<'MD'
 # Guide
 Connect with:
 ```bash
-ssh gickers.sh repo list
-ssh alice@gickers.sh signup
+{{ ssh }} repo list
+{{ ssh }} signup {{ username|default('alice') }}
 ```
 Clone:
 ```bash
-git clone ssh://gickers.sh/my-repo.git
+git clone ssh://{{ host }}/my-repo.git
 ```
 Config:
 ```text
-Host gickers.sh
-    HostName gickers.sh
+Host {{ host }}
+    HostName {{ host }}
 ```
 DNS:
 ```text
-api.example.com.   IN   CNAME   gickers.sh.
+api.example.com.   IN   CNAME   {{ host }}.
 ```
-Welcome to **gickers.sh**!
+Welcome to **gickers.sh** on server {{ server_name }} (running application {{ app }})!
 MD;
 
-        $output = $this->interpolator->interpolate($input, 'codes.sh', 'ssh codes.sh');
+        $output = $this->interpolator->interpolate(
+            $input,
+            'vps-dyn.duckdns.org',
+            'ssh -p 2223 vps-dyn.duckdns.org',
+            2223,
+            null,
+            'My Forge'
+        );
 
-        self::assertStringContainsString('ssh codes.sh repo list', $output);
-        self::assertStringContainsString('ssh alice@codes.sh signup | bash', $output);
-        self::assertStringContainsString('git clone ssh://codes.sh/my-repo.git', $output);
-        self::assertStringContainsString('Host codes.sh', $output);
-        self::assertStringContainsString('HostName codes.sh', $output);
-        self::assertStringContainsString('api.example.com.   IN   CNAME   codes.sh.', $output);
-        self::assertStringContainsString('Welcome to **codes.sh**!', $output);
-        self::assertStringNotContainsString('gickers.sh', $output);
+        self::assertStringContainsString('ssh -p 2223 vps-dyn.duckdns.org repo list', $output);
+        self::assertStringContainsString('ssh -p 2223 vps-dyn.duckdns.org signup alice | bash', $output);
+        self::assertStringContainsString('git clone ssh://vps-dyn.duckdns.org/my-repo.git', $output);
+        self::assertStringContainsString('Host vps-dyn.duckdns.org', $output);
+        self::assertStringContainsString('HostName vps-dyn.duckdns.org', $output);
+        self::assertStringContainsString('api.example.com.   IN   CNAME   vps-dyn.duckdns.org.', $output);
+
+        // Crucial test: Software name gickers.sh in prose is PRESERVED!
+        self::assertStringContainsString('Welcome to **gickers.sh** on server My Forge (running application gickers.sh)!', $output);
     }
 
-    public function testInterpolatesNonStandardPort(): void
+    public function testInterpolatesNonStandardPortWithVariables(): void
     {
         $input = <<<'MD'
 ```bash
-ssh gickers.sh repo list
-ssh alice@gickers.sh signup
-git clone ssh://git@gickers.sh/my-repo.git
+{{ ssh }} repo list
+{{ ssh }} signup {{ username|default('alice') }}
+git clone ssh://git@{{ host }}:2222/my-repo.git
 ```
 MD;
 
         $output = $this->interpolator->interpolate($input, 'codes.sh', 'ssh -p 2222 codes.sh', 2222);
 
         self::assertStringContainsString('ssh -p 2222 codes.sh repo list', $output);
-        self::assertStringContainsString('ssh -p 2222 alice@codes.sh signup | bash', $output);
+        self::assertStringContainsString('ssh -p 2222 codes.sh signup alice | bash', $output);
         self::assertStringContainsString('git clone ssh://git@codes.sh:2222/my-repo.git', $output);
     }
 
@@ -74,25 +82,25 @@ MD;
     {
         $input = <<<'MD'
 ```bash
-ssh gickers.sh signup alice
+ssh codes.sh signup alice
 ssh -p 2223 localhost signup alice
-ssh alice@gickers.sh signup
-ssh gickers.sh signup alice -k "ssh-ed25519 AAAAC..."
+ssh alice@codes.sh signup
+ssh codes.sh signup alice -k "ssh-ed25519 AAAAC..."
 ```
 Settings should not be piped:
 ```bash
-ssh gickers.sh settings allow-signup
-ssh gickers.sh settings allow-signup true
+ssh codes.sh settings allow-signup
+ssh codes.sh settings allow-signup true
 ```
 Already piped commands should remain untouched:
 ```bash
-ssh gickers.sh signup | bash
-ssh gickers.sh signup | iex
-ssh gickers.sh signup alice | bash
-ssh gickers.sh signup alice | iex
+ssh codes.sh signup | bash
+ssh codes.sh signup | iex
+ssh codes.sh signup alice | bash
+ssh codes.sh signup alice | iex
 ```
 Claim hint in text:
-Account @alice does not exist. Claim this username with: ssh alice@gickers.sh signup
+Account @alice does not exist. Claim this username with: ssh alice@codes.sh signup
 MD;
 
         $output = $this->interpolator->interpolate($input, 'codes.sh', 'ssh codes.sh');
@@ -113,10 +121,10 @@ MD;
     {
         $input = <<<'MD'
 ```bash
-git clone https://ss_98a72bf108420f8d...@gickers.sh/alice/my-app.git
-git clone "https://token:${TOKEN}@gickers.sh/alice/my-app.git"
-curl -fsSL https://gickers.sh/alice/my-app/raw/main/config/routes.yaml
-# Username for 'https://gickers.sh': token
+git clone https://ss_98a72bf108420f8d...@{{ host }}/alice/my-app.git
+git clone "https://token:${TOKEN}@{{ host }}/alice/my-app.git"
+curl -fsSL {{ http }}/alice/my-app/raw/main/config/routes.yaml
+# Username for '{{ http }}': token
 ```
 Placeholders:
 Run `{ssh} info` on `{host}` at `{http}`.
@@ -134,7 +142,6 @@ MD;
         self::assertStringContainsString('curl -fsSL https://vps-dynamic.duckdns.org/alice/my-app/raw/main/config/routes.yaml', $output);
         self::assertStringContainsString("# Username for 'https://vps-dynamic.duckdns.org': token", $output);
         self::assertStringContainsString('Run `ssh -p 2223 vps-dynamic.duckdns.org info` on `vps-dynamic.duckdns.org` at `https://vps-dynamic.duckdns.org`.', $output);
-        self::assertStringNotContainsString('gickers.sh', $output);
     }
 
     public function testInterpolatesTwigUsernameWithAuthenticatedUser(): void
@@ -147,14 +154,14 @@ MD;
 
         $output = $this->interpolator->interpolate(
             $input,
-            'gickers.sh',
-            'ssh gickers.sh',
+            'codes.sh',
+            'ssh codes.sh',
             null,
             'charlie'
         );
 
         self::assertStringContainsString('Hello charlie!', $output);
-        self::assertStringContainsString('git clone ssh://charlie@gickers.sh/my-repo.git', $output);
+        self::assertStringContainsString('git clone ssh://charlie@codes.sh/my-repo.git', $output);
         self::assertStringContainsString('Fallback example: charlie and charlie', $output);
     }
 
@@ -169,8 +176,8 @@ MD;
 
         $output = $this->interpolator->interpolate(
             $input,
-            'gickers.sh',
-            'ssh gickers.sh',
+            'codes.sh',
+            'ssh codes.sh',
             null,
             null
         );

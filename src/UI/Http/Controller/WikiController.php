@@ -89,7 +89,7 @@ final readonly class WikiController
             }
         }
 
-        $interpolatedContent = null !== $activePage ? $this->interpolator->interpolate($activePage->content(), $host, $sshPrefix, $port, $user?->username()) : null;
+        $interpolatedContent = null !== $activePage ? $this->interpolator->interpolate($activePage->content(), $host, $sshPrefix, $port, $user?->username(), $this->settings->name ?: $host) : null;
         $renderedHtml = null !== $interpolatedContent ? $this->readmeRenderer->render($interpolatedContent) : null;
 
         return $this->htmlResponse($this->twig->render('wiki/index.html.twig', [
@@ -264,7 +264,7 @@ final readonly class WikiController
         $allPages = $this->wikiQuery->all();
         $grouped = $this->wikiQuery->groupedByCategory();
 
-        $interpolatedContent = $this->interpolator->interpolate($page->content(), $host, $sshPrefix, $port, $user?->username());
+        $interpolatedContent = $this->interpolator->interpolate($page->content(), $host, $sshPrefix, $port, $user?->username(), $this->settings->name ?: $host);
         $renderedHtml = $this->readmeRenderer->render($interpolatedContent);
 
         $prevPage = null;

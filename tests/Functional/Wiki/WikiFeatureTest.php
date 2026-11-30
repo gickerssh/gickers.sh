@@ -265,22 +265,22 @@ final class WikiFeatureTest extends KernelTestCase
         self::assertNotNull($page);
         self::assertSame('Self-Service SSH Signup & Account Registration', $page->title());
         self::assertSame('Signup', $page->category());
-        self::assertStringContainsString('signup alice | bash', $page->content());
+        self::assertStringContainsString('signup {{ username|default(\'alice\') }} | bash', $page->content());
         self::assertStringContainsString('signup | bash', $page->content());
         self::assertStringContainsString('settings allow-signup', $page->content());
 
         $show = $this->dispatchSsh('wiki show signup --raw', $this->user);
         self::assertSame(Command::SUCCESS, $show->getStatusCode());
         self::assertStringContainsString('# Self-Service SSH Signup & Account Registration', $show->getDisplay());
-        self::assertStringContainsString('signup alice | bash', $show->getDisplay());
+        self::assertStringContainsString('signup ' . $this->user->username() . ' | bash', $show->getDisplay());
 
         $webRes = $this->handleHttp(Request::create('http://codes.sh/wiki/signup', 'GET'));
         self::assertSame(200, $webRes->getStatusCode());
         $webHtml = (string) $webRes->getContent();
         self::assertStringContainsString('Self-Service SSH Signup &amp; Account Registration', $webHtml);
         self::assertStringContainsString('codes.sh', $webHtml);
-        self::assertStringContainsString('signup alice | bash', strip_tags($webHtml));
-        self::assertStringNotContainsString('gickers.sh', $webHtml);
+        self::assertStringContainsString('signup ' . $this->user->username() . ' | bash', strip_tags($webHtml));
+        self::assertStringContainsString('gickers.sh uses a', strip_tags($webHtml));
 
         $sshKeysPage = $this->wikiQuery->find('ssh-keys');
         self::assertNotNull($sshKeysPage);
@@ -321,7 +321,7 @@ final class WikiFeatureTest extends KernelTestCase
         self::assertStringContainsString('SSH Keys &amp; Permanent Agent Storage', (string) $webSshKeys->getContent());
         self::assertStringContainsString('wiki-pager', (string) $webSshKeys->getContent());
 
-        // Verify dynamic VPS domain interpolation in code blocks
+        // Verify dynamic VPS domain interpolation in code blocks while keeping app name in prose
         $dynVpsRes = $this->handleHttp(Request::create('http://vps-dynamic.duckdns.org/wiki/deploy-guide', 'GET'));
         self::assertSame(200, $dynVpsRes->getStatusCode());
         $dynHtml = (string) $dynVpsRes->getContent();
@@ -329,6 +329,7 @@ final class WikiFeatureTest extends KernelTestCase
         self::assertStringContainsString('api.example.com.   IN   CNAME   vps-dynamic.duckdns.org.', strip_tags($dynHtml));
         self::assertStringNotContainsString('ssh gickers.sh', $dynHtml);
         self::assertStringNotContainsString('ssh -p 2223 gickers.sh', $dynHtml);
+        self::assertStringContainsString('gickers.sh includes a built-in container deployment engine', strip_tags($dynHtml));
     }
 
     public function testDynamicTwigUsernameInWikiWebAndSsh(): void

@@ -9,12 +9,13 @@ final class WikiContentInterpolator
     /**
      * Interpolates wiki Markdown content so that:
      * 1. Dynamic Twig variables like `{{ username }}`, `{{ username|default('alice') }}`,
-     *    `{{ host }}`, `{{ ssh }}`, `{{ http }}` are resolved.
+     *    `{{ host }}`, `{{ ssh }}`, `{{ http }}`, `{{ app }}`, `{{ server_name }}` are resolved.
      * 2. Placeholders like `{ssh}`, `{host}`, `{http}`, `{username}`, `{ssh-base}` are resolved.
-     * 3. Code examples referencing the legacy/placeholder host (`gickers.sh`) dynamically
-     *    use the deployment host and SSH prefix.
-     * 4. Any signup command examples that were missing the required pipe (`| bash` / `| iex`)
+     * 3. Any signup command examples that were missing the required pipe (`| bash` / `| iex`)
      *    are corrected with `| bash`.
+     *
+     * Note: Does NOT blanket-replace the application name `gickers.sh` in text or prose.
+     * Dynamic host/domain interpolation is strictly driven by explicit variables (`{{ host }}`, `{{ ssh }}`).
      */
     public function interpolate(
         string $content,
@@ -22,6 +23,7 @@ final class WikiContentInterpolator
         string $sshPrefix,
         ?int $port = null,
         ?string $username = null,
+        ?string $serverName = null,
     ): string {
         $cleanHost = trim($host);
         if ('' === $cleanHost) {
@@ -34,6 +36,7 @@ final class WikiContentInterpolator
         }
 
         $cleanHttpPrefix = 'https://' . $cleanHost;
+        $cleanServerName = (null !== $serverName && '' !== trim($serverName)) ? trim($serverName) : $cleanHost;
 
         // Derive base SSH prefix without user (e.g. `ssh -p 2222 host` or `ssh host`)
         if (1 === preg_match('/^(.*?\bssh(?:\s+-[a-zA-Z0-9]+(?:\s+[^\s]+)?)*)\s+(?:([^@\s]+)@)?([^\s]+)$/', $cleanSshPrefix, $m)) {
@@ -46,7 +49,7 @@ final class WikiContentInterpolator
 
         // 1. Resolve Twig-style dynamic variables: {{ var }} and {{ var|default('...') }}
         $twigPattern = '/\{\{\s*([a-zA-Z0-9_\-]+)(?:\s*\|\s*default\(\s*(?:([\'"])(.*?)\2|([^)\'"]*))\s*\))?\s*\}\}/';
-        $content = (string) preg_replace_callback($twigPattern, static function (array $matches) use ($activeUser, $cleanHost, $cleanSshPrefix, $cleanSshBase, $cleanHttpPrefix): string {
+        $content = (string) preg_replace_callback($twigPattern, static function (array $matches) use ($activeUser, $cleanHost, $cleanSshPrefix, $cleanSshBase, $cleanHttpPrefix, $cleanServerName): string {
             $var = strtolower($matches[1]);
             $default = (isset($matches[2]) && '' !== $matches[2] && isset($matches[3])) ? $matches[3] : (isset($matches[4]) && '' !== trim($matches[4]) ? trim($matches[4]) : null);
 
@@ -56,6 +59,8 @@ final class WikiContentInterpolator
                 'ssh', 'sshprefix', 'ssh_prefix' => $cleanSshPrefix,
                 'ssh-base', 'ssh_base', 'sshbase' => $cleanSshBase,
                 'http', 'httpprefix', 'http_prefix' => $cleanHttpPrefix,
+                'app', 'app_name', 'appname' => 'gickers.sh',
+                'server_name', 'servername' => $cleanServerName,
                 default => $matches[0],
             };
         }, $content);
@@ -70,8 +75,8 @@ final class WikiContentInterpolator
 
         // 2. Resolve explicit backward-compatible placeholders
         $content = str_replace(
-            ['{ssh-base}', '{ssh}', '{host}', '{http}', '{username}'],
-            [$cleanSshBase, $cleanSshPrefix, $cleanHost, $cleanHttpPrefix, null !== $activeUser ? $activeUser : 'username'],
+            ['{ssh-base}', '{ssh}', '{host}', '{http}', '{username}', '{app}', '{server_name}'],
+            [$cleanSshBase, $cleanSshPrefix, $cleanHost, $cleanHttpPrefix, null !== $activeUser ? $activeUser : 'username', 'gickers.sh', $cleanServerName],
             $content
         );
 
@@ -110,62 +115,6 @@ final class WikiContentInterpolator
             '$1 | bash',
             $content
         );
-
-        // 4. Dynamic SSH command interpolation for gickers.sh
-        // Replace `ssh gickers.sh` with the target SSH prefix
-        $content = (string) preg_replace('/\bssh\s+gickers\.sh\b/', $cleanSshPrefix, $content);
-
-        // Replace Git clone/push SSH URLs: `ssh://git@gickers.sh/...` or `ssh://gickers.sh/...`
-        $content = (string) preg_replace_callback(
-            '#ssh://([a-zA-Z0-9_\-]+@)?gickers\.sh(?::\d+)?(/|\b)#',
-            static function (array $m) use ($cleanHost, $port): string {
-                $user = $m[1];
-                $portSuffix = (null !== $port && 22 !== $port) ? ":{$port}" : '';
-                $slash = $m[2];
-
-                return "ssh://{$user}{$cleanHost}{$portSuffix}{$slash}";
-            },
-            $content
-        );
-
-        // Replace `ssh [user]@gickers.sh` with `ssh [-p port] [user]@host`
-        $content = (string) preg_replace_callback(
-            '/\bssh\s+([a-zA-Z0-9_\-]+)@gickers\.sh\b/',
-            static function (array $m) use ($cleanHost, $port): string {
-                $user = $m[1];
-                $portOpt = (null !== $port && 22 !== $port) ? " -p {$port}" : '';
-
-                return "ssh{$portOpt} {$user}@{$cleanHost}";
-            },
-            $content
-        );
-
-        // Replace `[user]@gickers.sh`
-        $content = (string) preg_replace('/([a-zA-Z0-9_\-]+)@gickers\.sh\b/', '$1@' . $cleanHost, $content);
-
-        // Replace `Host gickers.sh` and `HostName gickers.sh` (SSH config)
-        $content = (string) preg_replace('/\bHost\s+gickers\.sh\b/', 'Host ' . $cleanHost, $content);
-        $content = (string) preg_replace('/\bHostName\s+gickers\.sh\b/', 'HostName ' . $cleanHost, $content);
-
-        // Replace DNS record examples: `gickers.sh.` -> `host.`
-        $content = (string) preg_replace('/\bgickers\.sh\.\b/', $cleanHost . '.', $content);
-
-        // Replace HTTP(S) links: `https://[auth@]gickers.sh` -> `https://[auth@]host`
-        $content = (string) preg_replace(
-            '#https?://([a-zA-Z0-9_:\-~%+${}.]+@)?gickers\.sh\b#',
-            'https://$1' . $cleanHost,
-            $content
-        );
-
-        // Replace any remaining `codes.sh` legacy placeholders if host is different
-        if ('codes.sh' !== $cleanHost && 'localhost' !== $cleanHost && '127.0.0.1' !== $cleanHost) {
-            $content = str_replace('codes.sh', $cleanHost, $content);
-        }
-
-        // Finally, replace any remaining `gickers.sh` (code spans, prose) if host is different
-        if ('gickers.sh' !== $cleanHost && 'localhost' !== $cleanHost && '127.0.0.1' !== $cleanHost) {
-            $content = str_replace('gickers.sh', $cleanHost, $content);
-        }
 
         return $content;
     }

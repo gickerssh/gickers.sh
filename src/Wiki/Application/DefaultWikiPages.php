@@ -137,8 +137,8 @@ Browse through the core sections of the platform:
 ### 0. [⚡ Install: Deploy Your Own gickers.sh Server in One-Shot]
 Deploy an entire production server (Git forge, isolated containers, auto-HTTPS via Caddy, systemd integration) in a single command:
 ```bash
-ssh gickers.sh install | bash      # Linux / macOS
-ssh gickers.sh install | iex       # Windows (PowerShell)
+{{ ssh }} install | bash      # Linux / macOS
+{{ ssh }} install | iex       # Windows (PowerShell)
 ```
 Or locally from a cloned repository:
 ```bash
@@ -148,8 +148,8 @@ bin/console install                # Or: bin/soft install
 ### 1. [🚀 Signup: Claim Your Username in 5 Seconds](/wiki/signup)
 Unified signup and automated client onboarding in one command:
 ```bash
-ssh gickers.sh signup | bash      # Linux / macOS
-ssh gickers.sh signup | iex       # Windows (PowerShell)
+{{ ssh }} signup | bash      # Linux / macOS
+{{ ssh }} signup | iex       # Windows (PowerShell)
 ```
 
 ### 2. [🔑 Login: Set Up `ssh-add` & Never Type Passphrases Again](/wiki/ssh-keys)
@@ -158,31 +158,31 @@ Configure your operating system (macOS Keychain, Linux systemd/keychain, Windows
 ### 3. [🔑 Login: Access the Web UI via Passwordless Magic Links](/wiki/web-login)
 Log in to the web interface in one keystroke without managing passwords:
 ```bash
-ssh gickers.sh web login
+{{ ssh }} web login
 ```
 
 ### 4. [📦 Repo: Git Repository Lifecycle & Push-to-Create](/wiki/repo-management)
 Create repositories explicitly via CLI or push any local repository to create it on demand:
 ```bash
 # Push directly to create on the fly:
-git push ssh://gickers.sh/my-app.git main
+git push ssh://{{ host }}/my-app.git main
 ```
 
 ### 5. [🚢 Deploy: Automated Container Deployments](/wiki/deploy-guide)
 Deploy your applications directly from Git branches with automatic Caddy TLS reverse-proxy routing:
 ```bash
 # Enable deployments on the main branch:
-ssh gickers.sh repo deploy enable my-app main
+{{ ssh }} repo deploy enable my-app main
 
 # Add a custom domain with automatic HTTPS:
-ssh gickers.sh repo deploy domain add my-app main my-app.example.com --service web --port 80
+{{ ssh }} repo deploy domain add my-app main my-app.example.com --service web --port 80
 ```
 
 ### 6. [👥 Collab: Team Access Control & Multi-Device Keys](/wiki/collaboration)
 Invite team members with fine-grained access control (`read`, `write`, `admin`) and register backup keys:
 ```bash
-ssh gickers.sh repo collab add my-app bob write
-ssh gickers.sh pubkey add "ssh-ed25519 AAAAC3... alice@laptop"
+{{ ssh }} repo collab add my-app bob write
+{{ ssh }} pubkey add "ssh-ed25519 AAAAC3... alice@laptop"
 ```
 
 ---
@@ -191,17 +191,17 @@ ssh gickers.sh pubkey add "ssh-ed25519 AAAAC3... alice@laptop"
 
 ```bash
 # View your account identity, role, and registered keys
-ssh gickers.sh info
+{{ ssh }} info
 
 # Launch the interactive Terminal User Interface (TUI)
-ssh gickers.sh
+{{ ssh }}
 
 # List all repositories you own or collaborate on
-ssh gickers.sh repo list
+{{ ssh }} repo list
 
 # Browse and search documentation directly in your terminal
-ssh gickers.sh wiki list
-ssh gickers.sh wiki show deploy-guide
+{{ ssh }} wiki list
+{{ ssh }} wiki show deploy-guide
 ```
 MD;
     }
@@ -244,10 +244,10 @@ Everything is unified into a single command that runs the interactive TokyoNight
 
 ```bash
 # macOS / Linux
-ssh gickers.sh signup | bash
+{{ ssh }} signup | bash
 
 # Windows (PowerShell)
-ssh gickers.sh signup | iex
+{{ ssh }} signup | iex
 ```
 
 ### Direct CLI Registration
@@ -256,35 +256,35 @@ Connect to the server over SSH and run `signup <username> | bash` (or `| iex` on
 
 ```bash
 # macOS / Linux
-ssh gickers.sh signup alice | bash
+{{ ssh }} signup {{ username|default('alice') }} | bash
 
 # Windows (PowerShell)
-ssh gickers.sh signup alice | iex
+{{ ssh }} signup {{ username|default('alice') }} | iex
 ```
 
 > **Note:** If the server listens on a custom SSH port (for example `2223` in local development), add `-p <port>`:
 > ```bash
-> ssh -p 2223 localhost signup alice | bash
+> ssh -p 2223 localhost signup {{ username|default('alice') }} | bash
 > ```
 
 ### Shortcut: Target Username in the SSH Host (`<username>@host`)
 
-You can also specify your desired handle directly as the SSH login user (`alice@gickers.sh`). When you invoke `signup` without positional arguments, **gickers.sh** automatically claims the username from the SSH connection target:
+You can also specify your desired handle directly as the SSH login user (`{{ username|default('alice') }}@{{ host }}`). When you invoke `signup` without positional arguments, **gickers.sh** automatically claims the username from the SSH connection target:
 
 ```bash
 # macOS / Linux
-ssh alice@gickers.sh signup | bash
+ssh {{ username|default('alice') }}@{{ host }} signup | bash
 
 # Windows (PowerShell)
-ssh alice@gickers.sh signup | iex
+ssh {{ username|default('alice') }}@{{ host }} signup | iex
 ```
 
-If you connect as `ssh alice@gickers.sh` before the account exists, the server will guide you with the exact command to claim `@alice`:
+If you connect as `ssh {{ username|default('alice') }}@{{ host }}` before the account exists, the server will guide you with the exact command to claim `@{{ username|default('alice') }}`:
 
 ```text
-Account @alice does not exist. Claim this username with:
-  ssh alice@gickers.sh signup | bash    # Linux / macOS
-  ssh alice@gickers.sh signup | iex     # Windows
+Account @{{ username|default('alice') }} does not exist. Claim this username with:
+  ssh {{ username|default('alice') }}@{{ host }} signup | bash    # Linux / macOS
+  ssh {{ username|default('alice') }}@{{ host }} signup | iex     # Windows
 ```
 
 ### Registering an Explicit Public Key (`-k` / `--key`)
@@ -292,7 +292,7 @@ Account @alice does not exist. Claim this username with:
 If you want to register a different public key than the one currently used by your SSH agent (for example, bootstrapping a key for another workstation or a CI deploy key), pass the public key line with `-k` / `--key`:
 
 ```bash
-ssh gickers.sh signup alice -k "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG... alice@laptop" | bash
+{{ ssh }} signup {{ username|default('alice') }} -k "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG... alice@laptop" | bash
 ```
 
 ---
@@ -313,20 +313,20 @@ All usernames are normalized and validated by the domain model (`User::normalize
 
 ## 4. What to Do Right After Signing Up
 
-Once `signup` prints `Welcome, alice! Your SSH key is registered`, you can immediately explore:
+Once `signup` prints `Welcome, {{ username|default('alice') }}! Your SSH key is registered`, you can immediately explore:
 
 ```bash
 # 1. Verify your identity and permissions
-ssh gickers.sh info
+{{ ssh }} info
 
 # 2. Launch the full-screen interactive TUI
-ssh gickers.sh
+{{ ssh }}
 
 # 3. Log in to the Web interface
-ssh gickers.sh web login
+{{ ssh }} web login
 
 # 4. Create your first Git repository
-ssh gickers.sh repo create my-project
+{{ ssh }} repo create my-project
 ```
 
 ---
@@ -346,13 +346,13 @@ Self-service registration is **enabled by default** (`true`). Server administrat
 
 ```bash
 # Check current self-service signup policy:
-ssh gickers.sh settings allow-signup
+{{ ssh }} settings allow-signup
 
 # Disable self-service signup (closed / private server):
-ssh gickers.sh settings allow-signup false
+{{ ssh }} settings allow-signup false
 
 # Re-enable self-service signup:
-ssh gickers.sh settings allow-signup true
+{{ ssh }} settings allow-signup true
 ```
 MD;
     }
@@ -364,7 +364,7 @@ MD;
 
 **gickers.sh** authenticates all Git pushes, SSH CLI commands, and TUI sessions using your **OpenSSH key pair**. Protecting your private key with a **strong passphrase** is an essential security best practice.
 
-However, having to type your passphrase on every `git push`, `ssh gickers.sh`, or automated workflow creates friction. The OpenSSH Authentication Agent (`ssh-agent`) and `ssh-add` solve this problem by storing your decrypted private keys safely **in memory**.
+However, having to type your passphrase on every `git push`, `{{ ssh }}`, or automated workflow creates friction. The OpenSSH Authentication Agent (`ssh-agent`) and `ssh-add` solve this problem by storing your decrypted private keys safely **in memory**.
 
 Furthermore, you can configure your operating system (**macOS Keychain**, **Linux systemd / GNOME Keyring / keychain**, and **Windows OpenSSH Agent**) to retain your keys **permanently across reboots**, eliminating passphrase prompts entirely while keeping your private keys strictly encrypted on disk.
 
@@ -457,10 +457,10 @@ ssh-add ~\.ssh\id_ed25519
 ## 5. Recommended `~/.ssh/config` for gickers.sh
 
 ```ssh-config
-Host gickers.sh
-  HostName gickers.sh
+Host {{ host }}
+  HostName {{ host }}
   Port 22
-  User alice
+  User {{ username|default('alice') }}
   IdentityFile ~/.ssh/id_ed25519
   IdentitiesOnly yes
   AddKeysToAgent yes
@@ -484,14 +484,14 @@ MD;
 To access the Web UI:
 
 ```bash
-ssh gickers.sh web login
+{{ ssh }} web login
 ```
 
 The server generates a strictly single-use authentication URL:
 
 ```text
 Open this link in your browser to sign in (valid for 10 minutes):
-  https://gickers.sh/login/wlt_8c4f92...
+  {{ http }}/login/wlt_8c4f92...
 ```
 The token is invalidated immediately upon first redemption.
 
@@ -511,16 +511,16 @@ When interacting with Git repositories over **HTTPS**, Git LFS, or inside CI/CD 
 
 ```bash
 # Mint a token named "ci-deploy" expiring in 30 days:
-ssh gickers.sh token create "ci-deploy" --expires-in 30d
+{{ ssh }} token create "ci-deploy" --expires-in 30d
 
 # Mint a token restricted to Git LFS and a specific repository:
-ssh gickers.sh token create "lfs-sync" --scope lfs,repo:read --repo my-app
+{{ ssh }} token create "lfs-sync" --scope lfs,repo:read --repo my-app
 
 # Mint a single-use token that automatically revokes after its first use:
-ssh gickers.sh token create "one-time-deploy" --single-use
+{{ ssh }} token create "one-time-deploy" --single-use
 
 # Mint a permanent token without expiration:
-ssh gickers.sh token create "desktop-laptop"
+{{ ssh }} token create "desktop-laptop"
 ```
 
 The CLI prints your token secret:
@@ -534,12 +534,12 @@ Keep this secret safe — it will not be displayed again.
 
 ```bash
 # Clone using your token in the URL:
-git clone https://ss_98a72bf108420f8d...@gickers.sh/alice/my-app.git
+git clone https://ss_98a72bf108420f8d...@{{ host }}/alice/my-app.git
 
 # Or enter your token when prompted for credentials:
-git clone https://gickers.sh/alice/my-app.git
-# Username for 'https://gickers.sh': token (or your username)
-# Password for 'https://gickers.sh': <paste your token>
+git clone {{ http }}/alice/my-app.git
+# Username for '{{ http }}': token (or your username)
+# Password for '{{ http }}': <paste your token>
 
 # Git LFS also natively accepts your token as a Bearer token:
 # Authorization: Bearer ss_98a72bf108420f8d...
@@ -549,11 +549,11 @@ git clone https://gickers.sh/alice/my-app.git
 
 ```bash
 # List all active access tokens with scopes, repos, and expiry status:
-ssh gickers.sh token list
+{{ ssh }} token list
 
 # Revoke a token immediately by name or ID:
-ssh gickers.sh token delete "ci-deploy"
-ssh gickers.sh token delete 1
+{{ ssh }} token delete "ci-deploy"
+{{ ssh }} token delete 1
 ```
 MD;
     }
@@ -571,14 +571,14 @@ MD;
 
 ### Method A: Explicit Creation (`repo create`)
 ```bash
-ssh gickers.sh repo create backend-api --description "Core REST API"
-ssh gickers.sh repo create secret-project --private --hidden
+{{ ssh }} repo create backend-api --description "Core REST API"
+{{ ssh }} repo create secret-project --private --hidden
 ```
 
 ### Method B: Push-to-Create (On-Demand)
 Push any local repository to **gickers.sh** and the server provisions it on the fly:
 ```bash
-git remote add origin ssh://gickers.sh/my-local-app.git
+git remote add origin ssh://{{ host }}/my-local-app.git
 git push -u origin main
 ```
 
@@ -586,25 +586,25 @@ git push -u origin main
 A fork creates an independent bare clone owned by you (`<username>/<repo_name_source>` by default) with its `origin` remote detached:
 ```bash
 # Fork another user's gickers.sh repository into your namespace
-ssh gickers.sh repo fork alice/core-lib
+{{ ssh }} repo fork alice/core-lib
 
 # Fork directly from an external GitHub/GitLab URL into a custom private repo
-ssh gickers.sh repo fork https://github.com/charmbracelet/soft-serve.git my-fork --private
+{{ ssh }} repo fork https://github.com/charmbracelet/soft-serve.git my-fork --private
 ```
 
 ### Method D: Mirroring & Importing (`repo mirror`, `repo import`)
 A **pull mirror** preserves the `origin` remote and automatically synchronizes refs (`git remote update --prune`) via the background scheduler:
 ```bash
 # Create an auto-syncing mirror from an external URL or another gickers.sh repository
-ssh gickers.sh repo mirror https://github.com/org/upstream.git
-ssh gickers.sh repo mirror alice/project my-mirror
+{{ ssh }} repo mirror https://github.com/org/upstream.git
+{{ ssh }} repo mirror alice/project my-mirror
 
 # Inspect or toggle mirror sync on an existing repository
-ssh gickers.sh repo mirror my-app
-ssh gickers.sh repo mirror my-app true
+{{ ssh }} repo mirror my-app
+{{ ssh }} repo mirror my-app true
 
 # One-shot import with optional Git LFS assets
-ssh gickers.sh repo import game-assets https://github.com/org/game.git --lfs --private
+{{ ssh }} repo import game-assets https://github.com/org/game.git --lfs --private
 ```
 
 > **Security note:** External URLs passed to `repo fork`, `repo mirror`, and `repo import` are validated by `SsrfGuard` (blocking loopback/private networks and local `file://` URLs).
@@ -615,11 +615,11 @@ ssh gickers.sh repo import game-assets https://github.com/org/game.git --lfs --p
 
 ```bash
 # Over SSH (recommended)
-git clone ssh://gickers.sh/alice/my-app.git
+git clone ssh://{{ host }}/alice/my-app.git
 
 # Over Smart HTTP (public or with a Personal Access Token)
-git clone https://gickers.sh/alice/my-app.git
-git clone https://token:ss_your_token@gickers.sh/alice/my-app.git
+git clone {{ http }}/alice/my-app.git
+git clone https://token:ss_your_token@{{ host }}/alice/my-app.git
 ```
 
 ---
@@ -630,25 +630,25 @@ Inspect trees, files, commits, diffs, and grep patterns straight over SSH — id
 
 ```bash
 # Repository metadata, default branch, stats & clone URLs
-ssh gickers.sh repo info my-app
+{{ ssh }} repo info my-app
 
 # File tree and syntax-colored / raw file blob
-ssh gickers.sh repo tree my-app main src/
-ssh gickers.sh repo blob my-app main src/Kernel.php -c -l
-ssh gickers.sh repo blob my-app main compose.yaml --raw | yq '.services | keys'
+{{ ssh }} repo tree my-app main src/
+{{ ssh }} repo blob my-app main src/Kernel.php -c -l
+{{ ssh }} repo blob my-app main compose.yaml --raw | yq '.services | keys'
 
 # Commit details, unified diffs, and regex code search
-ssh gickers.sh repo commit my-app HEAD -p > last.patch
-ssh gickers.sh repo diff my-app v1.0.0 v1.1.0
-ssh gickers.sh repo grep my-app 'TODO|FIXME' main
+{{ ssh }} repo commit my-app HEAD -p > last.patch
+{{ ssh }} repo diff my-app v1.0.0 v1.1.0
+{{ ssh }} repo grep my-app 'TODO|FIXME' main
 
 # Print README (pipe to glow or pandoc locally)
-ssh gickers.sh repo readme my-app | glow -
+{{ ssh }} repo readme my-app | glow -
 ```
 
 Raw files are also exposed over HTTP (`GET /{repo}/raw/{ref}/{path}`):
 ```bash
-curl -fsSL https://gickers.sh/alice/my-app/raw/main/composer.json | jq .require
+curl -fsSL {{ http }}/alice/my-app/raw/main/composer.json | jq .require
 ```
 
 ---
@@ -656,12 +656,12 @@ curl -fsSL https://gickers.sh/alice/my-app/raw/main/composer.json | jq .require
 ## 4. Metadata, Renaming & Deletion
 
 ```bash
-ssh gickers.sh repo description my-app "Next-generation API platform"
-ssh gickers.sh repo project-name my-app "API Platform"
-ssh gickers.sh repo private my-app true
-ssh gickers.sh repo hidden my-app true
-ssh gickers.sh repo rename my-app new-name
-ssh gickers.sh repo delete obsolete-app
+{{ ssh }} repo description my-app "Next-generation API platform"
+{{ ssh }} repo project-name my-app "API Platform"
+{{ ssh }} repo private my-app true
+{{ ssh }} repo hidden my-app true
+{{ ssh }} repo rename my-app new-name
+{{ ssh }} repo delete obsolete-app
 ```
 
 > **Warning:** `repo delete` permanently removes the bare Git repository, LFS objects, webhooks, branch rules, and deployment environments.
@@ -683,16 +683,16 @@ Control how code enters your repositories using server-side `pre-receive` hooks 
 
 ```bash
 # List branches / tags
-ssh gickers.sh repo branch list my-app
-ssh gickers.sh repo tag list my-app
+{{ ssh }} repo branch list my-app
+{{ ssh }} repo tag list my-app
 
 # Inspect or switch the default branch (symbolic HEAD)
-ssh gickers.sh repo branch default my-app
-ssh gickers.sh repo branch default my-app main
+{{ ssh }} repo branch default my-app
+{{ ssh }} repo branch default my-app main
 
 # Delete merged branches or obsolete tags
-ssh gickers.sh repo branch delete my-app feature-old
-ssh gickers.sh repo tag delete my-app v0.1.0-rc1
+{{ ssh }} repo branch delete my-app feature-old
+{{ ssh }} repo tag delete my-app v0.1.0-rc1
 ```
 
 ---
@@ -703,13 +703,13 @@ Protection rules accept glob patterns (`main`, `release/*`, `v*`) and are enforc
 
 ```bash
 # Prevent force-pushes and branch deletion on main
-ssh gickers.sh repo branch protect my-app main --no-force --no-delete
+{{ ssh }} repo branch protect my-app main --no-force --no-delete
 
 # Restrict release branches so only repository/server admins can push
-ssh gickers.sh repo branch protect my-app "release/*" --admins-only
+{{ ssh }} repo branch protect my-app "release/*" --admins-only
 
 # Remove a protection rule
-ssh gickers.sh repo branch unprotect my-app "release/*"
+{{ ssh }} repo branch unprotect my-app "release/*"
 ```
 
 ---
@@ -720,10 +720,10 @@ Require every commit pushed to the repository to carry a cryptographically verif
 
 ```bash
 # Check current enforcement status
-ssh gickers.sh repo signatures my-app
+{{ ssh }} repo signatures my-app
 
 # Enforce signed commits on every push
-ssh gickers.sh repo signatures my-app true
+{{ ssh }} repo signatures my-app true
 ```
 
 Configure Git locally to sign commits with your SSH key:
@@ -743,14 +743,14 @@ Available events: `push`, `branch_tag_create`, `branch_tag_delete`, `collaborato
 
 ```bash
 # Register a JSON webhook signed with a shared secret
-ssh gickers.sh repo webhook create my-app https://ci.example.com/hook \
+{{ ssh }} repo webhook create my-app https://ci.example.com/hook \
   -s "shared-secret" \
   -e push,branch_tag_create \
   -c json
 
 # List and delete webhooks
-ssh gickers.sh repo webhook list my-app
-ssh gickers.sh repo webhook delete my-app 2
+{{ ssh }} repo webhook list my-app
+{{ ssh }} repo webhook delete my-app 2
 ```
 
 ### Tip: Mirror + Webhook Event Bridge
@@ -773,13 +773,13 @@ Reference guide for **gickers.sh** host operators and server administrators.
 
 ```bash
 # Deploy a full production node (Docker Compose, Caddy HTTPS, PostgreSQL, OpenSSH switch)
-ssh gickers.sh install --domain code.example.com --yes | bash
+{{ ssh }} install --domain code.example.com --yes | bash
 
 # Inspect host health, disk usage, PHP runtime, and active deployments
-ssh gickers.sh server status
+{{ ssh }} server status
 
 # Pull latest code and rebuild server containers
-ssh gickers.sh server update | bash
+{{ ssh }} server update | bash
 ```
 
 ---
@@ -788,17 +788,17 @@ ssh gickers.sh server update | bash
 
 ```bash
 # Anonymous read policy (no-access, read-only, read-write, admin-access)
-ssh gickers.sh settings anon-access
-ssh gickers.sh settings anon-access read-only
+{{ ssh }} settings anon-access
+{{ ssh }} settings anon-access read-only
 
 # Allow or close public self-service signup
-ssh gickers.sh settings allow-signup true
+{{ ssh }} settings allow-signup true
 
 # Allow keyless SSH read access to public repositories
-ssh gickers.sh settings allow-keyless false
+{{ ssh }} settings allow-keyless false
 
 # Docker deployment policy: admins-only | authorized | repo-admins
-ssh gickers.sh settings deploy-policy authorized
+{{ ssh }} settings deploy-policy authorized
 ```
 
 ---
@@ -807,20 +807,20 @@ ssh gickers.sh settings deploy-policy authorized
 
 ```bash
 # Create an account with an initial SSH key and optional admin role
-ssh gickers.sh user create bob -k "ssh-ed25519 AAAA... bob@work" --admin
+{{ ssh }} user create bob -k "ssh-ed25519 AAAA... bob@work" --admin
 
 # Inspect, list, rename, promote/demote, or delete users
-ssh gickers.sh user list
-ssh gickers.sh user info bob
-ssh gickers.sh user set-username bob bob-new
-ssh gickers.sh user set-admin bob false
-ssh gickers.sh user deploy-allow bob true
-ssh gickers.sh user delete bob
+{{ ssh }} user list
+{{ ssh }} user info bob
+{{ ssh }} user set-username bob bob-new
+{{ ssh }} user set-admin bob false
+{{ ssh }} user deploy-allow bob true
+{{ ssh }} user delete bob
 
 # Manage a user's keys or backup recovery password
-ssh gickers.sh user add-pubkey bob "ssh-ed25519 AAAA... bob@laptop"
-ssh gickers.sh user remove-pubkey bob "ssh-ed25519 AAAA... bob@old"
-openssl rand -base64 24 | ssh gickers.sh user password bob
+{{ ssh }} user add-pubkey bob "ssh-ed25519 AAAA... bob@laptop"
+{{ ssh }} user remove-pubkey bob "ssh-ed25519 AAAA... bob@old"
+openssl rand -base64 24 | {{ ssh }} user password bob
 ```
 
 ---
@@ -831,13 +831,13 @@ All users can browse (`wiki list`, `wiki show <slug>`, `wiki search <query>`). S
 
 ```bash
 # Publish or update a wiki page from a local Markdown file
-cat runbook.md | ssh gickers.sh wiki set ops/runbook -t "Incident Runbook" -c "Ops" -p 80
+cat runbook.md | {{ ssh }} wiki set ops/runbook -t "Incident Runbook" -c "Ops" -p 80
 
 # Read raw Markdown back into a local file
-ssh gickers.sh wiki show ops/runbook --raw > runbook.md
+{{ ssh }} wiki show ops/runbook --raw > runbook.md
 
 # Delete a wiki page
-ssh gickers.sh wiki delete ops/runbook
+{{ ssh }} wiki delete ops/runbook
 ```
 MD;
     }
@@ -855,17 +855,17 @@ MD;
 
 ```bash
 # 1. Pipe local Markdown directly into a server Wiki page
-cat ARCHITECTURE.md | ssh gickers.sh wiki set arch/overview -t "Architecture" -c Engineering
+cat ARCHITECTURE.md | {{ ssh }} wiki set arch/overview -t "Architecture" -c Engineering
 
 # 2. Append optimized ControlMaster config (5ms SSH latency) to ~/.ssh/config
-ssh gickers.sh setup --raw >> ~/.ssh/config
+{{ ssh }} setup --raw >> ~/.ssh/config
 
 # 3. Feed a generated recovery password safely without exposing it in shell history
-openssl rand -base64 24 | ssh gickers.sh user password alice
+openssl rand -base64 24 | {{ ssh }} user password alice
 
 # 4. Run the interactive onboarding or server installer via pipe
-ssh gickers.sh signup | bash
-ssh gickers.sh install --domain git.example.com --yes | bash
+{{ ssh }} signup | bash
+{{ ssh }} install --domain git.example.com --yes | bash
 ```
 
 ---
@@ -874,18 +874,18 @@ ssh gickers.sh install --domain git.example.com --yes | bash
 
 ```bash
 # 1. Parse compose.yaml or package.json directly from a repo without cloning
-ssh gickers.sh repo blob my-app main compose.yaml --raw | yq '.services | keys'
-ssh gickers.sh repo blob my-app main package.json --raw | jq '.dependencies'
+{{ ssh }} repo blob my-app main compose.yaml --raw | yq '.services | keys'
+{{ ssh }} repo blob my-app main package.json --raw | jq '.dependencies'
 
 # 2. Export a commit or range diff as an applicable Git patch
-ssh gickers.sh repo commit my-app HEAD -p > hotfix.patch
-ssh gickers.sh repo diff my-app v1.0.0 v1.1.0 > release.diff
+{{ ssh }} repo commit my-app HEAD -p > hotfix.patch
+{{ ssh }} repo diff my-app v1.0.0 v1.1.0 > release.diff
 
 # 3. Render a repository README in your favorite local Markdown viewer
-ssh gickers.sh repo readme my-app | glow -
+{{ ssh }} repo readme my-app | glow -
 
 # 4. Bulk-sync encrypted deployment secrets from a local .env file
-grep -v '^#' .env.prod | xargs -I{} ssh gickers.sh repo deploy env set my-app main {}
+grep -v '^#' .env.prod | xargs -I{} {{ ssh }} repo deploy env set my-app main {}
 ```
 
 ---
@@ -895,23 +895,23 @@ grep -v '^#' .env.prod | xargs -I{} ssh gickers.sh repo deploy env set my-app ma
 ### Ephemeral Single-Use Token for CI/CD Runners
 Mint a tightly scoped, short-lived, single-use Personal Access Token (`PAT`) over SSH and pass it to `git clone` or Git LFS over HTTPS:
 ```bash
-TOKEN=$(ssh gickers.sh token create "ci-job-${CI_JOB_ID}" \
+TOKEN=$({{ ssh }} token create "ci-job-${CI_JOB_ID}" \
   --scope repo:read,lfs \
   --repo alice/my-app \
   --expires-in 15m \
   --single-use | grep '^ss_')
 
-git clone "https://token:${TOKEN}@gickers.sh/alice/my-app.git"
+git clone "https://token:${TOKEN}@{{ host }}/alice/my-app.git"
 ```
 
 ### Raw HTTP Artifacts + Webhooks
 Fetch raw files over HTTPS (`GET /{repo}/raw/{ref}/{path}`) in external scripts or serverless functions, and pair with `repo webhook create` for event-driven automation:
 ```bash
 # Fetch a config file from a public repository
-curl -fsSL https://gickers.sh/alice/my-app/raw/main/config/routes.yaml
+curl -fsSL {{ http }}/alice/my-app/raw/main/config/routes.yaml
 
 # Trigger an external CI/CD webhook on pushes and tag creation
-ssh gickers.sh repo webhook create my-app https://ci.example.com/hooks/gickers \
+{{ ssh }} repo webhook create my-app https://ci.example.com/hooks/gickers \
   -e push,branch_tag_create \
   -s "$(openssl rand -hex 32)"
 ```
@@ -919,9 +919,9 @@ ssh gickers.sh repo webhook create my-app https://ci.example.com/hooks/gickers \
 ### GitHub/GitLab Upstream Mirroring + Automated Deploy
 Mirror an upstream open-source project and auto-deploy a branch or monitor updates via webhook:
 ```bash
-ssh gickers.sh repo mirror https://github.com/org/app.git my-app
-ssh gickers.sh repo deploy enable my-app main
-ssh gickers.sh repo deploy domain add my-app main app.example.com --service web --port 80
+{{ ssh }} repo mirror https://github.com/org/app.git my-app
+{{ ssh }} repo deploy enable my-app main
+{{ ssh }} repo deploy domain add my-app main app.example.com --service web --port 80
 ```
 MD;
     }
@@ -941,7 +941,7 @@ To configure a branch for automated deployments:
 
 ```bash
 # Enable deployment for the main branch:
-ssh gickers.sh repo deploy enable my-app main
+{{ ssh }} repo deploy enable my-app main
 ```
 
 When enabled:
@@ -970,18 +970,18 @@ Each deployment environment can be mapped to one or multiple public domains:
 
 ```bash
 # Map api.example.com to the "web" service on port 80:
-ssh gickers.sh repo deploy domain add my-app main api.example.com --service web --port 80
+{{ ssh }} repo deploy domain add my-app main api.example.com --service web --port 80
 
 # List, inspect, or detach custom domains:
-ssh gickers.sh repo deploy domain list my-app main
-ssh gickers.sh repo deploy domain get my-app main api.example.com
-ssh gickers.sh repo deploy domain remove my-app main api.example.com
+{{ ssh }} repo deploy domain list my-app main
+{{ ssh }} repo deploy domain get my-app main api.example.com
+{{ ssh }} repo deploy domain remove my-app main api.example.com
 ```
 
 ### DNS Configuration
 Point a `CNAME` or `A` record for your domain to your **gickers.sh** server IP or hostname:
 ```text
-api.example.com.   IN   CNAME   gickers.sh.
+api.example.com.   IN   CNAME   {{ host }}.
 ```
 
 **Caddy** automatically provisions and renews Let's Encrypt / ZeroSSL TLS certificates with zero manual intervention.
@@ -994,15 +994,15 @@ Store secrets (API keys, database URLs, tokens) encrypted with libsodium:
 
 ```bash
 # Set an environment variable:
-ssh gickers.sh repo deploy env set my-app main DATABASE_URL="postgres://..."
-ssh gickers.sh repo deploy env set my-app main APP_ENV="production"
+{{ ssh }} repo deploy env set my-app main DATABASE_URL="postgres://..."
+{{ ssh }} repo deploy env set my-app main APP_ENV="production"
 
 # List keys or reveal a decrypted secret value:
-ssh gickers.sh repo deploy env list my-app main
-ssh gickers.sh repo deploy env get my-app main DATABASE_URL --reveal
+{{ ssh }} repo deploy env list my-app main
+{{ ssh }} repo deploy env get my-app main DATABASE_URL --reveal
 
 # Unset an environment variable:
-ssh gickers.sh repo deploy env unset my-app main UNWANTED_VAR
+{{ ssh }} repo deploy env unset my-app main UNWANTED_VAR
 ```
 
 ---
@@ -1011,23 +1011,23 @@ ssh gickers.sh repo deploy env unset my-app main UNWANTED_VAR
 
 ```bash
 # Inspect environment status, deployed SHA, domains, and quotas:
-ssh gickers.sh repo deploy status my-app main
+{{ ssh }} repo deploy status my-app main
 
 # Stream build or service logs in real time:
-ssh gickers.sh repo deploy logs my-app main --service web --follow
-ssh gickers.sh repo deploy logs my-app main --build
+{{ ssh }} repo deploy logs my-app main --service web --follow
+{{ ssh }} repo deploy logs my-app main --build
 
 # Trigger, rebuild (--all for server-wide), stop, restart, or disable:
-ssh gickers.sh repo deploy trigger my-app main
-ssh gickers.sh repo deploy redeploy my-app main
-ssh gickers.sh repo deploy restart my-app main
-ssh gickers.sh repo deploy stop my-app main
-ssh gickers.sh repo deploy disable my-app main
+{{ ssh }} repo deploy trigger my-app main
+{{ ssh }} repo deploy redeploy my-app main
+{{ ssh }} repo deploy restart my-app main
+{{ ssh }} repo deploy stop my-app main
+{{ ssh }} repo deploy disable my-app main
 
 # Server Admin: authorize deployments, tune CPU/RAM/PID quotas, or run one-shot exec:
-ssh gickers.sh repo deploy allow my-app true --ref "release/*"
-ssh gickers.sh repo deploy quota my-app --cpus 1.5 --memory 1g --pids 256
-ssh gickers.sh repo deploy exec my-app main web php bin/console doctrine:migrations:migrate -n
+{{ ssh }} repo deploy allow my-app true --ref "release/*"
+{{ ssh }} repo deploy quota my-app --cpus 1.5 --memory 1g --pids 256
+{{ ssh }} repo deploy exec my-app main web php bin/console doctrine:migrations:migrate -n
 ```
 
 See also: [CLI Workflows & Pipes](/wiki/workflows-pipes) · [Server & User Administration](/wiki/server-admin)
@@ -1057,16 +1057,16 @@ You can grant team members access to your repositories with three distinct permi
 
 ```bash
 # Add bob with read-only access:
-ssh gickers.sh repo collab add my-app bob read
+{{ ssh }} repo collab add my-app bob read
 
 # Add charlie with write access:
-ssh gickers.sh repo collab add my-app charlie write
+{{ ssh }} repo collab add my-app charlie write
 
 # List all current collaborators and their roles:
-ssh gickers.sh repo collab list my-app
+{{ ssh }} repo collab list my-app
 
 # Revoke collaborator access:
-ssh gickers.sh repo collab remove my-app bob
+{{ ssh }} repo collab remove my-app bob
 ```
 
 ---
@@ -1077,13 +1077,13 @@ You can associate multiple public keys with your account (work laptop, home desk
 
 ```bash
 # List all public keys linked to your account:
-ssh gickers.sh pubkey list
+{{ ssh }} pubkey list
 
 # Add a secondary public key:
-ssh gickers.sh pubkey add "ssh-ed25519 AAAAC3... alice@work-laptop"
+{{ ssh }} pubkey add "ssh-ed25519 AAAAC3... alice@work-laptop"
 
 # Remove an old or compromised public key:
-ssh gickers.sh pubkey remove "ssh-ed25519 AAAAC3... alice@old-macbook"
+{{ ssh }} pubkey remove "ssh-ed25519 AAAAC3... alice@old-macbook"
 ```
 
 ---
@@ -1094,11 +1094,11 @@ Server administrators can inspect and update global instance policies:
 
 ```bash
 # Inspect or toggle public self-service signup:
-ssh gickers.sh settings allow-signup
-ssh gickers.sh settings allow-signup true
+{{ ssh }} settings allow-signup
+{{ ssh }} settings allow-signup true
 
 # Inspect or configure deployment engine authorization policy:
-ssh gickers.sh settings deploy-policy
+{{ ssh }} settings deploy-policy
 ```
 MD;
     }
