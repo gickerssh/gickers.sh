@@ -136,4 +136,86 @@ MD;
         self::assertStringContainsString('Run `ssh -p 2223 vps-dynamic.duckdns.org info` on `vps-dynamic.duckdns.org` at `https://vps-dynamic.duckdns.org`.', $output);
         self::assertStringNotContainsString('gickers.sh', $output);
     }
+
+    public function testInterpolatesTwigUsernameWithAuthenticatedUser(): void
+    {
+        $input = <<<'MD'
+Hello {{ username }}!
+Clone your repo: `git clone ssh://{{ username }}@{{ host }}/my-repo.git`
+Fallback example: {{ username|default('alice') }} and {{ username | default("bob") }}
+MD;
+
+        $output = $this->interpolator->interpolate(
+            $input,
+            'gickers.sh',
+            'ssh gickers.sh',
+            null,
+            'charlie'
+        );
+
+        self::assertStringContainsString('Hello charlie!', $output);
+        self::assertStringContainsString('git clone ssh://charlie@gickers.sh/my-repo.git', $output);
+        self::assertStringContainsString('Fallback example: charlie and charlie', $output);
+    }
+
+    public function testInterpolatesTwigUsernameWithAnonymousUser(): void
+    {
+        $input = <<<'MD'
+Default username: {{ username }}
+With fallback: {{ username|default('alice') }}
+With double quotes: {{ username | default("bob") }}
+With empty default: [{{ username|default('') }}]
+MD;
+
+        $output = $this->interpolator->interpolate(
+            $input,
+            'gickers.sh',
+            'ssh gickers.sh',
+            null,
+            null
+        );
+
+        self::assertStringContainsString('Default username: username', $output);
+        self::assertStringContainsString('With fallback: alice', $output);
+        self::assertStringContainsString('With double quotes: bob', $output);
+        self::assertStringContainsString('With empty default: []', $output);
+    }
+
+    public function testInterpolatesTwigHostSshHttpAndSignup(): void
+    {
+        $input = <<<'MD'
+Connect to {{ host }} via {{ ssh }} or browse {{ http }}.
+Signup command:
+```bash
+ssh {{ host }} signup {{ username|default('alice') }}
+```
+Piped signup with session user:
+```bash
+{{ ssh }} signup {{ username|default('alice') }}
+```
+MD;
+
+        $outputAnon = $this->interpolator->interpolate(
+            $input,
+            'vps-test.io',
+            'ssh -p 2222 vps-test.io',
+            2222,
+            null
+        );
+
+        self::assertStringContainsString('Connect to vps-test.io via ssh -p 2222 vps-test.io or browse https://vps-test.io.', $outputAnon);
+        self::assertStringContainsString('ssh vps-test.io signup alice | bash', $outputAnon);
+        self::assertStringContainsString('ssh -p 2222 vps-test.io signup alice | bash', $outputAnon);
+
+        $outputAuth = $this->interpolator->interpolate(
+            $input,
+            'vps-test.io',
+            'ssh -p 2222 vps-test.io',
+            2222,
+            'david'
+        );
+
+        self::assertStringContainsString('ssh vps-test.io signup david | bash', $outputAuth);
+        self::assertStringContainsString('ssh -p 2222 vps-test.io signup david | bash', $outputAuth);
+    }
 }

@@ -52,7 +52,7 @@ final class SoftBinaryTest extends TestCase
         self::assertContains('webhooks', $this->tables());
     }
 
-    public function testServeDryRunPreparesCodesSshWithoutStartingAnything(): void
+    public function testServeDryRunPreparesGickersSshWithoutStartingAnything(): void
     {
         // OpenSSH wire format of a fresh Ed25519 public key.
         $blob = pack('N', 11).'ssh-ed25519'.pack('N', 32).sodium_crypto_sign_publickey(sodium_crypto_sign_keypair());

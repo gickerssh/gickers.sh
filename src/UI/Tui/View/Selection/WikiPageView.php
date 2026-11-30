@@ -275,7 +275,8 @@ final class WikiPageView extends View
         $sshCmd = $resolver->sshPrefix();
         $port = $resolver->resolvePort();
         $interpolator = new WikiContentInterpolator();
-        $content = $interpolator->interpolate($content, $host, $sshCmd, $port);
+        $username = $this->views->session()->actor?->username();
+        $content = $interpolator->interpolate($content, $host, $sshCmd, $port, $username);
 
         $this->doc->setDocument($page->slugString().'.md', $content);
         $this->chrome->refresh();

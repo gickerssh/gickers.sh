@@ -72,7 +72,7 @@ final class WikiShowCommand extends AbstractSshCommand
             $host = $resolver->resolveHost();
             $sshCmd = $resolver->sshPrefix();
             $port = $resolver->resolvePort();
-            $content = $this->interpolator->interpolate($content, $host, $sshCmd, $port);
+            $content = $this->interpolator->interpolate($content, $host, $sshCmd, $port, $actor?->username());
         }
 
         if ((bool) $input->getOption('raw')) {

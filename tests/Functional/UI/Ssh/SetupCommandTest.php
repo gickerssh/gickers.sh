@@ -26,7 +26,7 @@ final class SetupCommandTest extends KernelTestCase
 
     private static function generateKey(): string
     {
-        $dir = sys_get_temp_dir().'/codes-setup-'.bin2hex(random_bytes(6));
+        $dir = sys_get_temp_dir().'/gickers-setup-'.bin2hex(random_bytes(6));
         $path = $dir.'/id_ed25519';
         mkdir($dir, 0700, true);
         exec(sprintf('ssh-keygen -q -t ed25519 -N %s -C %s -f %s', escapeshellarg(''), escapeshellarg('test@gickers.sh'), escapeshellarg($path)), $out, $code);

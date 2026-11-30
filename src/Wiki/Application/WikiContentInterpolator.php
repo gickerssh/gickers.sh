@@ -8,17 +8,24 @@ final class WikiContentInterpolator
 {
     /**
      * Interpolates wiki Markdown content so that:
-     * 1. Code examples referencing the legacy/placeholder host (`gickers.sh`) dynamically
+     * 1. Dynamic Twig variables like `{{ username }}`, `{{ username|default('alice') }}`,
+     *    `{{ host }}`, `{{ ssh }}`, `{{ http }}` are resolved.
+     * 2. Placeholders like `{ssh}`, `{host}`, `{http}`, `{username}`, `{ssh-base}` are resolved.
+     * 3. Code examples referencing the legacy/placeholder host (`gickers.sh`) dynamically
      *    use the deployment host and SSH prefix.
-     * 2. Any signup command examples that were missing the required pipe (`| bash` / `| iex`)
+     * 4. Any signup command examples that were missing the required pipe (`| bash` / `| iex`)
      *    are corrected with `| bash`.
-     * 3. Placeholders like `{ssh}`, `{host}`, `{http}` are resolved.
      */
-    public function interpolate(string $content, string $host, string $sshPrefix, ?int $port = null): string
-    {
+    public function interpolate(
+        string $content,
+        string $host,
+        string $sshPrefix,
+        ?int $port = null,
+        ?string $username = null,
+    ): string {
         $cleanHost = trim($host);
         if ('' === $cleanHost) {
-            $cleanHost = 'codes.sh';
+            $cleanHost = 'gickers.sh';
         }
 
         $cleanSshPrefix = trim($sshPrefix);
@@ -26,7 +33,56 @@ final class WikiContentInterpolator
             $cleanSshPrefix = 'ssh ' . $cleanHost;
         }
 
-        // 1. Ensure signup commands without pipe in code lines have `| bash`
+        $cleanHttpPrefix = 'https://' . $cleanHost;
+
+        // Derive base SSH prefix without user (e.g. `ssh -p 2222 host` or `ssh host`)
+        if (1 === preg_match('/^(.*?\bssh(?:\s+-[a-zA-Z0-9]+(?:\s+[^\s]+)?)*)\s+(?:([^@\s]+)@)?([^\s]+)$/', $cleanSshPrefix, $m)) {
+            $cleanSshBase = $m[1] . ' ' . $m[3];
+        } else {
+            $cleanSshBase = $cleanSshPrefix;
+        }
+
+        $activeUser = (null !== $username && '' !== trim($username)) ? trim($username) : null;
+
+        // 1. Resolve Twig-style dynamic variables: {{ var }} and {{ var|default('...') }}
+        $twigPattern = '/\{\{\s*([a-zA-Z0-9_\-]+)(?:\s*\|\s*default\(\s*(?:([\'"])(.*?)\2|([^)\'"]*))\s*\))?\s*\}\}/';
+        $content = (string) preg_replace_callback($twigPattern, static function (array $matches) use ($activeUser, $cleanHost, $cleanSshPrefix, $cleanSshBase, $cleanHttpPrefix): string {
+            $var = strtolower($matches[1]);
+            $default = (isset($matches[2]) && '' !== $matches[2] && isset($matches[3])) ? $matches[3] : (isset($matches[4]) && '' !== trim($matches[4]) ? trim($matches[4]) : null);
+
+            return match ($var) {
+                'username', 'user' => null !== $activeUser ? $activeUser : ($default ?? 'username'),
+                'host', 'domain', 'app_domain' => $cleanHost,
+                'ssh', 'sshprefix', 'ssh_prefix' => $cleanSshPrefix,
+                'ssh-base', 'ssh_base', 'sshbase' => $cleanSshBase,
+                'http', 'httpprefix', 'http_prefix' => $cleanHttpPrefix,
+                default => $matches[0],
+            };
+        }, $content);
+
+        // Resolve {{ ssh:user }}
+        $content = (string) preg_replace_callback('/\{\{\s*ssh:([^\}\s]+)\s*\}\}/', static function (array $m) use ($cleanHost, $port): string {
+            $user = $m[1];
+            $portOpt = (null !== $port && 22 !== $port) ? " -p {$port}" : '';
+
+            return "ssh{$portOpt} {$user}@{$cleanHost}";
+        }, $content);
+
+        // 2. Resolve explicit backward-compatible placeholders
+        $content = str_replace(
+            ['{ssh-base}', '{ssh}', '{host}', '{http}', '{username}'],
+            [$cleanSshBase, $cleanSshPrefix, $cleanHost, $cleanHttpPrefix, null !== $activeUser ? $activeUser : 'username'],
+            $content
+        );
+
+        $content = (string) preg_replace_callback('/\{ssh:([^}]+)\}/', static function (array $m) use ($cleanHost, $port): string {
+            $user = $m[1];
+            $portOpt = (null !== $port && 22 !== $port) ? " -p {$port}" : '';
+
+            return "ssh{$portOpt} {$user}@{$cleanHost}";
+        }, $content);
+
+        // 3. Ensure signup commands without pipe in code lines have `| bash`
         // Matches e.g.:
         //   ssh gickers.sh signup alice
         //   ssh -p 2223 localhost signup alice
@@ -55,15 +111,7 @@ final class WikiContentInterpolator
             $content
         );
 
-        // 2. Resolve explicit placeholders if present
-        $cleanHttpPrefix = 'https://' . $cleanHost;
-        $content = str_replace(
-            ['{ssh}', '{host}', '{http}'],
-            [$cleanSshPrefix, $cleanHost, $cleanHttpPrefix],
-            $content
-        );
-
-        // 3. Dynamic SSH command interpolation for gickers.sh
+        // 4. Dynamic SSH command interpolation for gickers.sh
         // Replace `ssh gickers.sh` with the target SSH prefix
         $content = (string) preg_replace('/\bssh\s+gickers\.sh\b/', $cleanSshPrefix, $content);
 

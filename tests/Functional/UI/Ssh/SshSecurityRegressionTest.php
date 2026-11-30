@@ -240,7 +240,7 @@ final class SshSecurityRegressionTest extends KernelTestCase
 
         $settings = new ServerSettings(
             name: 'Gickers.sh',
-            dataPath: sys_get_temp_dir().'/codes-boot-'.bin2hex(random_bytes(3)),
+            dataPath: sys_get_temp_dir().'/gickers-boot-'.bin2hex(random_bytes(3)),
             sshListenAddr: '127.0.0.1:2223',
             sshPublicUrl: 'ssh://localhost:2223',
             httpListenAddr: '127.0.0.1:8080',

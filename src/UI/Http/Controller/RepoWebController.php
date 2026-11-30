@@ -98,7 +98,7 @@ final readonly class RepoWebController
         $resolver = $this->hostResolver ?? new HostResolver($this->settings);
         $cloneCommand = 'git clone ' . $resolver->cloneUrl($name->value, $request);
         $sshPrefix = $resolver->sshPrefix($request);
-        $cliCommands = $this->docRegistry->repoPalette($name, $level, $sshPrefix);
+        $cliCommands = $this->docRegistry->repoPalette($name, $level, $sshPrefix, $this->domainUser()?->username());
         $deployments = ($level->canWrite() || $level->isAdmin())
             ? $this->queryDeployments->buildEnvironmentsSummary($entity)
             : [];

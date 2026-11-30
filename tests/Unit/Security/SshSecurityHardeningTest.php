@@ -60,7 +60,7 @@ final class SshSecurityHardeningTest extends TestCase
     {
         return new ServerSettings(
             name: 'Gickers.sh',
-            dataPath: sys_get_temp_dir().'/codes-sec-unit-'.bin2hex(random_bytes(4)),
+            dataPath: sys_get_temp_dir().'/gickers-sec-unit-'.bin2hex(random_bytes(4)),
             sshListenAddr: '127.0.0.1:2223',
             sshPublicUrl: 'ssh://gickers.sh:2223',
             httpListenAddr: '127.0.0.1:8080',
@@ -252,8 +252,8 @@ YAML, new DeployQuota());
             $this->addToAssertionCount(1);
         }
 
-        $workDir = sys_get_temp_dir().'/codes-h3-work-'.bin2hex(random_bytes(4));
-        $outsideFile = sys_get_temp_dir().'/codes-h3-outside-'.bin2hex(random_bytes(4));
+        $workDir = sys_get_temp_dir().'/gickers-h3-work-'.bin2hex(random_bytes(4));
+        $outsideFile = sys_get_temp_dir().'/gickers-h3-outside-'.bin2hex(random_bytes(4));
         mkdir($workDir, 0o700, true);
         file_put_contents($outsideFile, "ORIGINAL\n");
         symlink($outsideFile, $workDir.'/Dockerfile');

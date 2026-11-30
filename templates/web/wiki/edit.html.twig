@@ -105,6 +105,13 @@ git status
 ```</code></pre>
                     </div>
                     <div class="wiki-cheatsheet-col">
+                        <h4>Dynamic Variables</h4>
+                        <pre><code>{% verbatim %}{{ username|default('alice') }}
+{{ host }}
+{{ ssh }}
+{{ http }}{% endverbatim %}</code></pre>
+                    </div>
+                    <div class="wiki-cheatsheet-col">
                         <h4>Blockquotes &amp; Notes</h4>
                         <pre><code>&gt; **Note:** Useful tip or information.
 &gt; **Warning:** Critical notice.</code></pre>

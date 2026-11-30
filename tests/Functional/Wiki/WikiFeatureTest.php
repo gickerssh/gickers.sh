@@ -331,6 +331,45 @@ final class WikiFeatureTest extends KernelTestCase
         self::assertStringNotContainsString('ssh -p 2223 gickers.sh', $dynHtml);
     }
 
+    public function testDynamicTwigUsernameInWikiWebAndSsh(): void
+    {
+        ($this->saveWikiPage)(
+            $this->admin,
+            'twig-user-test',
+            'Twig User Test',
+            "Welcome {{ username|default('alice') }}!\nConnect: `ssh {{ username }}@{{ host }}`",
+            'Guides',
+            0,
+        );
+
+        // 1. Web anonymous request
+        $anonReq = Request::create('/wiki/twig-user-test', 'GET');
+        $anonReq->headers->set('Host', 'vps.my-domain.org');
+        $anonRes = $this->handleHttp($anonReq);
+        self::assertSame(Response::HTTP_OK, $anonRes->getStatusCode());
+        $anonContent = (string) $anonRes->getContent();
+        self::assertStringContainsString('Welcome alice!', $anonContent);
+        self::assertStringContainsString('ssh username@vps.my-domain.org', $anonContent);
+
+        // 2. Web authenticated request
+        $userCookie = [WebSessionTokens::COOKIE_NAME => $this->webTokens->issueSession($this->user)];
+        $authReq = Request::create('/wiki/twig-user-test', 'GET', [], $userCookie);
+        $authReq->headers->set('Host', 'vps.my-domain.org');
+        $authRes = $this->handleHttp($authReq);
+        self::assertSame(Response::HTTP_OK, $authRes->getStatusCode());
+        $authContent = (string) $authRes->getContent();
+        self::assertStringContainsString('Welcome ' . $this->user->username() . '!', $authContent);
+        self::assertStringContainsString('ssh ' . $this->user->username() . '@vps.my-domain.org', $authContent);
+
+        // 3. SSH wiki:show command with actor
+        $userStore = self::getContainer()->get(\App\Identity\Domain\UserStore::class);
+        $freshUser = $userStore->byUsername($this->user->username()) ?? $this->user;
+        $sshTester = $this->dispatchSsh('wiki show twig-user-test --raw', $freshUser);
+        self::assertSame(0, $sshTester->getStatusCode());
+        $sshOutput = $sshTester->getDisplay();
+        self::assertStringContainsString('Welcome ' . $freshUser->username() . '!', $sshOutput);
+    }
+
     private function tickUntilSettled(Tui $tui, VirtualTerminal $vt, int $maxTicks = 120): string
     {
         $tui->tick();

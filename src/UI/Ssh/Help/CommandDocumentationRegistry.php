@@ -37,7 +37,7 @@ final readonly class CommandDocumentationRegistry
      *     fields: list<array{kind: string, key: string, label: string, placeholder: string, required: bool, default: string, flag: string, choices: list<string>}>
      * }>
      */
-    public function repoPalette(RepoName $name, AccessLevel $level, string $sshPrefix): array
+    public function repoPalette(RepoName $name, AccessLevel $level, string $sshPrefix, ?string $username = null): array
     {
         $canWrite = $level->canWrite();
         $isAdmin = $level->isAdmin();
@@ -56,6 +56,9 @@ final readonly class CommandDocumentationRegistry
             }
 
             $base = str_replace('{repo}', $repoName, $spec->baseTemplate);
+            if (null !== $username && '' !== $username) {
+                $base = str_replace(['{username}', '{{ username }}', '{{username}}'], $username, $base);
+            }
             $fields = array_map(static fn(FieldSpec $f): array => $f->toArray(), $spec->fields);
             $remote = $this->renderRemote($base, $fields);
             $cmdPath = trim($node->commandPath());
@@ -106,7 +109,7 @@ final readonly class CommandDocumentationRegistry
      *     breadcrumbs: list<array{label: string, url: ?string}>,
      * }>
      */
-    public function allCommands(bool $isAdmin, string $sshPrefix): array
+    public function allCommands(bool $isAdmin, string $sshPrefix, ?string $username = null): array
     {
         $root = $this->catalog->root($isAdmin);
         $nodes = [];
@@ -118,7 +121,7 @@ final readonly class CommandDocumentationRegistry
                 continue;
             }
 
-            $result[] = $this->formatCommand($node, $sshPrefix);
+            $result[] = $this->formatCommand($node, $sshPrefix, $username);
         }
 
         return $result;
@@ -153,7 +156,7 @@ final readonly class CommandDocumentationRegistry
      *     breadcrumbs: list<array{label: string, url: ?string}>,
      * }|null
      */
-    public function findCommand(string $pathOrSlug, bool $isAdmin, string $sshPrefix): ?array
+    public function findCommand(string $pathOrSlug, bool $isAdmin, string $sshPrefix, ?string $username = null): ?array
     {
         $clean = trim($pathOrSlug, " \t\n\r\0\x0B/");
         if ('' === $clean) {
@@ -169,16 +172,16 @@ final readonly class CommandDocumentationRegistry
         $root = $this->catalog->root($isAdmin);
         $node = $root->find($tokens);
         if (null !== $node && !$node->hidden && '' !== trim($node->commandPath())) {
-            return $this->formatCommand($node, $sshPrefix);
+            return $this->formatCommand($node, $sshPrefix, $username);
         }
 
         // Fallback matching by slug or dashed representation
-        foreach ($this->allCommands($isAdmin, $sshPrefix) as $cmd) {
+        foreach ($this->allCommands($isAdmin, $sshPrefix, $username) as $cmd) {
             if ($cmd['slug'] === $clean || $cmd['path'] === $clean || str_replace(' ', '-', $cmd['path']) === $clean) {
                 $matchedTokens = array_values(array_filter(explode(' ', $cmd['path'])));
                 $matchedNode = $root->find($matchedTokens);
                 if (null !== $matchedNode) {
-                    return $this->formatCommand($matchedNode, $sshPrefix);
+                    return $this->formatCommand($matchedNode, $sshPrefix, $username);
                 }
             }
         }
@@ -212,7 +215,7 @@ final readonly class CommandDocumentationRegistry
      *     breadcrumbs: list<array{label: string, url: ?string}>,
      * }
      */
-    public function formatCommand(CommandSpec $node, string $sshPrefix): array
+    public function formatCommand(CommandSpec $node, string $sshPrefix, ?string $username = null): array
     {
         $flags = array_map(static fn(FlagSpec $f): array => [
             'name' => $f->name,
@@ -238,7 +241,7 @@ final readonly class CommandDocumentationRegistry
 
         $cmdPath = trim($node->commandPath());
         $slug = str_replace(' ', '/', $cmdPath);
-        $example = HelpRenderer::interpolateSsh($node->example, $sshPrefix);
+        $example = HelpRenderer::interpolateSsh($node->example, $sshPrefix, null, $username);
         $synopsis = trim($sshPrefix . ' ' . $cmdPath);
 
         $parentPath = ($node->parent && '' !== trim($node->parent->commandPath())) ? trim($node->parent->commandPath()) : null;

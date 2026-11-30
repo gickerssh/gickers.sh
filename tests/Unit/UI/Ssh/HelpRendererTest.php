@@ -104,6 +104,32 @@ final class HelpRendererTest extends TestCase
         );
     }
 
+    public function testInterpolateSshTwigVariables(): void
+    {
+        $template = "{{ ssh }} signup {{ username|default('alice') }} | bash\nVisit {{ http }} on {{ host }}\nUser: {{ username }}";
+
+        // Without user
+        $resAnon = HelpRenderer::interpolateSsh($template, 'ssh -p 2223 vps.gickers.sh');
+        self::assertSame(
+            "ssh -p 2223 vps.gickers.sh signup alice | bash\nVisit https://vps.gickers.sh on vps.gickers.sh\nUser: username",
+            $resAnon
+        );
+
+        // With user passed explicitly
+        $resUser = HelpRenderer::interpolateSsh($template, 'ssh -p 2223 vps.gickers.sh', null, 'bob');
+        self::assertSame(
+            "ssh -p 2223 vps.gickers.sh signup bob | bash\nVisit https://vps.gickers.sh on vps.gickers.sh\nUser: bob",
+            $resUser
+        );
+
+        // With user in SSH connection string
+        $resConn = HelpRenderer::interpolateSsh($template, 'ssh -p 2223 charlie@vps.gickers.sh');
+        self::assertSame(
+            "ssh -p 2223 charlie@vps.gickers.sh signup charlie | bash\nVisit https://vps.gickers.sh on vps.gickers.sh\nUser: charlie",
+            $resConn
+        );
+    }
+
     public function testRestrictedRootForUnknownKeyShowsCustomUserExample(): void
     {
         $catalog = new CommandCatalog();
@@ -272,11 +298,11 @@ final class HelpRendererTest extends TestCase
                 self::assertNotSame('', $slug, sprintf('Command "%s" is missing a wiki slug', trim($node->commandPath())));
                 self::assertArrayHasKey($slug, $meta, sprintf('Wiki slug "%s" missing from DefaultWikiPages', $slug));
 
-                $raw = $renderer->render($node, 'ssh codes.sh', false, 'https://codes.sh');
+                $raw = $renderer->render($node, 'ssh gickers.sh', false, 'https://gickers.sh');
                 self::assertStringContainsString("Wiki:\n", $raw);
-                self::assertStringContainsString('Web:  https://codes.sh/wiki/' . $slug, $raw);
-                self::assertStringContainsString('CLI:  ssh codes.sh wiki show ' . $slug, $raw);
-                self::assertStringContainsString('TUI:  ssh codes.sh → Wiki → ' . $slug, $raw);
+                self::assertStringContainsString('Web:  https://gickers.sh/wiki/' . $slug, $raw);
+                self::assertStringContainsString('CLI:  ssh gickers.sh wiki show ' . $slug, $raw);
+                self::assertStringContainsString('TUI:  ssh gickers.sh → Wiki → ' . $slug, $raw);
             }
 
             foreach ($node->children as $child) {
@@ -293,7 +319,7 @@ final class HelpRendererTest extends TestCase
         $renderer = new HelpRenderer();
         $restricted = $catalog->restrictedRootForUnknownKey(false);
 
-        $raw = $renderer->render($restricted, 'ssh codes.sh', false, 'https://codes.sh');
+        $raw = $renderer->render($restricted, 'ssh gickers.sh', false, 'https://gickers.sh');
         self::assertStringNotContainsString('wiki show', $raw);
     }
 }

@@ -24,7 +24,7 @@ final class HelpRenderer
     ) {
     }
 
-    public function renderTemplate(CommandSpec $command, string $sshCommand, int $width = 80): string
+    public function renderTemplate(CommandSpec $command, string $sshCommand, int $width = 80, ?string $username = null): string
     {
         $wikiSlug = $command->resolveWikiSlug();
         $httpBase = self::httpBaseFromSsh($sshCommand, $this->serverSettings?->httpPublicUrl);
@@ -36,6 +36,7 @@ final class HelpRenderer
                 'flags' => $command->flags,
                 'wiki_slug' => $wikiSlug,
                 'http_base' => $httpBase,
+                'username' => $username,
             ], $width);
         }
 
@@ -46,16 +47,17 @@ final class HelpRenderer
                 'flags' => $command->flags,
                 'wiki_slug' => $wikiSlug,
                 'http_base' => $httpBase,
+                'username' => $username,
             ]);
         }
 
-        return $this->render($command, $sshCommand, decorated: true);
+        return $this->render($command, $sshCommand, decorated: true, httpPublicUrl: null, username: $username);
     }
 
     /**
      * @param string $sshCommand the "ssh [-p PORT] HOST" prefix, derived from the SSH public URL
      */
-    public function render(CommandSpec $command, string $sshCommand, bool $decorated = false, ?string $httpPublicUrl = null): string
+    public function render(CommandSpec $command, string $sshCommand, bool $decorated = false, ?string $httpPublicUrl = null, ?string $username = null): string
     {
         $desc = '' !== $command->long ? $command->long : $command->short;
         $descriptionLines = [];
@@ -205,7 +207,7 @@ final class HelpRenderer
         // 6. Examples
         if ('' !== $command->example) {
             $examplesHeading = $decorated ? Theme::style('Examples:', Theme::BLUE, bold: true) : 'Examples:';
-            $exampleBody = self::interpolateSsh($command->example, $sshCommand, $httpPublicUrl ?? $this->serverSettings?->httpPublicUrl);
+            $exampleBody = self::interpolateSsh($command->example, $sshCommand, $httpPublicUrl ?? $this->serverSettings?->httpPublicUrl, $username);
             if ($decorated) {
                 $styledLines = [];
                 foreach (explode("\n", $exampleBody) as $line) {
@@ -464,36 +466,66 @@ final class HelpRenderer
     }
 
     /**
-     * Interpolates SSH and HTTP command placeholders in example text:
-     * - `{ssh}` -> Full SSH command for the current session (e.g. `ssh -p 2222 user@host` or `ssh host`)
-     * - `{ssh-base}` -> SSH command without user prefix (e.g. `ssh -p 2222 host` or `ssh host`)
-     * - `{ssh:<user>}` -> SSH command targeting a custom user (e.g. `ssh -p 2222 <user>@host` or `ssh <user>@host`)
-     * - `{http}` -> Public HTTP base URL (e.g. `https://gickers.sh`)
+     * Interpolates SSH, HTTP, and user placeholders in example text:
+     * - `{{ username }}` / `{{ username|default('alice') }}` -> Dynamic active user or fallback default
+     * - `{{ host }}` / `{host}` -> Deployment host
+     * - `{{ ssh }}` / `{ssh}` -> Full SSH command for the current session (e.g. `ssh -p 2222 user@host` or `ssh host`)
+     * - `{{ ssh-base }}` / `{ssh-base}` -> SSH command without user prefix (e.g. `ssh -p 2222 host` or `ssh host`)
+     * - `{{ ssh:<user> }}` / `{ssh:<user>}` -> SSH command targeting a custom user (e.g. `ssh -p 2222 <user>@host` or `ssh <user>@host`)
+     * - `{{ http }}` / `{http}` -> Public HTTP base URL (e.g. `https://gickers.sh`)
      */
-    public static function interpolateSsh(string $text, string $sshCommand, ?string $httpPublicUrl = null): string
+    public static function interpolateSsh(string $text, string $sshCommand, ?string $httpPublicUrl = null, ?string $username = null): string
     {
         $trimmed = trim($sshCommand);
         if (1 === preg_match('/^(.*?\bssh(?:\s+-[a-zA-Z0-9]+(?:\s+[^\s]+)?)*)\s+(?:([^@\s]+)@)?([^\s]+)$/', $trimmed, $matches)) {
             $prefix = $matches[1];
+            $extractedUser = '' !== $matches[2] ? $matches[2] : null;
             $host = $matches[3];
             $baseSsh = $prefix . ' ' . $host;
         } else {
             $prefix = 'ssh';
+            $extractedUser = null;
             $host = 'gickers.sh';
             $baseSsh = $sshCommand;
         }
 
+        $activeUser = (null !== $username && '' !== trim($username)) ? trim($username) : $extractedUser;
         $httpBase = self::httpBaseFromSsh($sshCommand, $httpPublicUrl);
 
-        $result = str_replace(
-            ['{ssh-base}', '{ssh}', '{http}'],
-            [$baseSsh, $sshCommand, $httpBase],
-            ltrim(rtrim($text), "\r\n")
-        );
+        $result = ltrim(rtrim($text), "\r\n");
 
-        return (string) preg_replace_callback('/\{ssh:([^}]+)\}/', static function (array $m) use ($prefix, $host): string {
+        // 1. Resolve Twig dynamic variables: {{ username }}, {{ username|default('alice') }}, {{ host }}, {{ ssh }}, {{ http }}
+        $twigPattern = '/\{\{\s*([a-zA-Z0-9_\-]+)(?:\s*\|\s*default\(\s*(?:([\'"])(.*?)\2|([^)\'"]*))\s*\))?\s*\}\}/';
+        $result = (string) preg_replace_callback($twigPattern, static function (array $m) use ($activeUser, $host, $sshCommand, $baseSsh, $httpBase): string {
+            $var = strtolower($m[1]);
+            $default = (isset($m[2]) && '' !== $m[2] && isset($m[3])) ? $m[3] : (isset($m[4]) && '' !== trim($m[4]) ? trim($m[4]) : null);
+
+            return match ($var) {
+                'username', 'user' => null !== $activeUser ? $activeUser : ($default ?? 'username'),
+                'host', 'domain', 'app_domain' => $host,
+                'ssh', 'sshprefix', 'ssh_prefix' => $sshCommand,
+                'ssh-base', 'ssh_base', 'sshbase' => $baseSsh,
+                'http', 'httpprefix', 'http_prefix' => $httpBase,
+                default => $m[0],
+            };
+        }, $result);
+
+        // 2. Resolve {{ ssh:user }}
+        $result = (string) preg_replace_callback('/\{\{\s*ssh:([^\}\s]+)\s*\}\}/', static function (array $m) use ($prefix, $host): string {
             return $prefix . ' ' . $m[1] . '@' . $host;
         }, $result);
+
+        // 3. Resolve {ssh:<user>}
+        $result = (string) preg_replace_callback('/\{ssh:([^}]+)\}/', static function (array $m) use ($prefix, $host): string {
+            return $prefix . ' ' . $m[1] . '@' . $host;
+        }, $result);
+
+        // 4. Resolve explicit backward-compatible placeholders
+        return str_replace(
+            ['{ssh-base}', '{ssh}', '{host}', '{http}', '{username}'],
+            [$baseSsh, $sshCommand, $httpBase, $host, null !== $activeUser ? $activeUser : 'username'],
+            $result
+        );
     }
 
     /**

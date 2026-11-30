@@ -46,7 +46,7 @@ final readonly class DocController
         $host = $this->resolveHost($request);
         $sshPrefix = $this->sshPrefix($request);
 
-        $commands = $this->docRegistry->allCommands($isAdmin, $sshPrefix);
+        $commands = $this->docRegistry->allCommands($isAdmin, $sshPrefix, $user?->username());
 
         $html = $this->twig->render('docs/index.html.twig', [
             'serverName' => $this->settings->name ?: $host,
@@ -80,7 +80,7 @@ final readonly class DocController
         $host = $this->resolveHost($request);
         $sshPrefix = $this->sshPrefix($request);
 
-        $cmd = $this->docRegistry->findCommand($path, $isAdmin, $sshPrefix);
+        $cmd = $this->docRegistry->findCommand($path, $isAdmin, $sshPrefix, $user?->username());
         if (null === $cmd) {
             throw new NotFoundHttpException(sprintf('Command "%s" not found.', $path));
         }
