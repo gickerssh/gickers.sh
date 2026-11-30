@@ -53,15 +53,13 @@ RUN if [ "$APP_ENV" = "prod" ]; then \
 # Application source + the freshly built Go gateway.
 COPY . .
 COPY --from=ssh-build /out/gickers-ssh /usr/local/bin/gickers-ssh
-RUN ln -sf /usr/local/bin/gickers-ssh /usr/local/bin/codes-ssh \
-    && ln -sf /usr/local/bin/gickers-ssh /app/bin/gickers-ssh \
-    && ln -sf /usr/local/bin/gickers-ssh /app/bin/codes-ssh \
+RUN ln -sf /usr/local/bin/gickers-ssh /app/bin/gickers-ssh \
     && if [ "$APP_ENV" = "prod" ]; then \
            composer dump-autoload --optimize --no-dev --no-scripts; \
        else \
            composer dump-autoload --optimize --no-scripts; \
        fi \
-    && chmod +x bin/soft bin/console /usr/local/bin/gickers-ssh /usr/local/bin/codes-ssh \
+    && chmod +x bin/soft bin/console /usr/local/bin/gickers-ssh \
     && touch .env
 
 # soft:serve prepares state and supervises the requested component(s).

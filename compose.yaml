@@ -31,7 +31,6 @@ x-app: &app
     APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env.docker}
     APP_DOMAIN: ${APP_DOMAIN:-gickers.sh}
     GICKERS_SSH_BIN: /usr/local/bin/gickers-ssh
-    CODES_SSH_BIN: /usr/local/bin/gickers-ssh
     DATABASE_URL: postgresql://${POSTGRES_USER:-gickers}:${POSTGRES_PASSWORD:-gickers}@postgres:5432/${POSTGRES_DB:-gickers}?serverVersion=16&charset=utf8
     MESSENGER_TRANSPORT_DSN: doctrine://default?auto_setup=0
     SOFT_SERVE_NAME: ${SOFT_SERVE_NAME:-Gickers.sh}

@@ -42,7 +42,6 @@ all: build
 build:
 	@chmod +x bin/soft bin/console
 	cd cmd/gickers-ssh && $(GO) build -o ../../bin/gickers-ssh .
-	@ln -sf gickers-ssh bin/codes-ssh
 
 ## setup: Install / check system tools (php, composer, git, go >= 1.22)
 setup:
@@ -84,7 +83,7 @@ preflight: build
 		echo "   installez-les puis relancez."; exit 1; \
 	fi; \
 	echo "   outils requis OK ($(REQUIRED_BINS))"
-	@test -x bin/gickers-ssh || test -x bin/codes-ssh || { echo "!! bin/gickers-ssh introuvable (lancez make build)"; exit 1; }
+	@test -x bin/gickers-ssh || { echo "!! bin/gickers-ssh introuvable (lancez make build)"; exit 1; }
 	@for bin in $(OPTIONAL_BINS); do \
 		command -v $$bin >/dev/null 2>&1 || echo "   (optionnel) $$bin absent"; \
 	done
@@ -170,7 +169,7 @@ docker-rollback: docker-env
 
 ## docker-import-sqlite: Replace Postgres data with a legacy SQLite db (stack must be up; SRC=path, default .data/gickers-sh.db)
 docker-import-sqlite:
-	@SRC_FILE=$$(test -f "$(SRC)" && echo "$(SRC)" || (test -f .data/gickers-sh.db && echo .data/gickers-sh.db || echo .data/codes-sh.db)); \
+	@SRC_FILE=$$(test -f "$(SRC)" && echo "$(SRC)" || echo .data/gickers-sh.db); \
 	test -f "$$SRC_FILE" || { echo "!! fichier SQLite introuvable: $$SRC_FILE"; exit 1; }
 	$(DC) run --rm --no-deps \
 		-v "$(abspath $(or $(SRC),.data/gickers-sh.db)):/tmp/import.db:ro" \
@@ -267,7 +266,7 @@ test-render: build
 
 ## clean: Remove build artifacts and temporary cache
 clean:
-	@rm -rf bin/gickers-ssh bin/codes-ssh /tmp/bore-publish.log
+	@rm -rf bin/gickers-ssh /tmp/bore-publish.log
 
 ## clean-all: Remove temporary cache AND local database / repositories (.data/)
 clean-all: clean

@@ -5,6 +5,7 @@ var/cache
 var/log
 vendor
 bin/codes-ssh
+bin/gickers-ssh
 
 # Local secrets / overrides (port 80, dev admin key, sqlite DSN).
 .env.local
