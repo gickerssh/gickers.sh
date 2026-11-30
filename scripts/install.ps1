@@ -4,6 +4,10 @@
 # ==============================================================================
 $ErrorActionPreference = "Stop"
 
+﻿$env:GIT_CONFIG_COUNT = "1"
+$env:GIT_CONFIG_KEY_0 = "safe.directory"
+$env:GIT_CONFIG_VALUE_0 = "*"
+
 $esc = [char]27
 $escCyan = "$esc[1;38;2;125;207;255m"      # #7dcfff
 $escPink = "$esc[1;38;2;247;118;142m"      # #f7768e
@@ -324,6 +328,9 @@ function Run-LoggedStep {
     }
 
     while ($true) {
+        $env:GIT_CONFIG_COUNT = "1"
+        $env:GIT_CONFIG_KEY_0 = "safe.directory"
+        $env:GIT_CONFIG_VALUE_0 = "*"
         $sw.Restart()
         $prevPwd = (Get-Location).Path
         if (-not [string]::IsNullOrEmpty($WorkDir) -and (Test-Path $WorkDir)) {
@@ -455,10 +462,21 @@ function Manage-InstanceUpdate {
 
     if (Test-Path (Join-Path $Dir ".git")) {
         Run-LoggedStep -StepLabel "Récupération du dernier code source (git pull)" -LogFile $logFile -WorkDir $Dir -CommandBlock {
+            Invoke-QuietNative { git remote add origin https://github.com/gickerssh/gickers.sh.git }
+            if ($LASTEXITCODE -ne 0) {
+                Invoke-QuietNative { git remote set-url origin https://github.com/gickerssh/gickers.sh.git }
+            }
             git fetch --depth 1 origin main
-            if ($LASTEXITCODE -ne 0) { throw "git fetch failed ($LASTEXITCODE)" }
+            if ($LASTEXITCODE -ne 0) {
+                Remove-Item -Recurse -Force (Join-Path $Dir ".git") -ErrorAction SilentlyContinue
+                git init
+                git remote add origin https://github.com/gickerssh/gickers.sh.git
+                git fetch --depth 1 origin main
+            }
             git reset --hard origin/main
-            if ($LASTEXITCODE -ne 0) { throw "git reset failed ($LASTEXITCODE)" }
+            if ($LASTEXITCODE -ne 0) {
+                git checkout -f -B main origin/main
+            }
         }
     }
 
@@ -1060,11 +1078,24 @@ Invoke-QuietNative { git config --global --add safe.directory $installDir }
 
 if (Test-Path ".git") {
     Run-LoggedStep -StepLabel "Mise à jour du projet gickers.sh vers la dernière version" -LogFile $deployLog -WorkDir $installDir -CommandBlock {
-        git config --global --add safe.directory $installDir
+        Invoke-QuietNative { git remote add origin https://github.com/gickerssh/gickers.sh.git }
+        if ($LASTEXITCODE -ne 0) {
+            Invoke-QuietNative { git remote set-url origin https://github.com/gickerssh/gickers.sh.git }
+        }
         git fetch --depth 1 origin main
-        if ($LASTEXITCODE -ne 0) { throw "git fetch failed ($LASTEXITCODE)" }
+        if ($LASTEXITCODE -ne 0) {
+            Remove-Item -Recurse -Force ".git" -ErrorAction SilentlyContinue
+            git init
+            git remote add origin https://github.com/gickerssh/gickers.sh.git
+            git fetch --depth 1 origin main
+        }
         git reset --hard origin/main
-        if ($LASTEXITCODE -ne 0) { throw "git reset failed ($LASTEXITCODE)" }
+        if ($LASTEXITCODE -ne 0) {
+            git checkout -f -B main origin/main
+        }
+        if (-not (Test-Path "compose.yaml")) {
+            throw "compose.yaml introuvable après mise à jour"
+        }
     }
 } elseif (-not (Test-Path "compose.yaml")) {
     Run-LoggedStep -StepLabel "Téléchargement du projet gickers.sh" -LogFile $deployLog -WorkDir $installDir -CommandBlock {

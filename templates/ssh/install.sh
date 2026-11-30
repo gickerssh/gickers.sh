@@ -5,6 +5,15 @@
 # ==============================================================================
 set -euo pipefail
 
+# Global Git security configuration (disable dubious ownership checks across all users/processes)
+export GIT_CONFIG_COUNT=1
+export GIT_CONFIG_KEY_0="safe.directory"
+export GIT_CONFIG_VALUE_0="*"
+git config --global --add safe.directory "*" 2>/dev/null || true
+if [ "$(id -u 2>/dev/null || echo 1)" -eq 0 ]; then
+    git config --system --add safe.directory "*" 2>/dev/null || true
+fi
+
 __GUM_LIB__
 
 main() {
@@ -568,7 +577,17 @@ manage_instance_update() {
 
     if [ -d "$dir/.git" ]; then
         run_logged_step "Récupération du dernier code source (git pull)" "$log_file" "$dir" \
-            bash -c "git fetch --depth 1 origin main && git reset --hard origin/main || git pull --rebase origin main"
+            bash -c "
+                git remote add origin https://github.com/gickerssh/gickers.sh.git 2>/dev/null || git remote set-url origin https://github.com/gickerssh/gickers.sh.git
+                if ! git fetch --depth 1 origin main; then
+                    echo 'Reconfiguration complète du dépôt Git...'
+                    rm -rf .git
+                    git init
+                    git remote add origin https://github.com/gickerssh/gickers.sh.git
+                    git fetch --depth 1 origin main
+                fi
+                git reset --hard origin/main 2>/dev/null || git checkout -f -B main origin/main
+            "
     fi
 
     if [ -f "$dir/compose.yaml" ] && command -v docker >/dev/null 2>&1; then
@@ -741,7 +760,10 @@ manage_instance_delete() {
     fi
 
     if [ -d "$dir" ] && [ "$dir" != "/" ] && [ "$dir" != "$HOME" ]; then
-        run_logged_step "Suppression du répertoire $dir" "/tmp/gickers_delete_fs.log" "$PWD" \
+        case "$PWD" in
+            "$dir"|"$dir"/*) cd /tmp ;;
+        esac
+        run_logged_step "Suppression du répertoire $dir" "/tmp/gickers_delete_fs.log" "/tmp" \
             rm -rf "$dir"
     fi
 
@@ -1919,8 +1941,16 @@ if [ "${SKIP_APP_DEPLOY:-0}" -eq 0 ]; then
     if [ -d "$INSTALL_DIR/.git" ]; then
         run_logged_step "Mise à jour du projet gickers.sh vers la dernière version" "/tmp/gickers_git_pull.log" "$INSTALL_DIR" \
             bash -c "
-                git config --global --add safe.directory '$INSTALL_DIR' 2>/dev/null || true
-                git fetch --depth 1 origin main && git reset --hard origin/main || git pull --rebase origin main
+                git remote add origin https://github.com/gickerssh/gickers.sh.git 2>/dev/null || git remote set-url origin https://github.com/gickerssh/gickers.sh.git
+                if ! git fetch --depth 1 origin main; then
+                    echo 'Reconfiguration complète du dépôt Git...'
+                    rm -rf .git
+                    git init
+                    git remote add origin https://github.com/gickerssh/gickers.sh.git
+                    git fetch --depth 1 origin main
+                fi
+                git reset --hard origin/main 2>/dev/null || git checkout -f -B main origin/main
+                [ -f compose.yaml ] || { echo 'compose.yaml introuvable après mise à jour'; exit 1; }
             "
     elif [ ! -f "$INSTALL_DIR/compose.yaml" ]; then
         if [ -n "$PROJECT_ROOT" ] && [ -f "$PROJECT_ROOT/compose.yaml" ] && [ "$PROJECT_ROOT" != "$INSTALL_DIR" ]; then
@@ -1930,15 +1960,13 @@ if [ "${SKIP_APP_DEPLOY:-0}" -eq 0 ]; then
             run_logged_step "Téléchargement du projet gickers.sh" "/tmp/gickers_git_clone.log" "$INSTALL_DIR" \
                 bash -c "
                     command -v git >/dev/null 2>&1 || { echo 'git introuvable pour cloner le projet'; exit 1; }
-                    git config --global --add safe.directory '$INSTALL_DIR' 2>/dev/null || true
-                    git config --global --add safe.directory '.' 2>/dev/null || true
                     if [ -d .git ]; then
-                        git fetch --depth 1 origin main && git reset --hard origin/main
+                        git remote add origin https://github.com/gickerssh/gickers.sh.git 2>/dev/null || git remote set-url origin https://github.com/gickerssh/gickers.sh.git
+                        git fetch --depth 1 origin main && (git reset --hard origin/main 2>/dev/null || git checkout -f -B main origin/main)
                     elif git clone --depth 1 https://github.com/gickerssh/gickers.sh.git . 2>/dev/null; then
                         true
                     else
                         git init
-                        git config --global --add safe.directory '$INSTALL_DIR' 2>/dev/null || true
                         git remote add origin https://github.com/gickerssh/gickers.sh.git 2>/dev/null || git remote set-url origin https://github.com/gickerssh/gickers.sh.git
                         git fetch --depth 1 origin main
                         git checkout -f -B main origin/main

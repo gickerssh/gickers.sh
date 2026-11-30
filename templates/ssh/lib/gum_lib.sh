@@ -1072,6 +1072,9 @@ run_logged_step() {
 
         set +e
         (
+            export GIT_CONFIG_COUNT=1
+            export GIT_CONFIG_KEY_0="safe.directory"
+            export GIT_CONFIG_VALUE_0="*"
             cd "$work_dir"
             "$@"
         ) < /dev/null 2>&1 | tee "$log_file"

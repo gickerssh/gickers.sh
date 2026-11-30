@@ -415,11 +415,24 @@ Invoke-QuietNative { git config --global --add safe.directory $installDir }
 
 if (Test-Path ".git") {
     Run-LoggedStep -StepLabel "Mise à jour du projet gickers.sh vers la dernière version" -LogFile $deployLog -WorkDir $installDir -CommandBlock {
-        git config --global --add safe.directory $installDir
+        Invoke-QuietNative { git remote add origin https://github.com/gickerssh/gickers.sh.git }
+        if ($LASTEXITCODE -ne 0) {
+            Invoke-QuietNative { git remote set-url origin https://github.com/gickerssh/gickers.sh.git }
+        }
         git fetch --depth 1 origin main
-        if ($LASTEXITCODE -ne 0) { throw "git fetch failed ($LASTEXITCODE)" }
+        if ($LASTEXITCODE -ne 0) {
+            Remove-Item -Recurse -Force ".git" -ErrorAction SilentlyContinue
+            git init
+            git remote add origin https://github.com/gickerssh/gickers.sh.git
+            git fetch --depth 1 origin main
+        }
         git reset --hard origin/main
-        if ($LASTEXITCODE -ne 0) { throw "git reset failed ($LASTEXITCODE)" }
+        if ($LASTEXITCODE -ne 0) {
+            git checkout -f -B main origin/main
+        }
+        if (-not (Test-Path "compose.yaml")) {
+            throw "compose.yaml introuvable après mise à jour"
+        }
     }
 } elseif (-not (Test-Path "compose.yaml")) {
     Run-LoggedStep -StepLabel "Téléchargement du projet gickers.sh" -LogFile $deployLog -WorkDir $installDir -CommandBlock {
