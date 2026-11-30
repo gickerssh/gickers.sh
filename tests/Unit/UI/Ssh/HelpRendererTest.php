@@ -29,26 +29,30 @@ final class HelpRendererTest extends TestCase
      */
     public static function helpProvider(): iterable
     {
-        $raw = (string) file_get_contents(__DIR__ . '/fixtures/cobra-help.txt');
+        $files = glob(__DIR__ . '/fixtures/cobra/*.txt') ?: [];
+        sort($files, \SORT_STRING);
 
         /** @var array<string, string> $blocks */
         $blocks = [];
-        $path = null;
-        $buffer = '';
-        foreach (explode("\n", $raw) as $line) {
-            if (str_starts_with($line, '########## ')) {
-                if (null !== $path) {
-                    $blocks[$path] = rtrim($buffer, "\n");
+        foreach ($files as $file) {
+            $raw = (string) file_get_contents($file);
+            $path = null;
+            $buffer = '';
+            foreach (explode("\n", $raw) as $line) {
+                if (str_starts_with($line, '########## ')) {
+                    if (null !== $path) {
+                        $blocks[$path] = rtrim($buffer, "\n");
+                    }
+                    $header = substr($line, 11);
+                    $path = 'ROOT help' === $header ? '' : trim((string) preg_replace('/^help ?/', '', $header));
+                    $buffer = '';
+                } else {
+                    $buffer .= $line . "\n";
                 }
-                $header = substr($line, 11);
-                $path = 'ROOT help' === $header ? '' : trim((string) preg_replace('/^help ?/', '', $header));
-                $buffer = '';
-            } else {
-                $buffer .= $line . "\n";
             }
-        }
-        if (null !== $path) {
-            $blocks[$path] = rtrim($buffer, "\n");
+            if (null !== $path) {
+                $blocks[$path] = rtrim($buffer, "\n");
+            }
         }
 
         foreach ($blocks as $commandPath => $expected) {

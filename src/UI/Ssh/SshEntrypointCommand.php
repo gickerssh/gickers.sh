@@ -90,15 +90,7 @@ final class SshEntrypointCommand extends Command
         $errOutput = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
 
         try {
-            $commandLine = '';
-            $argVal = $input->getArgument('original-command');
-            if (is_string($argVal) && '' !== trim($argVal)) {
-                $commandLine = trim($argVal);
-            } else {
-                $envCmd = getenv('SSH_ORIGINAL_COMMAND') ?: ($_SERVER['SSH_ORIGINAL_COMMAND'] ?? '');
-                $commandLine = is_string($envCmd) ? trim($envCmd) : '';
-            }
-
+            $commandLine = $this->resolveCommandLine($input);
             [$commandLine, $tokenSecret] = $this->extractToken($input, $commandLine);
             $targetUsername = $this->resolveTargetUser($input);
 
@@ -107,9 +99,9 @@ final class SshEntrypointCommand extends Command
             $rawKey = $this->resolveRawKey($input);
             $user = null;
             $accessToken = null;
-            $isRecover = $this->isRecoverCommandLine($commandLine);
-            $isInstall = $this->isInstallCommandLine($commandLine);
-            $isClaimToken = $this->isClaimTokenCommandLine($commandLine);
+            $isRecover = SshCommandLineHelper::isRecoverCommandLine($commandLine);
+            $isInstall = SshCommandLineHelper::isInstallCommandLine($commandLine);
+            $isClaimToken = SshCommandLineHelper::isClaimTokenCommandLine($commandLine);
 
             $clientIdentifier = $this->resolveClientIdentifier($fingerprint);
 
@@ -190,23 +182,16 @@ final class SshEntrypointCommand extends Command
                 return $this->runTui(null, $output, $errOutput);
             }
 
-            $scriptOption = null;
-            if (preg_match('/\s*\|\s*(bash|sh|iex|powershell)\b/i', $commandLine, $pipeMatches)) {
-                $pipeTarget = strtolower($pipeMatches[1]);
-                $commandLine = trim((string) preg_replace('/\s*\|\s*(bash|sh|iex|powershell)\b.*$/i', '', $commandLine));
-                if (in_array($pipeTarget, ['iex', 'powershell'], true)) {
-                    $scriptOption = '--ps1';
-                } else {
-                    $scriptOption = '--bash';
-                }
-            }
+            $pipe = SshCommandLineHelper::stripShellPipe($commandLine);
+            $commandLine = $pipe['command'];
+            $scriptOption = $pipe['scriptOption'];
 
             $stringInput = new StringInput($commandLine);
             $tokens = $stringInput->getRawTokens(false);
             if (null !== $scriptOption) {
                 $tokens[] = $scriptOption;
             }
-            $tokens = $this->normalizeKeyOptionTokens($tokens);
+            $tokens = SshCommandLineHelper::normalizeKeyOptionTokens($tokens);
 
             if ([] === $tokens) {
                 if ($unknownKey) {
@@ -221,7 +206,7 @@ final class SshEntrypointCommand extends Command
 
             $firstToken = $tokens[0];
 
-            if ($unknownKey && !$this->isAllowedForUnknownKey($tokens)) {
+            if ($unknownKey && !SshCommandLineHelper::isAllowedForUnknownKey($tokens, $this->serverPolicy->anonAccess()->canRead())) {
                 return $this->denyUnknownKey($errOutput, $targetUsername);
             }
 
@@ -245,7 +230,7 @@ final class SshEntrypointCommand extends Command
             }
             // TUI routing
             if ('tui' === $firstToken || '-t' === $firstToken || '--target' === $firstToken || str_starts_with($firstToken, '-t=')) {
-                $initialRepo = $this->parseTuiRepo($tokens);
+                $initialRepo = SshCommandLineHelper::parseTuiRepo($tokens);
                 if (null !== $accessToken) {
                     $this->tokenAuthorizer->assertTuiAllowed($accessToken, $initialRepo, $user);
                 }
@@ -437,128 +422,16 @@ final class SshEntrypointCommand extends Command
         return @posix_isatty(\STDOUT);
     }
 
-    /**
-     * @param list<string> $tokens
-     */
-    private function isAllowedForUnknownKey(array $tokens): bool
+    private function resolveCommandLine(InputInterface $input): string
     {
-        if ([] === $tokens) {
-            return false;
+        $argVal = $input->getArgument('original-command');
+        if (is_string($argVal) && '' !== trim($argVal)) {
+            return trim($argVal);
         }
 
-        $canAnonRead = $this->serverPolicy->anonAccess()->canRead();
+        $envCmd = getenv('SSH_ORIGINAL_COMMAND') ?: ($_SERVER['SSH_ORIGINAL_COMMAND'] ?? '');
 
-        if ($canAnonRead && (str_starts_with($tokens[0], 'wiki:') || in_array($tokens[0], ['about', 'wiki'], true))) {
-            return true;
-        }
-
-        if (in_array($tokens[0], ['signup', 'setup', 'config', 'recover', 'install', 'installer', 'deploy', 'claim'], true)) {
-            return true;
-        }
-
-        if (count($tokens) >= 2 && in_array($tokens[0], ['server', 'host'], true) && 'install' === $tokens[1]) {
-            return true;
-        }
-
-        $filtered = array_values(array_filter(
-            $tokens,
-            static fn (string $t): bool => !in_array($t, ['--color', '--color=always', '--color=never', '--no-color', '--raw'], true)
-        ));
-
-        if (['help'] === $filtered || ['-h'] === $filtered || ['--help'] === $filtered) {
-            return true;
-        }
-
-        if (count($filtered) >= 2 && 'help' === $filtered[0]) {
-            $helpTarget = $filtered[1];
-
-            if ($canAnonRead && (in_array($helpTarget, ['about', 'wiki'], true) || str_starts_with($helpTarget, 'wiki'))) {
-                return true;
-            }
-
-            return in_array($helpTarget, ['signup', 'setup', 'config', 'recover', 'install', 'installer', 'deploy', 'claim'], true);
-        }
-
-        return false;
-    }
-
-    private function isInstallCommandLine(string $commandLine): bool
-    {
-        if ('' === $commandLine) {
-            return false;
-        }
-
-        try {
-            $tokens = (new StringInput($commandLine))->getRawTokens(false);
-
-            if ([] === $tokens) {
-                return false;
-            }
-
-            $first = strtolower($tokens[0]);
-            if (in_array($first, ['install', 'installer', 'deploy'], true)) {
-                return true;
-            }
-
-            return in_array($first, ['server', 'host'], true) && isset($tokens[1]) && 'install' === strtolower($tokens[1]);
-        } catch (\Throwable) {
-            return false;
-        }
-    }
-
-    private function isRecoverCommandLine(string $commandLine): bool
-    {
-        if ('' === $commandLine) {
-            return false;
-        }
-
-        try {
-            $tokens = (new StringInput($commandLine))->getRawTokens(false);
-        } catch (\Throwable) {
-            return false;
-        }
-
-        if ([] === $tokens) {
-            return false;
-        }
-
-        if ('recover' === $tokens[0]) {
-            return true;
-        }
-
-        return 'help' === $tokens[0] && isset($tokens[1]) && 'recover' === $tokens[1];
-    }
-
-    private function isClaimTokenCommandLine(string $commandLine): bool
-    {
-        if ('' === $commandLine) {
-            return false;
-        }
-
-        try {
-            $tokens = (new StringInput($commandLine))->getRawTokens(false);
-        } catch (\Throwable) {
-            return false;
-        }
-
-        if ([] === $tokens) {
-            return false;
-        }
-
-        $cleanFirst = strtolower((string) preg_replace('/\s*\|\s*(bash|sh|iex|powershell)\b.*$/i', '', $tokens[0]));
-        if ('claim' === $cleanFirst) {
-            return true;
-        }
-
-        if (in_array($cleanFirst, ['signup', 'setup', 'config'], true)) {
-            foreach ($tokens as $token) {
-                if (str_starts_with($token, '--token') || str_starts_with($token, '-t')) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        return is_string($envCmd) ? trim($envCmd) : '';
     }
 
     private function resolveClientIdentifier(?string $fingerprint): string
@@ -610,27 +483,13 @@ final class SshEntrypointCommand extends Command
             $user = $this->userStore->byUsername($targetUsername);
             $sshCommand = Help\HelpRenderer::sshCommandFromPublicUrl($this->serverSettings->sshPublicUrl, $targetUsername);
             if (null === $user) {
-                if ($decorated) {
-                    $banner = \App\UI\Tui\Render\Theme::style('⚡ gickers.sh — Inscription & Onboarding', \App\UI\Tui\Render\Theme::CYAN, bold: true);
-                    $sub = sprintf('Account @%s does not exist. Claim this username with:', \App\UI\Tui\Render\Theme::style($targetUsername, \App\UI\Tui\Render\Theme::FG, bold: true));
-                    $cmdLinux = \App\UI\Ssh\Help\CliHighlighter::highlightLine(sprintf('%s signup | bash', $sshCommand));
-                    $cmdWin = \App\UI\Ssh\Help\CliHighlighter::highlightLine(sprintf('%s signup | iex', $sshCommand));
-                    $tip = \App\UI\Tui\Render\Theme::style("Le script d'onboarding configurera interactivement votre nom, vos clés SSH et votre ~/.ssh/config.", \App\UI\Tui\Render\Theme::MUTED);
-                    $helper = "  # For displaying more help.\n   " . \App\UI\Ssh\Help\CliHighlighter::highlightLine(sprintf('%s help', $sshCommand));
-
-                    $msg = "\n"
-                        . $banner . "\n\n"
-                        . '  ' . $sub . "\n\n"
-                        . "     # macOS / Linux :\n"
-                        . '     ' . $cmdLinux . "\n\n"
-                        . "     # Windows (PowerShell) :\n"
-                        . '     ' . $cmdWin . "\n\n"
-                        . '  ' . $tip . "\n\n"
-                        . ' ' . $helper . "\n";
-                } else {
-                    $msg = sprintf("Account @%s does not exist. Claim this username with:\n  %s signup | bash    # Linux / macOS\n  %s signup | iex     # Windows", $targetUsername, $sshCommand, $sshCommand);
-                }
-
+                $msg = $this->renderSignupGuide(
+                    $sshCommand,
+                    $decorated,
+                    sprintf('Account @%s does not exist. Claim this username with:', $targetUsername),
+                    sprintf('Account @%s does not exist. Claim this username with:', \App\UI\Tui\Render\Theme::style($targetUsername, \App\UI\Tui\Render\Theme::FG, bold: true)),
+                    true,
+                );
                 $errOutput->writeln($msg, OutputInterface::OUTPUT_RAW);
 
                 return Command::FAILURE;
@@ -655,44 +514,44 @@ final class SshEntrypointCommand extends Command
         }
 
         $sshCommand = Help\HelpRenderer::sshCommandFromPublicUrl($this->serverSettings->sshPublicUrl);
-        if ($decorated) {
-            $banner = \App\UI\Tui\Render\Theme::style('⚡ gickers.sh — Inscription & Onboarding', \App\UI\Tui\Render\Theme::CYAN, bold: true);
-            $sub = 'Your SSH key is not registered. Claim a username with:';
-            $cmdLinux = \App\UI\Ssh\Help\CliHighlighter::highlightLine(sprintf('%s signup | bash', $sshCommand));
-            $cmdWin = \App\UI\Ssh\Help\CliHighlighter::highlightLine(sprintf('%s signup | iex', $sshCommand));
-            $tip = \App\UI\Tui\Render\Theme::style("Le script d'onboarding configurera interactivement votre nom, vos clés SSH et votre ~/.ssh/config.", \App\UI\Tui\Render\Theme::MUTED);
-
-            $msg = "\n"
-                . $banner . "\n\n"
-                . '  ' . $sub . "\n\n"
-                . "     # macOS / Linux :\n"
-                . '     ' . $cmdLinux . "\n\n"
-                . "     # Windows (PowerShell) :\n"
-                . '     ' . $cmdWin . "\n\n"
-                . '  ' . $tip . "\n";
-        } else {
-            $msg = sprintf("Your SSH key is not registered. Claim a username with:\n  %s signup | bash    # Linux / macOS\n  %s signup | iex     # Windows", $sshCommand, $sshCommand);
-        }
-
+        $msg = $this->renderSignupGuide(
+            $sshCommand,
+            $decorated,
+            'Your SSH key is not registered. Claim a username with:',
+            'Your SSH key is not registered. Claim a username with:',
+            false,
+        );
         $errOutput->writeln($msg, OutputInterface::OUTPUT_RAW);
 
         return Command::FAILURE;
     }
 
-    /**
-     * @param list<string> $tokens
-     */
-    private function parseTuiRepo(array $tokens): ?string
+    private function renderSignupGuide(string $sshCommand, bool $decorated, string $plainSub, string $decoratedSub, bool $includeHelp): string
     {
-        if (str_starts_with($tokens[0], '-t=')) {
-            return substr($tokens[0], 3);
+        if (!$decorated) {
+            return sprintf("%s\n  %s signup | bash    # Linux / macOS\n  %s signup | iex     # Windows", $plainSub, $sshCommand, $sshCommand);
         }
 
-        if (('tui' === $tokens[0] || '-t' === $tokens[0] || '--target' === $tokens[0]) && isset($tokens[1])) {
-            return $tokens[1];
+        $banner = \App\UI\Tui\Render\Theme::style('⚡ gickers.sh — Inscription & Onboarding', \App\UI\Tui\Render\Theme::CYAN, bold: true);
+        $cmdLinux = \App\UI\Ssh\Help\CliHighlighter::highlightLine(sprintf('%s signup | bash', $sshCommand));
+        $cmdWin = \App\UI\Ssh\Help\CliHighlighter::highlightLine(sprintf('%s signup | iex', $sshCommand));
+        $tip = \App\UI\Tui\Render\Theme::style("Le script d'onboarding configurera interactivement votre nom, vos clés SSH et votre ~/.ssh/config.", \App\UI\Tui\Render\Theme::MUTED);
+
+        $msg = "\n"
+            . $banner . "\n\n"
+            . '  ' . $decoratedSub . "\n\n"
+            . "     # macOS / Linux :\n"
+            . '     ' . $cmdLinux . "\n\n"
+            . "     # Windows (PowerShell) :\n"
+            . '     ' . $cmdWin . "\n\n"
+            . '  ' . $tip . "\n";
+
+        if ($includeHelp) {
+            $helper = "  # For displaying more help.\n   " . \App\UI\Ssh\Help\CliHighlighter::highlightLine(sprintf('%s help', $sshCommand));
+            $msg .= "\n " . $helper . "\n";
         }
 
-        return null;
+        return $msg;
     }
 
     private function runTui(?string $initialRepo, OutputInterface $output, OutputInterface $errOutput): int
@@ -724,48 +583,12 @@ final class SshEntrypointCommand extends Command
      */
     private function extractToken(InputInterface $input, string $commandLine): array
     {
-        // For self-registration / claim commands, `--token` is the bootstrap claim token, not a PAT.
-        if (preg_match('/^\s*(signup|setup|config|claim)\b/i', $commandLine)) {
-            return [$commandLine, null];
-        }
-
         $tokenOpt = $input->getOption('token');
-        if (is_string($tokenOpt) && '' !== trim($tokenOpt)) {
-            return [$commandLine, trim($tokenOpt)];
-        }
+        $optToken = is_string($tokenOpt) ? $tokenOpt : null;
+        $envRaw = getenv('GICKERS_TOKEN') ?: ($_SERVER['GICKERS_TOKEN'] ?? (getenv('SSH_TOKEN') ?: ($_SERVER['SSH_TOKEN'] ?? '')));
+        $envToken = is_string($envRaw) ? $envRaw : null;
 
-        $envToken = getenv('GICKERS_TOKEN') ?: ($_SERVER['GICKERS_TOKEN'] ?? (getenv('SSH_TOKEN') ?: ($_SERVER['SSH_TOKEN'] ?? '')));
-        if (is_string($envToken) && '' !== trim($envToken)) {
-            return [$commandLine, trim($envToken)];
-        }
-
-        if (preg_match('/(?:^|\s)--token=(?:"([^"]+)"|\'([^\']+)\'|(\S+))/', $commandLine, $matches, \PREG_OFFSET_CAPTURE)) {
-            $val = '';
-            for ($i = 1; $i <= 3; ++$i) {
-                if (isset($matches[$i]) && '' !== $matches[$i][0]) {
-                    $val = $matches[$i][0];
-                    break;
-                }
-            }
-            $clean = substr_replace($commandLine, '', $matches[0][1], strlen($matches[0][0]));
-
-            return [trim($clean), trim($val)];
-        }
-
-        if (preg_match('/(?:^|\s)--token\s+(?:"([^"]+)"|\'([^\']+)\'|(\S+))/', $commandLine, $matches, \PREG_OFFSET_CAPTURE)) {
-            $val = '';
-            for ($i = 1; $i <= 3; ++$i) {
-                if (isset($matches[$i]) && '' !== $matches[$i][0]) {
-                    $val = $matches[$i][0];
-                    break;
-                }
-            }
-            $clean = substr_replace($commandLine, '', $matches[0][1], strlen($matches[0][0]));
-
-            return [trim($clean), trim($val)];
-        }
-
-        return [$commandLine, null];
+        return SshCommandLineHelper::extractToken($commandLine, $optToken, $envToken);
     }
 
     private function resolveTargetUser(InputInterface $input): ?string
@@ -786,71 +609,5 @@ final class SshEntrypointCommand extends Command
         }
 
         return null;
-    }
-
-    /**
-     * Normalizes unquoted SSH public key tokens passed to -k or --key so that keys containing
-     * spaces (e.g. `ssh-ed25519 AAA... user@host`) are recombined into a single option value.
-     *
-     * @param list<string> $tokens
-     * @return list<string>
-     */
-    private function normalizeKeyOptionTokens(array $tokens): array
-    {
-        $count = count($tokens);
-        $normalized = [];
-        for ($i = 0; $i < $count; ++$i) {
-            $token = $tokens[$i];
-
-            if (('-k' === $token || '--key' === $token) && isset($tokens[$i + 1])) {
-                $keyType = $tokens[$i + 1];
-                if ($this->isSshKeyType($keyType)
-                    && isset($tokens[$i + 2])
-                    && preg_match('/^[A-Za-z0-9+\/]{16,}={0,3}$/', $tokens[$i + 2])
-                ) {
-                    $keyParts = [$keyType, $tokens[$i + 2]];
-                    $advance = 2;
-                    while (isset($tokens[$i + 1 + $advance]) && !str_starts_with($tokens[$i + 1 + $advance], '-')) {
-                        $keyParts[] = $tokens[$i + 1 + $advance];
-                        ++$advance;
-                    }
-
-                    $normalized[] = $token;
-                    $normalized[] = implode(' ', $keyParts);
-                    $i += $advance;
-                    continue;
-                }
-            }
-
-            if (str_starts_with($token, '--key=') || str_starts_with($token, '-k=')) {
-                $eqPos = (int) strpos($token, '=');
-                $prefix = substr($token, 0, $eqPos + 1);
-                $keyType = substr($token, $eqPos + 1);
-                if ($this->isSshKeyType($keyType)
-                    && isset($tokens[$i + 1])
-                    && preg_match('/^[A-Za-z0-9+\/]{16,}={0,3}$/', $tokens[$i + 1])
-                ) {
-                    $keyParts = [$keyType, $tokens[$i + 1]];
-                    $advance = 1;
-                    while (isset($tokens[$i + 1 + $advance]) && !str_starts_with($tokens[$i + 1 + $advance], '-')) {
-                        $keyParts[] = $tokens[$i + 1 + $advance];
-                        ++$advance;
-                    }
-
-                    $normalized[] = $prefix.implode(' ', $keyParts);
-                    $i += $advance;
-                    continue;
-                }
-            }
-
-            $normalized[] = $token;
-        }
-
-        return $normalized;
-    }
-
-    private function isSshKeyType(string $val): bool
-    {
-        return (bool) preg_match('/^(?:ssh-(?:rsa|dss|ed25519)|ecdsa-sha2-[a-z0-9]+|sk-(?:ssh|ecdsa)[a-z0-9@.-]+)$/i', $val);
     }
 }

@@ -1,0 +1,658 @@
+########## help repo
+Create, configure, inspect, and administer Git repositories hosted on gickers.sh.
+
+Usage:
+  ssh -p 2223 localhost repo [command]
+
+Aliases:
+  repo, repos, repository, repositories
+
+Available Commands:
+  blob         Print out the contents of file at path
+  branch       Manage repository branches
+  collab       Manage collaborators
+  commit       Print out the contents of a diff
+  create       Create a new repository
+  delete       Delete a repository
+  deploy       Manage repository Docker deployments
+  description  Set or get the description for a repository
+  diff         Print the diff between two references
+  fork         Fork an existing repository
+  grep         Search repository contents
+  hidden       Hide or unhide a repository
+  import       Import a new repository from remote
+  info         Get information about a repository
+  list         List repositories
+  mirror       Set or get a repository mirror property, or create a mirror
+  private      Set or get a repository private property
+  project-name Set or get the project name for a repository
+  readme       Print the repository README
+  rename       Rename an existing repository
+  signatures   Require or check verified signed commits on push
+  tag          Manage repository tags
+  tree         Print repository tree at path
+  webhook      Manage repository webhooks
+
+Flags:
+  -h, --help   help for repo
+
+Scope:
+  Permissions vary by command (from public read-only to repository admin / server admin).
+
+Examples:
+  # List accessible repositories
+  ssh -p 2223 localhost repo list
+
+  # Create a new private repository
+  ssh -p 2223 localhost repo create my-app --private -d "Core backend service"
+
+  # View repository metadata and clone URLs
+  ssh -p 2223 localhost repo info my-app
+
+  # Read a file directly from the repository
+  ssh -p 2223 localhost repo blob my-app main composer.json
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+
+Use "ssh -p 2223 localhost repo [command] --help" for more information about a command.
+########## help repo blob
+Displays the content of a file at a specific Git reference. Supports syntax highlighting, line numbers, or raw verbatim bytes.
+
+Usage:
+   repo blob REPOSITORY [REFERENCE] [PATH] [flags]
+
+Aliases:
+  blob, cat, show
+
+Arguments:
+  REPOSITORY    Repository name.
+  REFERENCE     Git reference (branch, tag, or commit SHA).
+  PATH          Relative file path within the repository tree.
+
+Flags:
+  -c, --color        Colorize output
+  -h, --help         help for blob
+  -l, --linenumber   Print line numbers
+  -r, --raw          Print raw contents
+
+Scope:
+  Read access to REPOSITORY required.
+
+Examples:
+  # View a file with syntax highlighting and line numbers
+  ssh -p 2223 localhost repo blob my-app main src/Kernel.php -c -l
+
+  # Extract raw file content for piping into a local file
+  ssh -p 2223 localhost repo blob my-app main composer.json -r > composer.json
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo commit
+Displays commit details: author, committer, dates, commit message, and changed files. Can output full unified diff or colorized changes.
+
+Usage:
+   repo commit repo SHA [flags]
+
+Arguments:
+  repo    Repository name.
+  SHA     Full or abbreviated Git commit SHA hash.
+
+Flags:
+  -c, --color   Colorize output
+  -h, --help    help for commit
+  -p, --patch   Output patch only
+
+Scope:
+  Read access to repo required.
+
+Examples:
+  # View commit details and diff
+  ssh -p 2223 localhost repo commit my-app 8a3f12c
+
+  # View colorized commit diff
+  ssh -p 2223 localhost repo commit my-app HEAD -c
+
+  # Export commit as patch file
+  ssh -p 2223 localhost repo commit my-app 8a3f12c -p > fix.patch
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo create
+Initializes a new bare Git repository on gickers.sh. The authenticated creator automatically becomes the repository owner with full admin permissions.
+
+Usage:
+   repo create REPOSITORY [flags]
+
+Arguments:
+  REPOSITORY    Repository name (e.g. "my-project").
+
+Flags:
+  -d, --description string   set the repository description
+  -h, --help                 help for create
+  -H, --hidden               hide the repository from the UI
+  -n, --name string          set the project name
+  -p, --private              make the repository private
+
+Scope:
+  Authenticated user.
+
+Notes:
+  Outputs creation confirmation notice to stderr and the SSH clone URL to stdout.
+
+Examples:
+  # Create a public repository
+  ssh -p 2223 localhost repo create my-app
+
+  # Create a private repository with description and custom title
+  ssh -p 2223 localhost repo create backend-api --private -d "Internal microservice" -n "Backend API"
+
+  # Create a hidden repository
+  ssh -p 2223 localhost repo create secret-tool --private --hidden
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo delete
+Permanently deletes a bare Git repository from disk, including all branches, tags, collaborator permissions, branch protection rules, and webhooks. Irreversible.
+
+Usage:
+   repo delete REPOSITORY [flags]
+
+Aliases:
+  delete, del, remove, rm
+
+Arguments:
+  REPOSITORY    Repository name to permanently delete.
+
+Flags:
+  -h, --help   help for delete
+
+Scope:
+  Repository Owner or Server Admin.
+
+Examples:
+  # Delete a repository
+  ssh -p 2223 localhost repo delete obsolete-project
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo description
+Gets the repository description, or updates it if DESCRIPTION is provided.
+
+Usage:
+   repo description REPOSITORY [DESCRIPTION] [flags]
+
+Aliases:
+  description, desc
+
+Arguments:
+  REPOSITORY     Repository name.
+  DESCRIPTION    Optional new description text. If omitted, prints the current description.
+
+Flags:
+  -h, --help   help for description
+
+Scope:
+  Read access to inspect; Repository Admin to update.
+
+Examples:
+  # View current description
+  ssh -p 2223 localhost repo description my-app
+
+  # Set new description
+  ssh -p 2223 localhost repo description my-app "High-performance distributed storage engine"
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo diff
+Generates a unified diff comparing two Git commits, branches, or tags. If TO is omitted, displays the changeset introduced by commit FROM relative to its parent.
+
+Usage:
+   repo diff REPOSITORY FROM [TO] [flags]
+
+Arguments:
+  REPOSITORY    Repository name.
+  FROM          Base reference or commit SHA.
+  TO            Optional target reference or commit SHA to compare against.
+
+Flags:
+  -h, --help   help for diff
+
+Scope:
+  Read access to REPOSITORY required.
+
+Examples:
+  # View diff between two branches
+  ssh -p 2223 localhost repo diff my-app main feature-branch
+
+  # View changes between two release tags
+  ssh -p 2223 localhost repo diff my-app v1.0.0 v1.1.0
+
+  # View changes introduced by a specific commit
+  ssh -p 2223 localhost repo diff my-app HEAD~1
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo fork
+Creates a server-side fork of an existing Git repository or external Git URL. You become the owner and administrator of the newly created fork.
+
+Usage:
+   repo fork SOURCE [NEW_NAME] [flags]
+
+Arguments:
+  SOURCE      Source repository name or external Git URL to fork from.
+  NEW_NAME    Optional destination repository name (defaults to '<username>/<repo_name_source>').
+
+Flags:
+  -d, --description string   set the repository description
+  -h, --help                 help for fork
+  -H, --hidden               hide the repository from the UI
+  -n, --name string          set the project name
+  -p, --private              make the repository private
+
+Scope:
+  Read access to SOURCE required (or public remote URL); authenticated user.
+
+Examples:
+  # Fork a repository with default destination name
+  ssh -p 2223 localhost repo fork upstream-project
+
+  # Fork from an external URL
+  ssh -p 2223 localhost repo fork https://github.com/charmbracelet/soft-serve.git
+
+  # Fork into a custom repository name and make it private
+  ssh -p 2223 localhost repo fork upstream-project my-custom-fork --private
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo grep
+Searches tracked repository files using Git regular expressions at the specified Git reference.
+
+Usage:
+   repo grep REPOSITORY PATTERN [REFERENCE] [flags]
+
+Aliases:
+  grep, search
+
+Arguments:
+  REPOSITORY    Repository name.
+  PATTERN       Search pattern or regular expression.
+  REFERENCE     Optional Git reference (branch, tag, or commit SHA; default: HEAD).
+
+Flags:
+  -h, --help   help for grep
+
+Scope:
+  Read access to REPOSITORY required.
+
+Examples:
+  # Search for a function name across the default branch
+  ssh -p 2223 localhost repo grep my-app "function execute"
+
+  # Search on a specific branch
+  ssh -p 2223 localhost repo grep my-app "TODO:" develop
+
+  # Search using a regex pattern on a release tag
+  ssh -p 2223 localhost repo grep my-app "class [A-Z][a-zA-Z]+" v2.0.0
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo hidden
+Gets or sets whether the repository is hidden from the interactive TUI repository list and public web catalog. Does not alter Git clone or push permissions.
+
+Usage:
+   repo hidden REPOSITORY [TRUE|FALSE] [flags]
+
+Aliases:
+  hidden, hide
+
+Arguments:
+  REPOSITORY    Repository name.
+  value         Optional boolean ('true' or 'false'). If omitted, prints current state.
+
+Flags:
+  -h, --help   help for hidden
+
+Scope:
+  Read access to inspect; Repository Admin to update.
+
+Examples:
+  # Check if repository is hidden
+  ssh -p 2223 localhost repo hidden my-app
+
+  # Hide repository from listings
+  ssh -p 2223 localhost repo hidden my-app true
+
+  # Unhide repository
+  ssh -p 2223 localhost repo hidden my-app false
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo import
+Imports an external Git repository from a remote URL over HTTP, HTTPS, or Git protocols. Can configure full mirror synchronization and download Git LFS objects.
+
+Usage:
+   repo import REPOSITORY REMOTE [flags]
+
+Arguments:
+  REPOSITORY    Target repository name on gickers.sh.
+  REMOTE        Remote Git repository URL (https://... or git://...).
+
+Flags:
+  -d, --description string    set the repository description
+  -h, --help                  help for import
+  -H, --hidden                hide the repository from the UI
+      --lfs                   pull Git LFS objects
+      --lfs-endpoint string   set the Git LFS endpoint
+  -m, --mirror                mirror the repository
+  -n, --name string           set the project name
+  -p, --private               make the repository private
+
+Scope:
+  Authenticated user.
+
+Examples:
+  # Import a repository from GitHub
+  ssh -p 2223 localhost repo import my-lib https://github.com/org/my-lib.git
+
+  # Mirror an upstream repository with all branches and tags
+  ssh -p 2223 localhost repo import upstream-mirror https://gitlab.com/group/repo.git --mirror
+
+  # Import with Git LFS assets and make private
+  ssh -p 2223 localhost repo import game-assets https://github.com/org/game.git --lfs --private
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo info
+Displays detailed metadata and statistics for a repository: visibility (public/private), hidden state, default branch, commit count, branch count, tag count, and clone URLs.
+
+Usage:
+   repo info REPOSITORY [flags]
+
+Arguments:
+  REPOSITORY    Repository name to inspect.
+
+Flags:
+  -h, --help   help for info
+
+Scope:
+  Read access to REPOSITORY required.
+
+Examples:
+  # Show metadata for a repository
+  ssh -p 2223 localhost repo info my-app
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo list
+Lists repositories available on the server. Non-admin users see public repositories and private repositories where they are collaborators. Server administrators with --all see all repositories.
+
+Usage:
+   repo list [flags]
+
+Aliases:
+  list, ls
+
+Flags:
+  -a, --all    List all repositories
+  -h, --help   help for list
+
+Scope:
+  Public / Authenticated.
+
+Examples:
+  # List all accessible repositories
+  ssh -p 2223 localhost repo list
+
+  # List all server repositories including hidden/private (admins only)
+  ssh -p 2223 localhost repo list -a
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo mirror
+Creates an exact Git mirror of a repository (external Git URL or another gickers.sh repository), or gets/sets whether an existing repository acts as a mirror.
+
+Usage:
+   repo mirror SOURCE [DESTINATION] [flags]
+
+Arguments:
+  SOURCE        Remote Git repository URL or gickers.sh repository name to mirror or inspect.
+  DESTINATION   Optional destination repository name (defaults to '<username>/<repo_name_source>'), or boolean value ('true' or 'false') to set mirror property.
+
+Flags:
+  -d, --description string   set the repository description
+  -h, --help                 help for mirror
+  -H, --hidden               hide the repository from the UI
+  -n, --name string          set the project name
+  -p, --private              make the repository private
+
+Scope:
+  Read access to inspect; Repository Admin to update; authenticated user to create a mirror.
+
+Examples:
+  # Mirror an external repository
+  ssh -p 2223 localhost repo mirror https://github.com/charmbracelet/soft-serve.git
+
+  # Mirror another gickers.sh repository into your namespace
+  ssh -p 2223 localhost repo mirror alice/project
+
+  # Mirror into a custom repository name
+  ssh -p 2223 localhost repo mirror https://github.com/charmbracelet/soft-serve.git my-mirror
+
+  # Check mirror status of an existing repository
+  ssh -p 2223 localhost repo mirror my-app
+
+  # Enable mirror property on an existing repository
+  ssh -p 2223 localhost repo mirror my-app true
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo private
+Gets or sets whether the repository is private. Private repositories are hidden from public listings and can only be cloned or pushed by collaborators and server admins.
+
+Usage:
+   repo private REPOSITORY [true|false] [flags]
+
+Arguments:
+  REPOSITORY    Repository name.
+  value         Optional boolean ('true' or 'false'). If omitted, prints current state.
+
+Flags:
+  -h, --help   help for private
+
+Scope:
+  Read access to inspect; Repository Admin to update.
+
+Examples:
+  # Check if repository is private
+  ssh -p 2223 localhost repo private my-app
+
+  # Make repository private
+  ssh -p 2223 localhost repo private my-app true
+
+  # Make repository public
+  ssh -p 2223 localhost repo private my-app false
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo project-name
+Gets the human-readable project title, or updates it if NAME is provided. Displayed in TUI and web interface headers.
+
+Usage:
+   repo project-name REPOSITORY [NAME] [flags]
+
+Aliases:
+  project-name, project
+
+Arguments:
+  REPOSITORY    Repository name.
+  NAME          Optional project title. If omitted, prints current title.
+
+Flags:
+  -h, --help   help for project-name
+
+Scope:
+  Read access to inspect; Repository Admin to update.
+
+Examples:
+  # View current project name
+  ssh -p 2223 localhost repo project-name my-app
+
+  # Set display title
+  ssh -p 2223 localhost repo project-name my-app "Storage Engine"
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo readme
+Locates and prints the repository README file (e.g. README.md, README.org, README.txt) at the specified Git reference.
+
+Usage:
+   repo readme REPOSITORY [REFERENCE] [flags]
+
+Arguments:
+  REPOSITORY    Repository name.
+  REFERENCE     Optional Git branch, tag, or commit SHA (default: HEAD).
+
+Flags:
+  -h, --help   help for readme
+
+Scope:
+  Read access to REPOSITORY required.
+
+Examples:
+  # Print README from default branch (HEAD)
+  ssh -p 2223 localhost repo readme my-app
+
+  # Print README from a specific branch
+  ssh -p 2223 localhost repo readme my-app develop
+
+  # Print README from a release tag
+  ssh -p 2223 localhost repo readme my-app v1.0.0
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo rename
+Renames a repository and moves its bare Git directory on disk. SSH and HTTP clone URLs are immediately updated to the new name.
+
+Usage:
+   repo rename REPOSITORY NEW_NAME [flags]
+
+Aliases:
+  rename, mv, move
+
+Arguments:
+  REPOSITORY    Current repository name.
+  NEW_NAME      New repository name.
+
+Flags:
+  -h, --help   help for rename
+
+Scope:
+  Repository Owner or Server Admin.
+
+Notes:
+  Silent on success (exit code 0).
+
+Examples:
+  # Rename a repository
+  ssh -p 2223 localhost repo rename old-project new-project
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management
+########## help repo signatures
+Enforces that all commits pushed to the repository must carry valid, cryptographically verified GPG or SSH signatures. Non-signed commits are rejected by the pre-receive server hook.
+
+Usage:
+   repo signatures REPOSITORY [true|false] [flags]
+
+Arguments:
+  REPOSITORY    Repository name.
+  value         Optional boolean ('true' or 'false'). If omitted, prints current requirement state.
+
+Flags:
+  -h, --help   help for signatures
+
+Scope:
+  Read access to inspect; Repository Admin to update.
+
+Examples:
+  # Check signature requirement
+  ssh -p 2223 localhost repo signatures my-app
+
+  # Require signed commits on push
+  ssh -p 2223 localhost repo signatures my-app true
+
+  # Allow unsigned commits
+  ssh -p 2223 localhost repo signatures my-app false
+
+Wiki:
+  Web:  http://localhost:23232/wiki/branch-governance
+  CLI:  ssh -p 2223 localhost wiki show branch-governance
+  TUI:  ssh -p 2223 localhost → Wiki → branch-governance
+########## help repo tree
+Lists files, directories, and symlinks at a given path and Git reference, displaying file mode, object type, SHA, and filename.
+
+Usage:
+   repo tree REPOSITORY [REFERENCE] [PATH] [flags]
+
+Arguments:
+  REPOSITORY    Repository name.
+  REFERENCE     Optional Git reference (branch, tag, or commit SHA; default: HEAD).
+  PATH          Optional subdirectory path within the tree (default: root).
+
+Flags:
+  -h, --help   help for tree
+
+Scope:
+  Read access to REPOSITORY required.
+
+Examples:
+  # List root tree at default branch
+  ssh -p 2223 localhost repo tree my-app
+
+  # List files in src directory on develop branch
+  ssh -p 2223 localhost repo tree my-app develop src/
+
+  # List tree at specific commit
+  ssh -p 2223 localhost repo tree my-app 8a3f12c config/
+
+Wiki:
+  Web:  http://localhost:23232/wiki/repo-management
+  CLI:  ssh -p 2223 localhost wiki show repo-management
+  TUI:  ssh -p 2223 localhost → Wiki → repo-management

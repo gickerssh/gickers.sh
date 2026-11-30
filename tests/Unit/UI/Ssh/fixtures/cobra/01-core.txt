@@ -1,0 +1,352 @@
+########## ROOT help
+Gickers.sh is a self-hostable Git server (inspired by Soft Serve) for the command line. It provides Git repository hosting, fine-grained access control, branch protections, commit signature enforcement, and webhooks driven entirely via SSH, HTTP, and an interactive TUI.
+
+Usage:
+  ssh -p 2223 localhost [command]
+
+Available Commands:
+  about                Show the server README (About)
+  help                 Help about any command
+  info                 Show your info
+  install              One-shot installer and deployment wizard for gickers.sh
+  pubkey               Manage your public keys
+  recover              Recover account access with your backup password
+  repo                 Manage repositories
+  server               Manage host server, status, settings, and updates
+  set-username         Set your username
+  settings             Manage server settings
+  signup               Register yourself as a new user with your SSH key
+  token                Manage access tokens
+  user                 Manage users
+  web                  Authenticate the web interface
+  wiki                 Browse and manage the server wiki
+
+Flags:
+  -h, --help   help for this command
+
+Examples:
+  # Clone a repository over SSH
+  git clone ssh -p 2223 localhost/my-repo.git
+
+  # Inspect your user identity and registered SSH keys
+  ssh -p 2223 localhost info
+
+  # Browse and manage repositories
+  ssh -p 2223 localhost repo list
+  ssh -p 2223 localhost repo create my-project --private
+
+  # Manage personal access tokens and public keys
+  ssh -p 2223 localhost pubkey list
+  ssh -p 2223 localhost token create "ci-pipeline" --expires-in 30d
+
+Wiki:
+  Web:  http://localhost:23232/wiki/home
+  CLI:  ssh -p 2223 localhost wiki show home
+  TUI:  ssh -p 2223 localhost → Wiki → home
+
+Use "ssh -p 2223 localhost [command] --help" for more information about a command.
+########## help about
+Displays the server about / README document (from the .soft-serve repository) rendered in the terminal using Termstrap.
+
+Usage:
+   about [flags]
+
+Flags:
+  -h, --help        help for about
+  -w, --width int   terminal width in columns (0 = auto-detect)
+
+Scope:
+  Public (accessible to all authenticated and anonymous callers).
+
+Output:
+  Renders Markdown to ANSI using the Termstrap terminal engine.
+
+Examples:
+  # Display server about page
+  ssh -p 2223 localhost about
+
+Wiki:
+  Web:  http://localhost:23232/wiki/home
+  CLI:  ssh -p 2223 localhost wiki show home
+  TUI:  ssh -p 2223 localhost → Wiki → home
+########## help info
+Displays identity information for the currently connected SSH session: username, global server administrator status, and all registered OpenSSH public keys.
+
+Usage:
+   info [flags]
+
+Flags:
+  -h, --help   help for info
+
+Scope:
+  Any authenticated user (requires a registered SSH key).
+
+Output:
+  Outputs key-value pairs and authorized keys list to stdout.
+
+Examples:
+  # Check your account profile and keys
+  ssh -p 2223 localhost info
+
+Wiki:
+  Web:  http://localhost:23232/wiki/home
+  CLI:  ssh -p 2223 localhost wiki show home
+  TUI:  ssh -p 2223 localhost → Wiki → home
+########## help install
+Generates a self-contained one-shot installer & deployment wizard for gickers.sh on your local machine or remote VPS.
+
+Configures domain, Docker CE & Compose stack, OpenSSH transition to port 2222, UFW firewall, systemd service, and PostgreSQL.
+
+Usage:
+   install [flags]
+
+Aliases:
+  install, installer
+
+Flags:
+      --admin-key string        initial admin SSH public key
+      --admin-user string       initial admin username
+      --allow-keyless bool      allow keyless SSH connections (true/false)
+      --allow-signup bool       allow public self-service signup (true/false)
+      --anon-access string      anonymous access policy (read-only, no-access, public)
+      --app-name string         application branding name
+      --bash bool               force Bash installer script
+      --db-name string          Postgres database name
+      --db-password string      Postgres database password
+      --db-user string          Postgres database user
+      --dir string              installation directory
+      --domain string           target public domain name (FQDN)
+      --dry-run bool            simulate deployment without modifying system
+  -h, --help                    help for install
+      --http-port int           public HTTP port (default: 80)
+      --https-port int          public HTTPS port (default: 443)
+      --lfs bool                enable Git LFS (true/false)
+      --ps1 bool                force PowerShell installer script
+      --skip-docker bool        skip Docker CE installation
+      --skip-sshd-switch bool   do not switch host OpenSSH port from 22
+  -y, --yes bool                non-interactive mode with defaults
+
+Scope:
+  Public (all SSH keys and callers).
+
+Examples:
+  # One-shot installation & deployment (interactive wizard)
+  ssh -p 2223 localhost install | bash            # Linux / macOS
+  ssh -p 2223 localhost install | iex             # Windows (PowerShell)
+
+  # Automated non-interactive deployment
+  ssh -p 2223 localhost install --domain code.example.com --yes | bash
+
+Wiki:
+  Web:  http://localhost:23232/wiki/server-admin
+  CLI:  ssh -p 2223 localhost wiki show server-admin
+  TUI:  ssh -p 2223 localhost → Wiki → server-admin
+########## help pubkey
+Manage OpenSSH public keys linked to your user account. Registered keys authenticate SSH CLI commands, interactive TUI browsing, and Git push/pull operations.
+
+Usage:
+  ssh -p 2223 localhost pubkey [command]
+
+Aliases:
+  pubkey, pubkeys, publickey, publickeys
+
+Available Commands:
+  add         Add a public key
+  list        List public keys
+  remove      Remove a public key
+
+Flags:
+  -h, --help   help for pubkey
+
+Scope:
+  Any authenticated user (affects your own account only).
+
+Examples:
+  # List all keys registered to your account
+  ssh -p 2223 localhost pubkey list
+
+  # Add a new SSH public key
+  ssh -p 2223 localhost pubkey add "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5... laptop"
+
+  # Remove an obsolete SSH public key
+  ssh -p 2223 localhost pubkey remove "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5... old-key"
+
+Wiki:
+  Web:  http://localhost:23232/wiki/ssh-keys
+  CLI:  ssh -p 2223 localhost wiki show ssh-keys
+  TUI:  ssh -p 2223 localhost → Wiki → ssh-keys
+
+Use "ssh -p 2223 localhost pubkey [command] --help" for more information about a command.
+########## help pubkey add
+Associates an additional OpenSSH public key with your user account.
+
+Usage:
+   pubkey add AUTHORIZED_KEY [flags]
+
+Arguments:
+  AUTHORIZED_KEY    OpenSSH public key string (e.g. "ssh-ed25519 AAAAC... comment" or "ssh-rsa AAAAB...").
+
+Flags:
+  -h, --help   help for add
+
+Scope:
+  Authenticated user.
+
+Notes:
+  Idempotent; if the key is already linked to your account, the command succeeds silently. Rejects keys already claimed by other accounts.
+
+Examples:
+  # Add an Ed25519 public key
+  ssh -p 2223 localhost pubkey add "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG... user@desktop"
+
+  # Add an RSA public key
+  ssh -p 2223 localhost pubkey add "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ... laptop"
+
+Wiki:
+  Web:  http://localhost:23232/wiki/ssh-keys
+  CLI:  ssh -p 2223 localhost wiki show ssh-keys
+  TUI:  ssh -p 2223 localhost → Wiki → ssh-keys
+########## help pubkey list
+Displays all OpenSSH public keys registered under your user account, including key algorithm, base64 payload, and optional comment.
+
+Usage:
+   pubkey list [flags]
+
+Aliases:
+  list, ls
+
+Flags:
+  -h, --help   help for list
+
+Scope:
+  Authenticated user.
+
+Examples:
+  # List all your authorized keys
+  ssh -p 2223 localhost pubkey list
+
+Wiki:
+  Web:  http://localhost:23232/wiki/ssh-keys
+  CLI:  ssh -p 2223 localhost wiki show ssh-keys
+  TUI:  ssh -p 2223 localhost → Wiki → ssh-keys
+########## help pubkey remove
+Unlinks an existing OpenSSH public key from your account.
+
+Usage:
+   pubkey remove AUTHORIZED_KEY [flags]
+
+Arguments:
+  AUTHORIZED_KEY    Public key string or key material to remove.
+
+Flags:
+  -h, --help   help for remove
+
+Scope:
+  Authenticated user.
+
+Notes:
+  Revokes immediate SSH access for the matching key pair. Ensure you retain at least one valid key on your account to prevent lockout. Silent on success.
+
+Examples:
+  # Remove a key by its full public key line
+  ssh -p 2223 localhost pubkey remove "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG... user@desktop"
+
+Wiki:
+  Web:  http://localhost:23232/wiki/ssh-keys
+  CLI:  ssh -p 2223 localhost wiki show ssh-keys
+  TUI:  ssh -p 2223 localhost → Wiki → ssh-keys
+########## help set-username
+Updates the username of your authenticated account.
+
+Usage:
+   set-username USERNAME [flags]
+
+Arguments:
+  USERNAME    New unique username (alphanumeric, hyphens, and underscores).
+
+Flags:
+  -h, --help   help for set-username
+
+Scope:
+  Any authenticated user.
+
+Notes:
+  Renaming your account updates ownership on personal repositories and alters SSH clone URLs. Operation is silent on success (exit code 0).
+
+Examples:
+  # Change your account username
+  ssh -p 2223 localhost set-username alice
+
+Wiki:
+  Web:  http://localhost:23232/wiki/signup
+  CLI:  ssh -p 2223 localhost wiki show signup
+  TUI:  ssh -p 2223 localhost → Wiki → signup
+########## help web
+Authenticate your browser against the web interface using a single-use SSH magic link.
+
+Usage:
+  ssh -p 2223 localhost web [command]
+
+Available Commands:
+  login       Log your browser in and open the web interface
+  logout      Sign out of every active browser session
+
+Flags:
+  -h, --help   help for web
+
+Scope:
+  Any authenticated user.
+
+Examples:
+  # Print a magic link to sign your browser in
+  ssh -p 2223 localhost web login
+
+  # Revoke every active browser session
+  ssh -p 2223 localhost web logout
+
+Wiki:
+  Web:  http://localhost:23232/wiki/web-login
+  CLI:  ssh -p 2223 localhost wiki show web-login
+  TUI:  ssh -p 2223 localhost → Wiki → web-login
+
+Use "ssh -p 2223 localhost web [command] --help" for more information about a command.
+########## help web login
+Mints a single-use magic login link (valid 10 min) and copies it to your clipboard.
+
+Usage:
+   web login [flags]
+
+Flags:
+  -h, --help   help for login
+
+Scope:
+  Any authenticated user.
+
+Examples:
+  # Print and copy a single-use web login URL
+  ssh -p 2223 localhost web login
+
+Wiki:
+  Web:  http://localhost:23232/wiki/web-login
+  CLI:  ssh -p 2223 localhost wiki show web-login
+  TUI:  ssh -p 2223 localhost → Wiki → web-login
+########## help web logout
+Revokes all active web session cookies associated with your account.
+
+Usage:
+   web logout [flags]
+
+Flags:
+  -h, --help   help for logout
+
+Scope:
+  Any authenticated user.
+
+Examples:
+  # Invalidate every active browser session
+  ssh -p 2223 localhost web logout
+
+Wiki:
+  Web:  http://localhost:23232/wiki/web-login
+  CLI:  ssh -p 2223 localhost wiki show web-login
+  TUI:  ssh -p 2223 localhost → Wiki → web-login
