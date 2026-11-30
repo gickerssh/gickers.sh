@@ -44,7 +44,7 @@ final class TerminalFormHandler
             throw new \RuntimeException(sprintf('Failed to load Gum PowerShell library from %s', $path));
         }
 
-        return $this->cachedPsLib = $content;
+        return $this->cachedPsLib = (string) preg_replace('/^\xEF\xBB\xBF/', '', $content);
     }
 
     public function renderHeaderCard(

@@ -13,6 +13,7 @@ __HEADER_CARD__
 
 $domain = "__DOMAIN__"
 $appName = "__APP_NAME__"
+$acmeEmail = "__ACME_EMAIL__"
 $mode = "__MODE__"
 $sshPort = "__SSH_PORT__"
 $httpPort = "__HTTP_PORT__"
@@ -532,6 +533,10 @@ if ((-not $hardReset) -and (Test-Path ".env.docker")) {
 
 $sshUrl = if ($sshPort -eq "22") { "ssh://$domain" } else { "ssh://${domain}:${sshPort}" }
 
+if ([string]::IsNullOrEmpty($acmeEmail)) {
+    $acmeEmail = "admin@$domain"
+}
+
 $envContent = @"
 # Production Environment for Gickers.sh (Domain: $domain)
 APP_ENV=prod
@@ -547,6 +552,8 @@ APP_DOMAIN=$domain
 SOFT_SERVE_HTTP_PUBLIC_URL=https://$domain
 SOFT_SERVE_SSH_PUBLIC_URL=$sshUrl
 CADDY_TLS=""
+ACME_EMAIL=$acmeEmail
+ACME_CA=https://acme-v02.api.letsencrypt.org/directory
 SOFT_SERVE_NAME=$appName
 SOFT_SERVE_LFS_ENABLED=$lfsEnabled
 SOFT_SERVE_ANON_ACCESS=$anonAccess

@@ -48,6 +48,8 @@ x-app: &app
     SOFT_SERVE_INITIAL_ADMIN_TOKEN: ${SOFT_SERVE_INITIAL_ADMIN_TOKEN:-}
     SOFT_SERVE_ALLOW_SIGNUP: ${SOFT_SERVE_ALLOW_SIGNUP:-true}
     SOFT_SERVE_WEBHOOK_ALLOW_LIST: ${SOFT_SERVE_WEBHOOK_ALLOW_LIST:-}
+    ACME_EMAIL: ${ACME_EMAIL:-admin@${APP_DOMAIN:-gickers.sh}}
+    ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
     DOCKER_HOST: ${DOCKER_HOST:-tcp://deploy-dockerd:2375}
     DEPLOY_GATEWAY_HOST: ${DEPLOY_GATEWAY_HOST:-deploy-dockerd}
     DEPLOY_DOCKER_RUNTIME: ${DEPLOY_DOCKER_RUNTIME:-runsc}
@@ -122,6 +124,8 @@ services:
     volumes:
       - gickers-data:/app/.data
       - gickers-var:/app/var
+      - caddy-data:/data
+      - caddy-config:/config
       - ./certs:/app/certs:ro
     ports:
       - "${HTTP_PORT:-80}:80"
@@ -240,3 +244,5 @@ volumes:
   gickers-db:
   gickers-var:
   gickers-deploy-engine:
+  caddy-data:
+  caddy-config:

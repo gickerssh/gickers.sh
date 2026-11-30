@@ -410,48 +410,56 @@ function Run-LoggedStep {
             } catch {}
             $maxLogLines = [math]::Max(3, [math]::Min(35, $termHeight - 5))
 
-            # 1. Clean previous viewport
-            if ($prevRenderedLines -gt 0) {
-                Write-Host -NoNewline "$esc[${prevRenderedLines}A"
-                for ($l = 0; $l -lt $prevRenderedLines; $l++) {
-                    Write-Host -NoNewline "`r$esc[2K`n"
-                }
-                Write-Host -NoNewline "$esc[${prevRenderedLines}A"
+            # 1. Read dynamic log tail FIRST into array while previous frame remains on screen
+            $logLines = @()
+            if (Test-Path $LogFile) {
+                try {
+                    $logLines = @(Get-Content -Path $LogFile -Tail $maxLogLines -ErrorAction SilentlyContinue)
+                } catch {}
             }
 
-            # 2. Disable auto-wrap
-            Write-Host -NoNewline "$esc[?7l"
-
+            # 2. Build full frame in string buffer (atomic output without blanking)
+            $frameBuf = [System.Text.StringBuilder]::new()
             $currentRendered = 0
+
+            if ($prevRenderedLines -gt 0) {
+                [void]$frameBuf.Append("$esc[${prevRenderedLines}A")
+            }
+
+            [void]$frameBuf.Append("$esc[?7l")
 
             # Line 1: Spinner + badge + title + duration
             $spinner = $chars[$spinIdx]
-            Write-Host "`r$esc[2K  $escPink$spinner$escReset $badgePrefix$escBold$escWhite$StepLabel...$escReset $escDim[$timeStr]$escReset"
+            [void]$frameBuf.Append("`r$esc[2K  $escPink$spinner$escReset $badgePrefix$escBold$escWhite$StepLabel...$escReset $escDim[$timeStr]$escReset`n")
             $currentRendered++
 
             # Line 2: Executed command
             if (-not [string]::IsNullOrEmpty($cmdDisplay)) {
-                Write-Host "`r$esc[2K    $escCyan`$$escReset $escMuted$cmdDisplay$escReset"
+                [void]$frameBuf.Append("`r$esc[2K    $escCyan`$$escReset $escMuted$cmdDisplay$escReset`n")
                 $currentRendered++
             }
 
             # Lines 3..N: Streaming stdout/stderr
-            if (Test-Path $LogFile) {
-                try {
-                    $logLines = @(Get-Content -Path $LogFile -Tail $maxLogLines -ErrorAction SilentlyContinue)
-                    foreach ($ll in $logLines) {
-                        Write-Host "`r$esc[2K    $ll$escReset"
-                        $currentRendered++
-                    }
-                } catch {}
+            foreach ($ll in $logLines) {
+                [void]$frameBuf.Append("`r$esc[2K    $ll$escReset`n")
+                $currentRendered++
             }
 
-            # Re-enable auto-wrap
-            Write-Host -NoNewline "$esc[?7h"
+            # Clear leftover bottom lines if previous frame was taller
+            if ($prevRenderedLines -gt $currentRendered) {
+                $diff = $prevRenderedLines - $currentRendered
+                for ($l = 0; $l -lt $diff; $l++) {
+                    [void]$frameBuf.Append("`r$esc[2K`n")
+                }
+                [void]$frameBuf.Append("$esc[${diff}A")
+            }
+
+            [void]$frameBuf.Append("$esc[?7h")
+            Write-Host -NoNewline $frameBuf.ToString()
 
             $prevRenderedLines = $currentRendered
             $spinIdx = ($spinIdx + 1) % 10
-            Start-Sleep -Milliseconds 80
+            Start-Sleep -Milliseconds 100
         }
 
         # Clear viewport

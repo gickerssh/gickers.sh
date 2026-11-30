@@ -2,6 +2,13 @@
 	admin 0.0.0.0:2019 {
 		origins 0.0.0.0:2019 http:2019 127.0.0.1:2019 localhost:2019
 	}
+	email {$ACME_EMAIL:admin@gickers.sh}
+	cert_issuer acme {
+		dir {$ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+	}
+	cert_issuer acme {
+		dir https://acme.zerossl.com/v2/DV90
+	}
 }
 
 # soft:serve passes SOFT_SERVE_HTTP_PORT and SOFT_SERVE_HTTP_HOST.

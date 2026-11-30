@@ -112,6 +112,7 @@ final class InstallScriptGenerator
         $systemUser = (string) ($options['system_user'] ?? '');
         $hardReset = (bool) ($options['hard_reset'] ?? false) ? '1' : '0';
         $mode = (string) ($options['mode'] ?? 'docker');
+        $acmeEmail = (string) ($options['acme_email'] ?? '');
 
         $headerCard = $this->renderHeaderCard($domain, $appName);
         $successCard = $this->renderSuccessCard($domain, $appName, $sshPort);
@@ -123,6 +124,7 @@ final class InstallScriptGenerator
             '__MODE__' => $mode,
             '__DOMAIN__' => $domain,
             '__APP_NAME__' => $appName,
+            '__ACME_EMAIL__' => $acmeEmail,
             '__SSH_PORT__' => (string) $sshPort,
             '__HTTP_PORT__' => (string) $httpPort,
             '__HTTPS_PORT__' => (string) $httpsPort,
@@ -185,6 +187,7 @@ final class InstallScriptGenerator
         $systemUser = (string) ($options['system_user'] ?? '');
         $hardReset = (bool) ($options['hard_reset'] ?? false) ? '1' : '0';
         $mode = (string) ($options['mode'] ?? 'docker');
+        $acmeEmail = (string) ($options['acme_email'] ?? '');
 
         $headerCard = $this->renderHeaderCard($domain, $appName);
         $successCard = $this->renderSuccessCard($domain, $appName, $sshPort);
@@ -196,6 +199,7 @@ final class InstallScriptGenerator
             '__MODE__' => $mode,
             '__DOMAIN__' => $domain,
             '__APP_NAME__' => $appName,
+            '__ACME_EMAIL__' => $acmeEmail,
             '__SSH_PORT__' => (string) $sshPort,
             '__HTTP_PORT__' => (string) $httpPort,
             '__HTTPS_PORT__' => (string) $httpsPort,

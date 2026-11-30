@@ -4,7 +4,7 @@
 # ==============================================================================
 $ErrorActionPreference = "Stop"
 
-﻿$env:GIT_CONFIG_COUNT = "1"
+$env:GIT_CONFIG_COUNT = "1"
 $env:GIT_CONFIG_KEY_0 = "safe.directory"
 $env:GIT_CONFIG_VALUE_0 = "*"
 
@@ -416,48 +416,56 @@ function Run-LoggedStep {
             } catch {}
             $maxLogLines = [math]::Max(3, [math]::Min(35, $termHeight - 5))
 
-            # 1. Clean previous viewport
-            if ($prevRenderedLines -gt 0) {
-                Write-Host -NoNewline "$esc[${prevRenderedLines}A"
-                for ($l = 0; $l -lt $prevRenderedLines; $l++) {
-                    Write-Host -NoNewline "`r$esc[2K`n"
-                }
-                Write-Host -NoNewline "$esc[${prevRenderedLines}A"
+            # 1. Read dynamic log tail FIRST into array while previous frame remains on screen
+            $logLines = @()
+            if (Test-Path $LogFile) {
+                try {
+                    $logLines = @(Get-Content -Path $LogFile -Tail $maxLogLines -ErrorAction SilentlyContinue)
+                } catch {}
             }
 
-            # 2. Disable auto-wrap
-            Write-Host -NoNewline "$esc[?7l"
-
+            # 2. Build full frame in string buffer (atomic output without blanking)
+            $frameBuf = [System.Text.StringBuilder]::new()
             $currentRendered = 0
+
+            if ($prevRenderedLines -gt 0) {
+                [void]$frameBuf.Append("$esc[${prevRenderedLines}A")
+            }
+
+            [void]$frameBuf.Append("$esc[?7l")
 
             # Line 1: Spinner + badge + title + duration
             $spinner = $chars[$spinIdx]
-            Write-Host "`r$esc[2K  $escPink$spinner$escReset $badgePrefix$escBold$escWhite$StepLabel...$escReset $escDim[$timeStr]$escReset"
+            [void]$frameBuf.Append("`r$esc[2K  $escPink$spinner$escReset $badgePrefix$escBold$escWhite$StepLabel...$escReset $escDim[$timeStr]$escReset`n")
             $currentRendered++
 
             # Line 2: Executed command
             if (-not [string]::IsNullOrEmpty($cmdDisplay)) {
-                Write-Host "`r$esc[2K    $escCyan`$$escReset $escMuted$cmdDisplay$escReset"
+                [void]$frameBuf.Append("`r$esc[2K    $escCyan`$$escReset $escMuted$cmdDisplay$escReset`n")
                 $currentRendered++
             }
 
             # Lines 3..N: Streaming stdout/stderr
-            if (Test-Path $LogFile) {
-                try {
-                    $logLines = @(Get-Content -Path $LogFile -Tail $maxLogLines -ErrorAction SilentlyContinue)
-                    foreach ($ll in $logLines) {
-                        Write-Host "`r$esc[2K    $ll$escReset"
-                        $currentRendered++
-                    }
-                } catch {}
+            foreach ($ll in $logLines) {
+                [void]$frameBuf.Append("`r$esc[2K    $ll$escReset`n")
+                $currentRendered++
             }
 
-            # Re-enable auto-wrap
-            Write-Host -NoNewline "$esc[?7h"
+            # Clear leftover bottom lines if previous frame was taller
+            if ($prevRenderedLines -gt $currentRendered) {
+                $diff = $prevRenderedLines - $currentRendered
+                for ($l = 0; $l -lt $diff; $l++) {
+                    [void]$frameBuf.Append("`r$esc[2K`n")
+                }
+                [void]$frameBuf.Append("$esc[${diff}A")
+            }
+
+            [void]$frameBuf.Append("$esc[?7h")
+            Write-Host -NoNewline $frameBuf.ToString()
 
             $prevRenderedLines = $currentRendered
             $spinIdx = ($spinIdx + 1) % 10
-            Start-Sleep -Milliseconds 80
+            Start-Sleep -Milliseconds 100
         }
 
         # Clear viewport
@@ -511,12 +519,6 @@ function Run-LoggedStep {
         Write-Host ""
 
         $errOpts = @(
-            "Réessayer cette étape maintenant (Recommandé)",
-            "Afficher l'intégralité du journal de log",
-            "Ignorer cette étape et continuer quand même",
-            "Abandonner l'installation"
-        )
-        $retryStep = $false
             "Réessayer cette étape maintenant (Recommandé)",
             "Afficher l'intégralité du journal de log",
             "Ignorer cette étape et continuer quand même",
@@ -759,12 +761,13 @@ function Manage-InstanceDelete {
 @'
 🚀 Gickers.sh — Installation & Déploiement One-Shot [Production VPS &     
 Local]                                                                    
-[38;2;86;95;137m[38;2;86;95;137mCible : codes.sh • Git Forge & Containers Isolés • Caddy SSL Auto[m[m         
+[38;2;86;95;137m[38;2;86;95;137mCible : gickers.sh • Git Forge & Containers Isolés • Caddy SSL Auto[m[m       
                                                                           
 '@ | Write-Host
 
 $domain = "gickers.sh"
 $appName = "Gickers.sh"
+$acmeEmail = ""
 $mode = "docker"
 $sshPort = "22"
 $httpPort = "80"
@@ -1284,6 +1287,10 @@ if ((-not $hardReset) -and (Test-Path ".env.docker")) {
 
 $sshUrl = if ($sshPort -eq "22") { "ssh://$domain" } else { "ssh://${domain}:${sshPort}" }
 
+if ([string]::IsNullOrEmpty($acmeEmail)) {
+    $acmeEmail = "admin@$domain"
+}
+
 $envContent = @"
 # Production Environment for Gickers.sh (Domain: $domain)
 APP_ENV=prod
@@ -1299,6 +1306,8 @@ APP_DOMAIN=$domain
 SOFT_SERVE_HTTP_PUBLIC_URL=https://$domain
 SOFT_SERVE_SSH_PUBLIC_URL=$sshUrl
 CADDY_TLS=""
+ACME_EMAIL=$acmeEmail
+ACME_CA=https://acme-v02.api.letsencrypt.org/directory
 SOFT_SERVE_NAME=$appName
 SOFT_SERVE_LFS_ENABLED=$lfsEnabled
 SOFT_SERVE_ANON_ACCESS=$anonAccess

@@ -928,6 +928,18 @@ gum_stream_spin() {
         step_badge=$(get_step_badge)
     fi
 
+    # Ensure cmd_display has no newlines or carriage returns
+    if [ -n "$cmd_display" ]; then
+        local first_cmd
+        first_cmd=$(printf "%s" "$cmd_display" | sed -e '/^[[:space:]]*$/d' -e 's/^[[:space:]]*//' | head -n 1)
+        if [ -n "$first_cmd" ]; then
+            cmd_display="$first_cmd"
+        else
+            cmd_display=$(printf "%s" "$cmd_display" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g' | sed 's/^ *//;s/ *$//')
+        fi
+        cmd_display=$(printf "%s" "$cmd_display" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g' | sed 's/^ *//;s/ *$//')
+    fi
+
     local spin_chars=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
     local spin_len=${#spin_chars[@]}
     local spin_idx=0
@@ -981,19 +993,27 @@ gum_stream_spin() {
         [ "$max_log_lines" -lt 3 ] && max_log_lines=3
         [ "$max_log_lines" -gt 35 ] && max_log_lines=35
 
-        # 1. Clean previous rendered lines if any
-        if [ "$prev_rendered_lines" -gt 0 ]; then
-            printf "\r\033[%dA" "$prev_rendered_lines"
-            for ((l=0; l<prev_rendered_lines; l++)); do
-                printf "\r\033[2K\n"
-            done
-            printf "\r\033[%dA" "$prev_rendered_lines"
+        # 1. Read dynamic log tail FIRST into an array while previous frame remains on screen
+        local log_lines=()
+        if [ -n "$log_file" ] && [ -s "$log_file" ]; then
+            while IFS= read -r rline; do
+                log_lines+=("${rline%$'\r'}")
+            done < <(tail -n "$max_log_lines" "$log_file" 2>/dev/null)
         fi
 
-        # 2. Disable auto-wrap so wide lines never wrap to the next row and corrupt cursor offset
-        printf "\033[?7l"
-
+        # 2. Build full frame in an atomic memory buffer (zero terminal strobing/blanking)
+        local frame_buffer=""
+        local chunk=""
         local current_rendered=0
+
+        # Reposition cursor directly to top of previous frame without blanking
+        if [ "$prev_rendered_lines" -gt 0 ]; then
+            printf -v chunk "\r\033[%dA" "$prev_rendered_lines"
+            frame_buffer+="$chunk"
+        fi
+
+        # Disable auto-wrap during frame output
+        frame_buffer+=$'\033[?7l'
 
         # Line 1: Spinner + badge + title + duration
         local spinner="${spin_chars[spin_idx]}"
@@ -1001,33 +1021,54 @@ gum_stream_spin() {
         if [ -n "$step_badge" ]; then
             badge_str="${C_CYAN}${step_badge}${C_RESET} "
         fi
-        printf "\r\033[2K  %s%s%s %s%s%s%s %s[%s]%s\n" \
+        printf -v chunk "\r\033[2K  %b%s%b %b%b%s%b %b[%s]%b\n" \
             "$C_PINK" "$spinner" "$C_RESET" \
             "$badge_str" \
             "$C_BOLD$C_WHITE" "$title" "$C_RESET" \
             "$C_DIM" "$duration_str" "$C_RESET"
+        frame_buffer+="$chunk"
         current_rendered=$(( current_rendered + 1 ))
 
-        # Line 2: Executed command
+        # Line 2: Executed command (strictly 1 single row, capped to term_cols - 8 and at most 70 chars)
         if [ -n "$cmd_display" ]; then
-            printf "\r\033[2K    %s$%s %s%s%s\n" "$C_CYAN" "$C_RESET" "$C_MUTED" "$cmd_display" "$C_RESET"
+            local max_cmd_len=$(( term_cols - 8 ))
+            [ "$max_cmd_len" -lt 20 ] && max_cmd_len=20
+            [ "$max_cmd_len" -gt 70 ] && max_cmd_len=70
+            local safe_cmd="$cmd_display"
+            if [ ${#safe_cmd} -gt "$max_cmd_len" ]; then
+                safe_cmd="${safe_cmd:0:$(( max_cmd_len - 3 ))}..."
+            fi
+            printf -v chunk "\r\033[2K    %b$%b %b%s%b\n" "$C_CYAN" "$C_RESET" "$C_MUTED" "$safe_cmd" "$C_RESET"
+            frame_buffer+="$chunk"
             current_rendered=$(( current_rendered + 1 ))
         fi
 
         # Lines 3..N: Dynamic tail of log output with original ANSI colors preserved
-        if [ -n "$log_file" ] && [ -s "$log_file" ]; then
-            while IFS= read -r rline; do
-                printf "\r\033[2K    %s\033[0m\n" "$rline"
-                current_rendered=$(( current_rendered + 1 ))
-            done < <(tail -n "$max_log_lines" "$log_file" 2>/dev/null)
+        for rline in "${log_lines[@]}"; do
+            printf -v chunk "\r\033[2K    %s\033[0m\n" "$rline"
+            frame_buffer+="$chunk"
+            current_rendered=$(( current_rendered + 1 ))
+        done
+
+        # If previous frame had more lines than current, clear only leftover lines at the bottom
+        if [ "$prev_rendered_lines" -gt "$current_rendered" ]; then
+            local diff=$(( prev_rendered_lines - current_rendered ))
+            for ((l=0; l<diff; l++)); do
+                frame_buffer+=$'\r\033[2K\n'
+            done
+            printf -v chunk "\r\033[%dA" "$diff"
+            frame_buffer+="$chunk"
         fi
 
         # Re-enable auto-wrap
-        printf "\033[?7h"
+        frame_buffer+=$'\033[?7h'
+
+        # Atomic terminal flush
+        printf "%s" "$frame_buffer"
 
         prev_rendered_lines="$current_rendered"
         spin_idx=$(( (spin_idx + 1) % spin_len ))
-        sleep 0.08
+        sleep 0.1
     done
 
     local exit_code=0
@@ -1158,7 +1199,26 @@ run_logged_step() {
     STEP_INDEX=$(( STEP_INDEX + 1 ))
     local current_badge
     current_badge=$(get_step_badge)
+
     local cmd_display="$*"
+    if [ "$1" = "bash" ] && [ "$2" = "-c" ] && [ -n "${3:-}" ]; then
+        local first_cmd
+        first_cmd=$(printf "%s" "$3" | sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*set [+-]/d' -e '/^[[:space:]]*$/d' -e 's/^[[:space:]]*//' | head -n 1)
+        if [ -n "$first_cmd" ]; then
+            cmd_display="$first_cmd"
+        else
+            cmd_display=$(printf "%s" "$*" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g' | sed 's/^ *//;s/ *$//')
+        fi
+    else
+        local first_cmd
+        first_cmd=$(printf "%s" "$cmd_display" | sed -e '/^[[:space:]]*$/d' -e 's/^[[:space:]]*//' | head -n 1)
+        if [ -n "$first_cmd" ]; then
+            cmd_display="$first_cmd"
+        else
+            cmd_display=$(printf "%s" "$*" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g' | sed 's/^ *//;s/ *$//')
+        fi
+    fi
+    cmd_display=$(printf "%s" "$cmd_display" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g' | sed 's/^ *//;s/ *$//')
 
     while true; do
         mkdir -p "$(dirname "$log_file")" 2>/dev/null || true
@@ -1204,7 +1264,7 @@ main() {
 cat << 'EOF'
 🚀 Gickers.sh — Installation & Déploiement One-Shot [Production VPS &     
 Local]                                                                    
-[38;2;86;95;137m[38;2;86;95;137mCible : codes.sh • Git Forge & Containers Isolés • Caddy SSL Auto[m[m         
+[38;2;86;95;137m[38;2;86;95;137mCible : gickers.sh • Git Forge & Containers Isolés • Caddy SSL Auto[m[m       
                                                                           
 EOF
 
@@ -1225,6 +1285,7 @@ fi
 # Pre-seeded parameters from generator
 DOMAIN="gickers.sh"
 APP_NAME="Gickers.sh"
+ACME_EMAIL=""
 SSH_PORT="22"
 HTTP_PORT="80"
 HTTPS_PORT="443"
@@ -1270,6 +1331,7 @@ while [ $# -gt 0 ]; do
         --http-port) HTTP_PORT="$2"; shift 2 ;;
         --https-port) HTTPS_PORT="$2"; shift 2 ;;
         --app-name) APP_NAME="$2"; shift 2 ;;
+        --acme-email) ACME_EMAIL="$2"; shift 2 ;;
         --admin-key) ADMIN_SSH_KEY="$2"; shift 2 ;;
         --admin-user) ADMIN_USER="$2"; shift 2 ;;
         --db-user) POSTGRES_USER="$2"; shift 2 ;;
@@ -1845,12 +1907,45 @@ manage_instance_update() {
     fi
 
     if [ -f "$dir/compose.yaml" ] && command -v docker >/dev/null 2>&1; then
+        if [ -f "$dir/.env.docker" ] && ! grep -q '^ACME_EMAIL=' "$dir/.env.docker"; then
+            local dom
+            dom=$(grep -E '^APP_DOMAIN=' "$dir/.env.docker" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "gickers.sh")
+            [ -z "$dom" ] && dom="gickers.sh"
+            echo "ACME_EMAIL=admin@${dom}" >> "$dir/.env.docker"
+        fi
+
         run_logged_step "Construction / Mise à jour des images Docker" "$log_file" "$dir" \
             docker compose --env-file .env.docker build
         run_logged_step "Application des migrations Doctrine" "$log_file" "$dir" \
             docker compose --env-file .env.docker run -T --rm init
         run_logged_step "Redémarrage de la stack applicative" "$log_file" "$dir" \
             docker compose --env-file .env.docker up -d
+
+        # Vérification SSL / HTTP et émission automatique Let's Encrypt / ZeroSSL
+        local upd_dom upd_https upd_ssl_ready=0 upd_code=""
+        upd_dom=$(grep -E '^APP_DOMAIN=' "$dir/.env.docker" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "gickers.sh")
+        upd_https=$(grep -E '^HTTPS_PORT=' "$dir/.env.docker" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "443")
+        printf "  %s⏳ Vérification de l'émission SSL et de la connectivité Web...%s\n" "$C_CYAN" "$C_RESET"
+        for _ in $(seq 1 15); do
+            sleep 2
+            upd_code=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k "https://127.0.0.1:${upd_https}" -H "Host: ${upd_dom}" 2>/dev/null || true)
+            if [ -n "$upd_code" ] && [ "$upd_code" != "000" ]; then
+                upd_ssl_ready=1
+                break
+            fi
+        done
+        if [ "$upd_ssl_ready" -eq 1 ]; then
+            printf "  %s✔%s %sServeur Web et négociation SSL validés (HTTP %s).%s\n" "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$upd_code" "$C_RESET"
+        else
+            printf "  %s⚠%s %sAvertissement : La négociation SSL directe n'a pas répondu immédiatement.%s\n" "$C_GOLD" "$C_RESET" "$C_BOLD$C_WHITE" "$C_RESET"
+            printf "    %sSi vous utilisez Let's Encrypt / ZeroSSL, assurez-vous que le port 80/443 est ouvert et pointe bien vers ce VPS.%s\n" "$C_MUTED" "$C_RESET"
+            local upd_caddy_err
+            upd_caddy_err=$(docker compose --env-file .env.docker logs --tail=25 http 2>/dev/null | grep -iE "(error|tls|certificate|acme|fail)" | tail -n 4 || true)
+            if [ -n "$upd_caddy_err" ]; then
+                printf "    %sDétail Caddy / SSL :%s\n" "$C_PINK" "$C_RESET"
+                echo "$upd_caddy_err" | sed 's/^/      /'
+            fi
+        fi
     elif [ ! -f "$dir/compose.yaml" ] || ! command -v docker >/dev/null 2>&1; then
         if command -v php >/dev/null 2>&1; then
             run_logged_step "Application des migrations Doctrine & vidage du cache" "$log_file" "$dir" \
@@ -3409,6 +3504,8 @@ EOF
                 EXISTING_PG_PASS=$(grep -E '^POSTGRES_PASSWORD=' .env.docker 2>/dev/null | cut -d '=' -f2- || true)
                 EXISTING_CLAIM_TOKEN=$(grep -E '^SOFT_SERVE_INITIAL_ADMIN_TOKEN=' .env.docker 2>/dev/null | cut -d '=' -f2- | tr -d '"' || true)
                 EXISTING_ADMIN_KEYS=$(grep -E '^SOFT_SERVE_INITIAL_ADMIN_KEYS=' .env.docker 2>/dev/null | cut -d '=' -f2- | tr -d '"' || true)
+                EXISTING_ACME_EMAIL=$(grep -E '^ACME_EMAIL=' .env.docker 2>/dev/null | cut -d '=' -f2- | tr -d '"' || true)
+                EXISTING_ACME_CA=$(grep -E '^ACME_CA=' .env.docker 2>/dev/null | cut -d '=' -f2- | tr -d '"' || true)
                 if [ -n "$EXISTING_SECRET" ]; then
                     APP_SECRET="$EXISTING_SECRET"
                 fi
@@ -3421,8 +3518,16 @@ EOF
                 if [ -n "$EXISTING_ADMIN_KEYS" ] && [ -z "$ADMIN_SSH_KEY" ]; then
                     ADMIN_SSH_KEY="$EXISTING_ADMIN_KEYS"
                 fi
+                if [ -n "$EXISTING_ACME_EMAIL" ] && [ -z "$ACME_EMAIL" ]; then
+                    ACME_EMAIL="$EXISTING_ACME_EMAIL"
+                fi
+                if [ -n "$EXISTING_ACME_CA" ]; then
+                    ACME_CA="$EXISTING_ACME_CA"
+                fi
             fi
         fi
+
+        [ -z "${ACME_EMAIL:-}" ] && ACME_EMAIL="admin@${DOMAIN}"
 
         RESOLVED_CADDY_TLS=""
         if [ -f "certs/${DOMAIN}.pem" ] && [ -f "certs/${DOMAIN}-key.pem" ]; then
@@ -3461,8 +3566,10 @@ APP_DOMAIN=${DOMAIN}
 SOFT_SERVE_HTTP_PUBLIC_URL=https://${DOMAIN}
 SOFT_SERVE_SSH_PUBLIC_URL=${SOFT_SERVE_SSH_URL}
 
-# TLS (Empty for automated Let's Encrypt certificates managed by Caddy, or domain certs if present)
+# TLS & ACME (Let's Encrypt with ZeroSSL automatic fallback)
 CADDY_TLS="${RESOLVED_CADDY_TLS}"
+ACME_EMAIL="${ACME_EMAIL}"
+ACME_CA="${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}"
 
 # Server branding & policy
 SOFT_SERVE_NAME=${APP_NAME}
@@ -3506,8 +3613,10 @@ APP_DOMAIN=${DOMAIN}
 SOFT_SERVE_HTTP_PUBLIC_URL=https://${DOMAIN}
 SOFT_SERVE_SSH_PUBLIC_URL=${SOFT_SERVE_SSH_URL}
 
-# TLS (Empty for automated Let's Encrypt certificates managed by Caddy, or domain certs if present)
+# TLS & ACME (Let's Encrypt with ZeroSSL automatic fallback)
 CADDY_TLS="${RESOLVED_CADDY_TLS}"
+ACME_EMAIL="${ACME_EMAIL}"
+ACME_CA="${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}"
 
 # Server branding & policy
 SOFT_SERVE_NAME=${APP_NAME}
@@ -3572,7 +3681,7 @@ EOF
         # E. Vérification de disponibilité SSL / HTTP et détection d'erreurs TLS Caddy
         printf "  %s⏳ Vérification de l'émission SSL et de la connectivité Web...%s\n" "$C_CYAN" "$C_RESET"
         SSL_READY=0
-        for _ in $(seq 1 10); do
+        for _ in $(seq 1 15); do
             sleep 2
             HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k "https://127.0.0.1:${HTTPS_PORT}" -H "Host: ${DOMAIN}" 2>/dev/null || true)
             if [ -n "$HTTP_CODE" ] && [ "$HTTP_CODE" != "000" ]; then
@@ -3585,7 +3694,7 @@ EOF
             printf "  %s✔%s %sServeur Web et négociation SSL validés (HTTP %s).%s\n" "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$HTTP_CODE" "$C_RESET"
         else
             printf "  %s⚠%s %sAvertissement : La négociation SSL directe n'a pas répondu immédiatement.%s\n" "$C_GOLD" "$C_RESET" "$C_BOLD$C_WHITE" "$C_RESET"
-            printf "    %sSi vous utilisez Let's Encrypt, assurez-vous que le port 80/443 est ouvert et pointe bien vers ce VPS.%s\n" "$C_MUTED" "$C_RESET"
+            printf "    %sSi vous utilisez Let's Encrypt / ZeroSSL, assurez-vous que le port 80/443 est ouvert et pointe bien vers ce VPS.%s\n" "$C_MUTED" "$C_RESET"
             CADDY_ERR=$(docker compose --env-file .env.docker logs --tail=25 http 2>/dev/null | grep -iE "(error|tls|certificate|acme|fail)" | tail -n 4 || true)
             if [ -n "$CADDY_ERR" ]; then
                 printf "    %sDétail Caddy / SSL :%s\n" "$C_PINK" "$C_RESET"

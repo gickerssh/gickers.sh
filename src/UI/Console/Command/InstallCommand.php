@@ -57,6 +57,7 @@ final class InstallCommand extends Command
             ->addOption('step-firewall', null, InputOption::VALUE_REQUIRED, 'Firewall step mode: auto, skip, or show')
             ->addOption('step-systemd', null, InputOption::VALUE_REQUIRED, 'Systemd step mode: auto, skip, or show')
             ->addOption('system-user', null, InputOption::VALUE_REQUIRED, 'Dedicated host system user for running gickers.sh')
+            ->addOption('acme-email', null, InputOption::VALUE_REQUIRED, 'ACME account contact email for Let\'s Encrypt and ZeroSSL')
             ->addOption('mode', 'm', InputOption::VALUE_REQUIRED, 'Deployment mode: docker or native (default: docker)')
             ->addOption('system-only', null, InputOption::VALUE_NONE, 'Run only host system integration steps (Docker, SSHD 22, UFW, systemd)')
             ->addOption('hard-reset', null, InputOption::VALUE_NONE, 'Hard reset: destroy all existing Docker volumes, database, and repository data');
@@ -187,6 +188,8 @@ final class InstallCommand extends Command
         $stepSshd = $input->getOption('step-sshd');
         $stepFirewall = $input->getOption('step-firewall');
         $stepSystemd = $input->getOption('step-systemd');
+        $systemUser = $input->getOption('system-user');
+        $acmeEmail = $input->getOption('acme-email');
         $mode = $input->getOption('mode');
 
         return [
@@ -197,6 +200,7 @@ final class InstallCommand extends Command
             'http_port' => is_numeric($httpPort) ? (int) $httpPort : null,
             'https_port' => is_numeric($httpsPort) ? (int) $httpsPort : null,
             'app_name' => is_string($appName) && '' !== trim($appName) ? trim($appName) : null,
+            'acme_email' => is_string($acmeEmail) && '' !== trim($acmeEmail) ? trim($acmeEmail) : null,
             'admin_key' => is_string($adminKey) && '' !== trim($adminKey) ? trim($adminKey) : null,
             'admin_user' => is_string($adminUser) && '' !== trim($adminUser) ? trim($adminUser) : null,
             'db_user' => is_string($dbUser) && '' !== trim($dbUser) ? trim($dbUser) : null,

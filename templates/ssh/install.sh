@@ -39,6 +39,7 @@ fi
 # Pre-seeded parameters from generator
 DOMAIN="__DOMAIN__"
 APP_NAME="__APP_NAME__"
+ACME_EMAIL="__ACME_EMAIL__"
 SSH_PORT="__SSH_PORT__"
 HTTP_PORT="__HTTP_PORT__"
 HTTPS_PORT="__HTTPS_PORT__"
@@ -84,6 +85,7 @@ while [ $# -gt 0 ]; do
         --http-port) HTTP_PORT="$2"; shift 2 ;;
         --https-port) HTTPS_PORT="$2"; shift 2 ;;
         --app-name) APP_NAME="$2"; shift 2 ;;
+        --acme-email) ACME_EMAIL="$2"; shift 2 ;;
         --admin-key) ADMIN_SSH_KEY="$2"; shift 2 ;;
         --admin-user) ADMIN_USER="$2"; shift 2 ;;
         --db-user) POSTGRES_USER="$2"; shift 2 ;;
@@ -659,12 +661,45 @@ manage_instance_update() {
     fi
 
     if [ -f "$dir/compose.yaml" ] && command -v docker >/dev/null 2>&1; then
+        if [ -f "$dir/.env.docker" ] && ! grep -q '^ACME_EMAIL=' "$dir/.env.docker"; then
+            local dom
+            dom=$(grep -E '^APP_DOMAIN=' "$dir/.env.docker" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "gickers.sh")
+            [ -z "$dom" ] && dom="gickers.sh"
+            echo "ACME_EMAIL=admin@${dom}" >> "$dir/.env.docker"
+        fi
+
         run_logged_step "Construction / Mise à jour des images Docker" "$log_file" "$dir" \
             docker compose --env-file .env.docker build
         run_logged_step "Application des migrations Doctrine" "$log_file" "$dir" \
             docker compose --env-file .env.docker run -T --rm init
         run_logged_step "Redémarrage de la stack applicative" "$log_file" "$dir" \
             docker compose --env-file .env.docker up -d
+
+        # Vérification SSL / HTTP et émission automatique Let's Encrypt / ZeroSSL
+        local upd_dom upd_https upd_ssl_ready=0 upd_code=""
+        upd_dom=$(grep -E '^APP_DOMAIN=' "$dir/.env.docker" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "gickers.sh")
+        upd_https=$(grep -E '^HTTPS_PORT=' "$dir/.env.docker" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "443")
+        printf "  %s⏳ Vérification de l'émission SSL et de la connectivité Web...%s\n" "$C_CYAN" "$C_RESET"
+        for _ in $(seq 1 15); do
+            sleep 2
+            upd_code=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k "https://127.0.0.1:${upd_https}" -H "Host: ${upd_dom}" 2>/dev/null || true)
+            if [ -n "$upd_code" ] && [ "$upd_code" != "000" ]; then
+                upd_ssl_ready=1
+                break
+            fi
+        done
+        if [ "$upd_ssl_ready" -eq 1 ]; then
+            printf "  %s✔%s %sServeur Web et négociation SSL validés (HTTP %s).%s\n" "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$upd_code" "$C_RESET"
+        else
+            printf "  %s⚠%s %sAvertissement : La négociation SSL directe n'a pas répondu immédiatement.%s\n" "$C_GOLD" "$C_RESET" "$C_BOLD$C_WHITE" "$C_RESET"
+            printf "    %sSi vous utilisez Let's Encrypt / ZeroSSL, assurez-vous que le port 80/443 est ouvert et pointe bien vers ce VPS.%s\n" "$C_MUTED" "$C_RESET"
+            local upd_caddy_err
+            upd_caddy_err=$(docker compose --env-file .env.docker logs --tail=25 http 2>/dev/null | grep -iE "(error|tls|certificate|acme|fail)" | tail -n 4 || true)
+            if [ -n "$upd_caddy_err" ]; then
+                printf "    %sDétail Caddy / SSL :%s\n" "$C_PINK" "$C_RESET"
+                echo "$upd_caddy_err" | sed 's/^/      /'
+            fi
+        fi
     elif [ ! -f "$dir/compose.yaml" ] || ! command -v docker >/dev/null 2>&1; then
         if command -v php >/dev/null 2>&1; then
             run_logged_step "Application des migrations Doctrine & vidage du cache" "$log_file" "$dir" \
@@ -2223,6 +2258,8 @@ EOF
                 EXISTING_PG_PASS=$(grep -E '^POSTGRES_PASSWORD=' .env.docker 2>/dev/null | cut -d '=' -f2- || true)
                 EXISTING_CLAIM_TOKEN=$(grep -E '^SOFT_SERVE_INITIAL_ADMIN_TOKEN=' .env.docker 2>/dev/null | cut -d '=' -f2- | tr -d '"' || true)
                 EXISTING_ADMIN_KEYS=$(grep -E '^SOFT_SERVE_INITIAL_ADMIN_KEYS=' .env.docker 2>/dev/null | cut -d '=' -f2- | tr -d '"' || true)
+                EXISTING_ACME_EMAIL=$(grep -E '^ACME_EMAIL=' .env.docker 2>/dev/null | cut -d '=' -f2- | tr -d '"' || true)
+                EXISTING_ACME_CA=$(grep -E '^ACME_CA=' .env.docker 2>/dev/null | cut -d '=' -f2- | tr -d '"' || true)
                 if [ -n "$EXISTING_SECRET" ]; then
                     APP_SECRET="$EXISTING_SECRET"
                 fi
@@ -2235,8 +2272,16 @@ EOF
                 if [ -n "$EXISTING_ADMIN_KEYS" ] && [ -z "$ADMIN_SSH_KEY" ]; then
                     ADMIN_SSH_KEY="$EXISTING_ADMIN_KEYS"
                 fi
+                if [ -n "$EXISTING_ACME_EMAIL" ] && [ -z "$ACME_EMAIL" ]; then
+                    ACME_EMAIL="$EXISTING_ACME_EMAIL"
+                fi
+                if [ -n "$EXISTING_ACME_CA" ]; then
+                    ACME_CA="$EXISTING_ACME_CA"
+                fi
             fi
         fi
+
+        [ -z "${ACME_EMAIL:-}" ] && ACME_EMAIL="admin@${DOMAIN}"
 
         RESOLVED_CADDY_TLS=""
         if [ -f "certs/${DOMAIN}.pem" ] && [ -f "certs/${DOMAIN}-key.pem" ]; then
@@ -2275,8 +2320,10 @@ APP_DOMAIN=${DOMAIN}
 SOFT_SERVE_HTTP_PUBLIC_URL=https://${DOMAIN}
 SOFT_SERVE_SSH_PUBLIC_URL=${SOFT_SERVE_SSH_URL}
 
-# TLS (Empty for automated Let's Encrypt certificates managed by Caddy, or domain certs if present)
+# TLS & ACME (Let's Encrypt with ZeroSSL automatic fallback)
 CADDY_TLS="${RESOLVED_CADDY_TLS}"
+ACME_EMAIL="${ACME_EMAIL}"
+ACME_CA="${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}"
 
 # Server branding & policy
 SOFT_SERVE_NAME=${APP_NAME}
@@ -2320,8 +2367,10 @@ APP_DOMAIN=${DOMAIN}
 SOFT_SERVE_HTTP_PUBLIC_URL=https://${DOMAIN}
 SOFT_SERVE_SSH_PUBLIC_URL=${SOFT_SERVE_SSH_URL}
 
-# TLS (Empty for automated Let's Encrypt certificates managed by Caddy, or domain certs if present)
+# TLS & ACME (Let's Encrypt with ZeroSSL automatic fallback)
 CADDY_TLS="${RESOLVED_CADDY_TLS}"
+ACME_EMAIL="${ACME_EMAIL}"
+ACME_CA="${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}"
 
 # Server branding & policy
 SOFT_SERVE_NAME=${APP_NAME}
@@ -2386,7 +2435,7 @@ EOF
         # E. Vérification de disponibilité SSL / HTTP et détection d'erreurs TLS Caddy
         printf "  %s⏳ Vérification de l'émission SSL et de la connectivité Web...%s\n" "$C_CYAN" "$C_RESET"
         SSL_READY=0
-        for _ in $(seq 1 10); do
+        for _ in $(seq 1 15); do
             sleep 2
             HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k "https://127.0.0.1:${HTTPS_PORT}" -H "Host: ${DOMAIN}" 2>/dev/null || true)
             if [ -n "$HTTP_CODE" ] && [ "$HTTP_CODE" != "000" ]; then
@@ -2399,7 +2448,7 @@ EOF
             printf "  %s✔%s %sServeur Web et négociation SSL validés (HTTP %s).%s\n" "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$HTTP_CODE" "$C_RESET"
         else
             printf "  %s⚠%s %sAvertissement : La négociation SSL directe n'a pas répondu immédiatement.%s\n" "$C_GOLD" "$C_RESET" "$C_BOLD$C_WHITE" "$C_RESET"
-            printf "    %sSi vous utilisez Let's Encrypt, assurez-vous que le port 80/443 est ouvert et pointe bien vers ce VPS.%s\n" "$C_MUTED" "$C_RESET"
+            printf "    %sSi vous utilisez Let's Encrypt / ZeroSSL, assurez-vous que le port 80/443 est ouvert et pointe bien vers ce VPS.%s\n" "$C_MUTED" "$C_RESET"
             CADDY_ERR=$(docker compose --env-file .env.docker logs --tail=25 http 2>/dev/null | grep -iE "(error|tls|certificate|acme|fail)" | tail -n 4 || true)
             if [ -n "$CADDY_ERR" ]; then
                 printf "    %sDétail Caddy / SSL :%s\n" "$C_PINK" "$C_RESET"

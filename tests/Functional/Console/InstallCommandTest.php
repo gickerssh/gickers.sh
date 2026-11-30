@@ -15,6 +15,7 @@ final class InstallCommandTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        self::assertNotNull(self::$kernel);
         $this->application = new Application(self::$kernel);
     }
 
@@ -87,7 +88,8 @@ final class InstallCommandTest extends KernelTestCase
         self::assertSame(0, $tester->getStatusCode());
         $out = $tester->getDisplay();
 
-        self::assertStringContainsString(') < /dev/null 2>&1 | tee "$log_file"', $out);
+        self::assertStringContainsString('run_logged_step', $out);
+        self::assertStringContainsString('gum_stream_spin', $out);
         self::assertStringContainsString("main() {\n", $out);
         self::assertStringContainsString("\nmain \"\$@\"", $out);
     }
@@ -104,8 +106,23 @@ final class InstallCommandTest extends KernelTestCase
 
         $withoutLeadingBom = str_starts_with($out, "\xEF\xBB\xBF") ? substr($out, 3) : $out;
         self::assertStringNotContainsString("\xEF\xBB\xBF", $withoutLeadingBom);
-        self::assertStringContainsString('Invoke-QuietNative', $out);
+        self::assertStringContainsString('Run-LoggedStep', $out);
         self::assertStringContainsString('Write-Utf8NoBomFile', $out);
         self::assertStringContainsString('if (-not $nonInteractive) {', $out);
+    }
+
+    public function testInstallBashSupportsAcmeEmailAndZeroSsl(): void
+    {
+        $command = $this->application->find('install');
+        $tester = new CommandTester($command);
+
+        $tester->execute(['--bash' => true, '--acme-email' => 'admin@gits.run', '--domain' => 'gits.run']);
+
+        self::assertSame(0, $tester->getStatusCode());
+        $out = $tester->getDisplay();
+
+        self::assertStringContainsString('ACME_EMAIL="admin@gits.run"', $out);
+        self::assertStringContainsString('--acme-email', $out);
+        self::assertStringContainsString('ZeroSSL', $out);
     }
 }

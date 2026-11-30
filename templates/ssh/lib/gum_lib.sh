@@ -912,6 +912,18 @@ gum_stream_spin() {
         step_badge=$(get_step_badge)
     fi
 
+    # Ensure cmd_display has no newlines or carriage returns
+    if [ -n "$cmd_display" ]; then
+        local first_cmd
+        first_cmd=$(printf "%s" "$cmd_display" | sed -e '/^[[:space:]]*$/d' -e 's/^[[:space:]]*//' | head -n 1)
+        if [ -n "$first_cmd" ]; then
+            cmd_display="$first_cmd"
+        else
+            cmd_display=$(printf "%s" "$cmd_display" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g' | sed 's/^ *//;s/ *$//')
+        fi
+        cmd_display=$(printf "%s" "$cmd_display" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g' | sed 's/^ *//;s/ *$//')
+    fi
+
     local spin_chars=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
     local spin_len=${#spin_chars[@]}
     local spin_idx=0
@@ -965,19 +977,27 @@ gum_stream_spin() {
         [ "$max_log_lines" -lt 3 ] && max_log_lines=3
         [ "$max_log_lines" -gt 35 ] && max_log_lines=35
 
-        # 1. Clean previous rendered lines if any
-        if [ "$prev_rendered_lines" -gt 0 ]; then
-            printf "\r\033[%dA" "$prev_rendered_lines"
-            for ((l=0; l<prev_rendered_lines; l++)); do
-                printf "\r\033[2K\n"
-            done
-            printf "\r\033[%dA" "$prev_rendered_lines"
+        # 1. Read dynamic log tail FIRST into an array while previous frame remains on screen
+        local log_lines=()
+        if [ -n "$log_file" ] && [ -s "$log_file" ]; then
+            while IFS= read -r rline; do
+                log_lines+=("${rline%$'\r'}")
+            done < <(tail -n "$max_log_lines" "$log_file" 2>/dev/null)
         fi
 
-        # 2. Disable auto-wrap so wide lines never wrap to the next row and corrupt cursor offset
-        printf "\033[?7l"
-
+        # 2. Build full frame in an atomic memory buffer (zero terminal strobing/blanking)
+        local frame_buffer=""
+        local chunk=""
         local current_rendered=0
+
+        # Reposition cursor directly to top of previous frame without blanking
+        if [ "$prev_rendered_lines" -gt 0 ]; then
+            printf -v chunk "\r\033[%dA" "$prev_rendered_lines"
+            frame_buffer+="$chunk"
+        fi
+
+        # Disable auto-wrap during frame output
+        frame_buffer+=$'\033[?7l'
 
         # Line 1: Spinner + badge + title + duration
         local spinner="${spin_chars[spin_idx]}"
@@ -985,33 +1005,54 @@ gum_stream_spin() {
         if [ -n "$step_badge" ]; then
             badge_str="${C_CYAN}${step_badge}${C_RESET} "
         fi
-        printf "\r\033[2K  %s%s%s %s%s%s%s %s[%s]%s\n" \
+        printf -v chunk "\r\033[2K  %b%s%b %b%b%s%b %b[%s]%b\n" \
             "$C_PINK" "$spinner" "$C_RESET" \
             "$badge_str" \
             "$C_BOLD$C_WHITE" "$title" "$C_RESET" \
             "$C_DIM" "$duration_str" "$C_RESET"
+        frame_buffer+="$chunk"
         current_rendered=$(( current_rendered + 1 ))
 
-        # Line 2: Executed command
+        # Line 2: Executed command (strictly 1 single row, capped to term_cols - 8 and at most 70 chars)
         if [ -n "$cmd_display" ]; then
-            printf "\r\033[2K    %s$%s %s%s%s\n" "$C_CYAN" "$C_RESET" "$C_MUTED" "$cmd_display" "$C_RESET"
+            local max_cmd_len=$(( term_cols - 8 ))
+            [ "$max_cmd_len" -lt 20 ] && max_cmd_len=20
+            [ "$max_cmd_len" -gt 70 ] && max_cmd_len=70
+            local safe_cmd="$cmd_display"
+            if [ ${#safe_cmd} -gt "$max_cmd_len" ]; then
+                safe_cmd="${safe_cmd:0:$(( max_cmd_len - 3 ))}..."
+            fi
+            printf -v chunk "\r\033[2K    %b$%b %b%s%b\n" "$C_CYAN" "$C_RESET" "$C_MUTED" "$safe_cmd" "$C_RESET"
+            frame_buffer+="$chunk"
             current_rendered=$(( current_rendered + 1 ))
         fi
 
         # Lines 3..N: Dynamic tail of log output with original ANSI colors preserved
-        if [ -n "$log_file" ] && [ -s "$log_file" ]; then
-            while IFS= read -r rline; do
-                printf "\r\033[2K    %s\033[0m\n" "$rline"
-                current_rendered=$(( current_rendered + 1 ))
-            done < <(tail -n "$max_log_lines" "$log_file" 2>/dev/null)
+        for rline in "${log_lines[@]}"; do
+            printf -v chunk "\r\033[2K    %s\033[0m\n" "$rline"
+            frame_buffer+="$chunk"
+            current_rendered=$(( current_rendered + 1 ))
+        done
+
+        # If previous frame had more lines than current, clear only leftover lines at the bottom
+        if [ "$prev_rendered_lines" -gt "$current_rendered" ]; then
+            local diff=$(( prev_rendered_lines - current_rendered ))
+            for ((l=0; l<diff; l++)); do
+                frame_buffer+=$'\r\033[2K\n'
+            done
+            printf -v chunk "\r\033[%dA" "$diff"
+            frame_buffer+="$chunk"
         fi
 
         # Re-enable auto-wrap
-        printf "\033[?7h"
+        frame_buffer+=$'\033[?7h'
+
+        # Atomic terminal flush
+        printf "%s" "$frame_buffer"
 
         prev_rendered_lines="$current_rendered"
         spin_idx=$(( (spin_idx + 1) % spin_len ))
-        sleep 0.08
+        sleep 0.1
     done
 
     local exit_code=0
@@ -1142,7 +1183,26 @@ run_logged_step() {
     STEP_INDEX=$(( STEP_INDEX + 1 ))
     local current_badge
     current_badge=$(get_step_badge)
+
     local cmd_display="$*"
+    if [ "$1" = "bash" ] && [ "$2" = "-c" ] && [ -n "${3:-}" ]; then
+        local first_cmd
+        first_cmd=$(printf "%s" "$3" | sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*set [+-]/d' -e '/^[[:space:]]*$/d' -e 's/^[[:space:]]*//' | head -n 1)
+        if [ -n "$first_cmd" ]; then
+            cmd_display="$first_cmd"
+        else
+            cmd_display=$(printf "%s" "$*" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g' | sed 's/^ *//;s/ *$//')
+        fi
+    else
+        local first_cmd
+        first_cmd=$(printf "%s" "$cmd_display" | sed -e '/^[[:space:]]*$/d' -e 's/^[[:space:]]*//' | head -n 1)
+        if [ -n "$first_cmd" ]; then
+            cmd_display="$first_cmd"
+        else
+            cmd_display=$(printf "%s" "$*" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g' | sed 's/^ *//;s/ *$//')
+        fi
+    fi
+    cmd_display=$(printf "%s" "$cmd_display" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g' | sed 's/^ *//;s/ *$//')
 
     while true; do
         mkdir -p "$(dirname "$log_file")" 2>/dev/null || true
