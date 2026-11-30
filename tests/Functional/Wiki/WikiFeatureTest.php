@@ -320,6 +320,15 @@ final class WikiFeatureTest extends KernelTestCase
         self::assertSame(200, $webSshKeys->getStatusCode());
         self::assertStringContainsString('SSH Keys &amp; Permanent Agent Storage', (string) $webSshKeys->getContent());
         self::assertStringContainsString('wiki-pager', (string) $webSshKeys->getContent());
+
+        // Verify dynamic VPS domain interpolation in code blocks
+        $dynVpsRes = $this->handleHttp(Request::create('http://vps-dynamic.duckdns.org/wiki/deploy-guide', 'GET'));
+        self::assertSame(200, $dynVpsRes->getStatusCode());
+        $dynHtml = (string) $dynVpsRes->getContent();
+        self::assertStringContainsString('ssh -p 2223 vps-dynamic.duckdns.org repo deploy enable my-app main', strip_tags($dynHtml));
+        self::assertStringContainsString('api.example.com.   IN   CNAME   vps-dynamic.duckdns.org.', strip_tags($dynHtml));
+        self::assertStringNotContainsString('ssh gickers.sh', $dynHtml);
+        self::assertStringNotContainsString('ssh -p 2223 gickers.sh', $dynHtml);
     }
 
     private function tickUntilSettled(Tui $tui, VirtualTerminal $vt, int $maxTicks = 120): string

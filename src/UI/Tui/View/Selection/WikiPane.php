@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\View\Selection;
 
+use App\Shared\Infrastructure\Config\HostResolver;
 use App\UI\Tui\Format\Fuzzy;
 use App\UI\Tui\Format\Rows;
 use App\UI\Tui\Format\Time;
@@ -192,22 +193,8 @@ final class WikiPane extends View
 
     private function wikiShowCommand(string $slug): string
     {
-        $raw = trim($this->views->settings->sshPublicUrl);
-        if ('' === $raw) {
-            return 'ssh gickers.sh wiki show '.$slug;
-        }
-
-        $url = str_contains($raw, '://') ? $raw : 'ssh://'.$raw;
-        $parsed = parse_url($url);
-        if (false === $parsed || !isset($parsed['host'])) {
-            return 'ssh '.$raw.' wiki show '.$slug;
-        }
-
-        $host = $parsed['host'];
-        $port = isset($parsed['port']) && 22 !== (int) $parsed['port'] ? (int) $parsed['port'] : null;
-        $user = $parsed['user'] ?? null;
-        $target = null !== $user && '' !== $user ? "{$user}@{$host}" : $host;
-        $prefix = null !== $port ? "ssh -p {$port} {$target}" : "ssh {$target}";
+        $resolver = new HostResolver($this->views->settings);
+        $prefix = $resolver->sshPrefix();
 
         return $prefix.' wiki show '.$slug;
     }

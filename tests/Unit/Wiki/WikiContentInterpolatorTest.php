@@ -108,4 +108,32 @@ MD;
         self::assertStringContainsString('Claim this username with: ssh alice@codes.sh signup | bash', $output);
         self::assertStringNotContainsString('| bash | bash', $output);
     }
+
+    public function testInterpolatesHttpAuthUrlsAndPlaceholders(): void
+    {
+        $input = <<<'MD'
+```bash
+git clone https://ss_98a72bf108420f8d...@gickers.sh/alice/my-app.git
+git clone "https://token:${TOKEN}@gickers.sh/alice/my-app.git"
+curl -fsSL https://gickers.sh/alice/my-app/raw/main/config/routes.yaml
+# Username for 'https://gickers.sh': token
+```
+Placeholders:
+Run `{ssh} info` on `{host}` at `{http}`.
+MD;
+
+        $output = $this->interpolator->interpolate(
+            $input,
+            'vps-dynamic.duckdns.org',
+            'ssh -p 2223 vps-dynamic.duckdns.org',
+            2223
+        );
+
+        self::assertStringContainsString('git clone https://ss_98a72bf108420f8d...@vps-dynamic.duckdns.org/alice/my-app.git', $output);
+        self::assertStringContainsString('git clone "https://token:${TOKEN}@vps-dynamic.duckdns.org/alice/my-app.git"', $output);
+        self::assertStringContainsString('curl -fsSL https://vps-dynamic.duckdns.org/alice/my-app/raw/main/config/routes.yaml', $output);
+        self::assertStringContainsString("# Username for 'https://vps-dynamic.duckdns.org': token", $output);
+        self::assertStringContainsString('Run `ssh -p 2223 vps-dynamic.duckdns.org info` on `vps-dynamic.duckdns.org` at `https://vps-dynamic.duckdns.org`.', $output);
+        self::assertStringNotContainsString('gickers.sh', $output);
+    }
 }

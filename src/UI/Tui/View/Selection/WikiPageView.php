@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\View\Selection;
 
+use App\Shared\Infrastructure\Config\HostResolver;
 use App\UI\Tui\Format\Ansi;
 use App\UI\Tui\Format\Chrome;
 use App\UI\Tui\Format\Time;
@@ -13,6 +14,7 @@ use App\UI\Tui\Views;
 use App\UI\Tui\Widget\ChromeWidget;
 use App\UI\Tui\Widget\DocumentWidget;
 use App\UI\Tui\Widget\LinesWidget;
+use App\Wiki\Application\WikiContentInterpolator;
 use App\Wiki\Domain\Model\WikiPage;
 use Symfony\Component\Tui\Input\Key;
 use Symfony\Component\Tui\Render\RenderContext;
@@ -266,7 +268,16 @@ final class WikiPageView extends View
 
         $this->page = $page;
         $this->crumb->refresh();
-        $this->doc->setDocument($page->slugString().'.md', $page->content());
+
+        $content = $page->content();
+        $resolver = new HostResolver($this->views->settings);
+        $host = $resolver->resolveHost();
+        $sshCmd = $resolver->sshPrefix();
+        $port = $resolver->resolvePort();
+        $interpolator = new WikiContentInterpolator();
+        $content = $interpolator->interpolate($content, $host, $sshCmd, $port);
+
+        $this->doc->setDocument($page->slugString().'.md', $content);
         $this->chrome->refresh();
     }
 }

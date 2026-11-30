@@ -56,23 +56,24 @@ final class WikiContentInterpolator
         );
 
         // 2. Resolve explicit placeholders if present
+        $cleanHttpPrefix = 'https://' . $cleanHost;
         $content = str_replace(
-            ['{ssh}', '{host}'],
-            [$cleanSshPrefix, $cleanHost],
+            ['{ssh}', '{host}', '{http}'],
+            [$cleanSshPrefix, $cleanHost, $cleanHttpPrefix],
             $content
         );
 
         // 3. Dynamic SSH command interpolation for gickers.sh
         // Replace `ssh gickers.sh` with the target SSH prefix
-        $content = preg_replace('/\bssh\s+gickers\.sh\b/', $cleanSshPrefix, $content);
+        $content = (string) preg_replace('/\bssh\s+gickers\.sh\b/', $cleanSshPrefix, $content);
 
         // Replace Git clone/push SSH URLs: `ssh://git@gickers.sh/...` or `ssh://gickers.sh/...`
         $content = (string) preg_replace_callback(
             '#ssh://([a-zA-Z0-9_\-]+@)?gickers\.sh(?::\d+)?(/|\b)#',
             static function (array $m) use ($cleanHost, $port): string {
-                $user = $m[1] ?? '';
+                $user = $m[1];
                 $portSuffix = (null !== $port && 22 !== $port) ? ":{$port}" : '';
-                $slash = $m[2] ?? '';
+                $slash = $m[2];
 
                 return "ssh://{$user}{$cleanHost}{$portSuffix}{$slash}";
             },
@@ -92,20 +93,29 @@ final class WikiContentInterpolator
         );
 
         // Replace `[user]@gickers.sh`
-        $content = preg_replace('/([a-zA-Z0-9_\-]+)@gickers\.sh\b/', '$1@' . $cleanHost, $content);
+        $content = (string) preg_replace('/([a-zA-Z0-9_\-]+)@gickers\.sh\b/', '$1@' . $cleanHost, $content);
 
         // Replace `Host gickers.sh` and `HostName gickers.sh` (SSH config)
-        $content = preg_replace('/\bHost\s+gickers\.sh\b/', 'Host ' . $cleanHost, $content);
-        $content = preg_replace('/\bHostName\s+gickers\.sh\b/', 'HostName ' . $cleanHost, $content);
+        $content = (string) preg_replace('/\bHost\s+gickers\.sh\b/', 'Host ' . $cleanHost, $content);
+        $content = (string) preg_replace('/\bHostName\s+gickers\.sh\b/', 'HostName ' . $cleanHost, $content);
 
         // Replace DNS record examples: `gickers.sh.` -> `host.`
-        $content = preg_replace('/\bgickers\.sh\.\b/', $cleanHost . '.', $content);
+        $content = (string) preg_replace('/\bgickers\.sh\.\b/', $cleanHost . '.', $content);
 
-        // Replace HTTP(S) links: `https://gickers.sh` -> `https://host`
-        $content = preg_replace('#https?://gickers\.sh\b#', 'https://' . $cleanHost, $content);
+        // Replace HTTP(S) links: `https://[auth@]gickers.sh` -> `https://[auth@]host`
+        $content = (string) preg_replace(
+            '#https?://([a-zA-Z0-9_:\-~%+${}.]+@)?gickers\.sh\b#',
+            'https://$1' . $cleanHost,
+            $content
+        );
+
+        // Replace any remaining `codes.sh` legacy placeholders if host is different
+        if ('codes.sh' !== $cleanHost && 'localhost' !== $cleanHost && '127.0.0.1' !== $cleanHost) {
+            $content = str_replace('codes.sh', $cleanHost, $content);
+        }
 
         // Finally, replace any remaining `gickers.sh` (code spans, prose) if host is different
-        if ('gickers.sh' !== $cleanHost) {
+        if ('gickers.sh' !== $cleanHost && 'localhost' !== $cleanHost && '127.0.0.1' !== $cleanHost) {
             $content = str_replace('gickers.sh', $cleanHost, $content);
         }
 

@@ -7,6 +7,7 @@ namespace App\UI\Ssh\Command\Wiki;
 use App\Access\Application\ServerPolicy;
 use App\Shared\Domain\Exception\AccessDenied;
 use App\Shared\Domain\Exception\NotFound;
+use App\Shared\Infrastructure\Config\HostResolver;
 use App\Shared\Infrastructure\Config\ServerSettings;
 use App\UI\Ssh\Command\AbstractSshCommand;
 use App\UI\Ssh\Help\HelpRenderer;
@@ -67,22 +68,10 @@ final class WikiShowCommand extends AbstractSshCommand
 
         $content = $page->content();
         if (null !== $this->serverSettings) {
-            $raw = trim($this->serverSettings->sshPublicUrl);
-            $host = 'codes.sh';
-            $port = null;
-            if ('' !== $raw) {
-                $url = str_contains($raw, '://') ? $raw : 'ssh://' . $raw;
-                $parsed = parse_url($url);
-                if (false !== $parsed) {
-                    if (isset($parsed['host']) && '' !== trim($parsed['host'])) {
-                        $host = trim($parsed['host']);
-                    }
-                    if (isset($parsed['port']) && 22 !== (int) $parsed['port']) {
-                        $port = (int) $parsed['port'];
-                    }
-                }
-            }
-            $sshCmd = HelpRenderer::sshCommandFromPublicUrl($this->serverSettings->sshPublicUrl);
+            $resolver = new HostResolver($this->serverSettings);
+            $host = $resolver->resolveHost();
+            $sshCmd = $resolver->sshPrefix();
+            $port = $resolver->resolvePort();
             $content = $this->interpolator->interpolate($content, $host, $sshCmd, $port);
         }
 
