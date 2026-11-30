@@ -4,8 +4,16 @@ parameters:
     env(SOFT_SERVE_DATA_PATH): '%gickers_sh.default_data_path%'
     env(SOFT_SERVE_INITIAL_ADMIN_TOKEN): ''
     env(SOFT_SERVE_ALLOW_SIGNUP): 'true'
+    env(APP_DOMAIN): ''
+    env(SSH_PORT): '0'
 
 services:
+    App\Shared\Infrastructure\Config\HostResolver:
+        arguments:
+            $settings: '@App\Shared\Infrastructure\Config\ServerSettings'
+            $appDomain: '%env(default::string:APP_DOMAIN)%'
+            $sshPort: '%env(default::int:SSH_PORT)%'
+
     App\Shared\Infrastructure\Config\ServerSettings:
         arguments:
             $name: '%env(SOFT_SERVE_NAME)%'

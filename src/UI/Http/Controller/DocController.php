@@ -8,6 +8,7 @@ use App\Access\Application\ServerPolicy;
 use App\Identity\Domain\Model\User;
 use App\Identity\Infrastructure\Security\SecurityUser;
 use App\Shared\Domain\Exception\AccessDenied;
+use App\Shared\Infrastructure\Config\HostResolver;
 use App\Shared\Infrastructure\Config\ServerSettings;
 use App\UI\Ssh\Help\CommandDocumentationRegistry;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -29,6 +30,7 @@ final readonly class DocController
         private Security $security,
         private \Twig\Environment $twig,
         private ServerPolicy $serverPolicy,
+        private ?HostResolver $hostResolver = null,
     ) {}
 
     #[Route('/docs', name: 'app_docs_index', methods: ['GET'], priority: 20)]
@@ -109,72 +111,18 @@ final readonly class DocController
         return $securityUser instanceof SecurityUser ? $securityUser->user() : null;
     }
 
+    private function hostResolver(): HostResolver
+    {
+        return $this->hostResolver ?? new HostResolver($this->settings);
+    }
+
     private function resolveHost(?Request $request = null): string
     {
-        $raw = trim($this->settings->sshPublicUrl);
-        if ('' !== $raw) {
-            $url = str_contains($raw, '://') ? $raw : 'ssh://' . $raw;
-            $parsed = parse_url($url);
-            if (false !== $parsed && isset($parsed['host']) && '' !== trim($parsed['host'])) {
-                $host = trim($parsed['host']);
-                if ('localhost' !== $host && '127.0.0.1' !== $host) {
-                    return $host;
-                }
-            }
-        }
-
-        $rawHttp = trim($this->settings->httpPublicUrl);
-        if ('' !== $rawHttp) {
-            $parsed = parse_url($rawHttp);
-            if (false !== $parsed && isset($parsed['host']) && '' !== trim($parsed['host'])) {
-                $host = trim($parsed['host']);
-                if ('localhost' !== $host && '127.0.0.1' !== $host) {
-                    return $host;
-                }
-            }
-        }
-
-        if (null !== $request) {
-            $reqHost = $request->getHost();
-            if ('' !== $reqHost && 'localhost' !== $reqHost && '127.0.0.1' !== $reqHost) {
-                return $reqHost;
-            }
-        }
-
-        $name = strtolower(trim($this->settings->name));
-        if (str_contains($name, '.') && !str_contains($name, ' ')) {
-            return $name;
-        }
-
-        if (null !== $request && '' !== $request->getHost()) {
-            return $request->getHost();
-        }
-
-        return 'codes.sh';
+        return $this->hostResolver()->resolveHost($request);
     }
 
     private function sshPrefix(?Request $request = null): string
     {
-        $host = $this->resolveHost($request);
-        $port = null;
-        $user = null;
-
-        $raw = trim($this->settings->sshPublicUrl);
-        if ('' !== $raw) {
-            $url = str_contains($raw, '://') ? $raw : 'ssh://' . $raw;
-            $parsed = parse_url($url);
-            if (false !== $parsed) {
-                if (isset($parsed['port']) && 22 !== (int) $parsed['port']) {
-                    $port = (int) $parsed['port'];
-                }
-                if (isset($parsed['user']) && '' !== trim($parsed['user'])) {
-                    $user = trim($parsed['user']);
-                }
-            }
-        }
-
-        $target = null !== $user && '' !== $user ? "{$user}@{$host}" : $host;
-
-        return null !== $port ? "ssh -p {$port} {$target}" : "ssh {$target}";
+        return $this->hostResolver()->sshPrefix($request);
     }
 }

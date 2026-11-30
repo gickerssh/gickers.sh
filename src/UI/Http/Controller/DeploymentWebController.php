@@ -12,6 +12,7 @@ use App\Repo\Domain\RepoName;
 use App\Repo\Domain\RepoStore;
 use App\Shared\Domain\Exception\InvalidInput;
 use App\Shared\Domain\Exception\NotFound;
+use App\Shared\Infrastructure\Config\HostResolver;
 use App\Shared\Infrastructure\Config\ServerSettings;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,6 +34,7 @@ final readonly class DeploymentWebController
         private ServerSettings $settings,
         private Security $security,
         private Environment $twig,
+        private ?HostResolver $hostResolver = null,
     ) {
     }
 
@@ -78,7 +80,8 @@ final readonly class DeploymentWebController
             return $this->notFound();
         }
 
-        $sshPrefix = $this->sshPrefix();
+        $resolver = $this->hostResolver ?? new HostResolver($this->settings);
+        $sshPrefix = $resolver->sshPrefix($request);
 
         return new Response(
             $this->twig->render('deployment/show.html.twig', [
@@ -105,28 +108,6 @@ final readonly class DeploymentWebController
                 'X-Content-Type-Options' => 'nosniff',
             ],
         );
-    }
-
-    private function sshPrefix(): string
-    {
-        $raw = trim($this->settings->sshPublicUrl);
-        if ('' === $raw) {
-            return 'ssh gickers.sh';
-        }
-
-        $url = str_contains($raw, '://') ? $raw : 'ssh://' . $raw;
-        $parsed = parse_url($url);
-        if (false === $parsed || !isset($parsed['host'])) {
-            return 'ssh ' . $raw;
-        }
-
-        $host = $parsed['host'];
-        $port = isset($parsed['port']) && 22 !== (int) $parsed['port'] ? (int) $parsed['port'] : null;
-        $user = $parsed['user'] ?? null;
-
-        $target = null !== $user && '' !== $user ? "{$user}@{$host}" : $host;
-
-        return null !== $port ? "ssh -p {$port} {$target}" : "ssh {$target}";
     }
 
     private function notFound(): Response

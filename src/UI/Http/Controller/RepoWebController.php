@@ -15,6 +15,7 @@ use App\Repo\Domain\RepoStore;
 use App\Repo\Infrastructure\Git\BareRepositoryStorage;
 use App\Repo\Infrastructure\Git\GitRepositoryReader;
 use App\Shared\Domain\Exception\InvalidInput;
+use App\Shared\Infrastructure\Config\HostResolver;
 use App\Shared\Infrastructure\Config\ServerSettings;
 use App\UI\Http\ReadmeRenderer;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -45,6 +46,7 @@ final readonly class RepoWebController
         private UserStore $users,
         private \App\UI\Ssh\Help\CommandDocumentationRegistry $docRegistry,
         private QueryDeployments $queryDeployments,
+        private ?HostResolver $hostResolver = null,
     ) {}
 
     // Lowest-priority catch-all: every specific git/LFS/raw route (all of which carry
@@ -93,8 +95,9 @@ final readonly class RepoWebController
         $readme = $hasCommits ? $this->reader->readme($git) : null;
         $readmeHtml = null === $readme ? null : $this->readmeRenderer->render($readme['content']);
 
-        $cloneCommand = $this->cloneCommand($name);
-        $sshPrefix = $this->sshPrefix();
+        $resolver = $this->hostResolver ?? new HostResolver($this->settings);
+        $cloneCommand = 'git clone ' . $resolver->cloneUrl($name->value, $request);
+        $sshPrefix = $resolver->sshPrefix($request);
         $cliCommands = $this->docRegistry->repoPalette($name, $level, $sshPrefix);
         $deployments = ($level->canWrite() || $level->isAdmin())
             ? $this->queryDeployments->buildEnvironmentsSummary($entity)
@@ -125,44 +128,6 @@ final readonly class RepoWebController
         );
 
         return $response;
-    }
-
-    /**
-     * The `git clone` command advertised for the repository, or an empty string when no
-     * public SSH URL is configured. Same format as the TUI's `RepoState::cloneCommand()`.
-     */
-    private function cloneCommand(RepoName $name): string
-    {
-        if ('' === $this->settings->sshPublicUrl) {
-            return '';
-        }
-
-        return 'git clone ' . rtrim($this->settings->sshPublicUrl, '/') . '/' . $name->value . '.git';
-    }
-
-    /**
-     * Resolves the base SSH CLI command prefix (e.g. `ssh gickers.sh` or `ssh -p 2223 localhost`).
-     */
-    private function sshPrefix(): string
-    {
-        $raw = trim($this->settings->sshPublicUrl);
-        if ('' === $raw) {
-            return 'ssh gickers.sh';
-        }
-
-        $url = str_contains($raw, '://') ? $raw : 'ssh://' . $raw;
-        $parsed = parse_url($url);
-        if (false === $parsed || !isset($parsed['host'])) {
-            return 'ssh ' . $raw;
-        }
-
-        $host = $parsed['host'];
-        $port = isset($parsed['port']) && 22 !== (int) $parsed['port'] ? (int) $parsed['port'] : null;
-        $user = $parsed['user'] ?? null;
-
-        $target = null !== $user && '' !== $user ? "{$user}@{$host}" : $host;
-
-        return null !== $port ? "ssh -p {$port} {$target}" : "ssh {$target}";
     }
 
     private function notFound(): Response

@@ -9,8 +9,10 @@ use App\Identity\Domain\Model\User;
 use App\Identity\Infrastructure\Security\SecurityUser;
 use App\Repo\Domain\RepoStore;
 use App\Shared\Domain\Exception\AccessDenied;
+use App\Shared\Infrastructure\Config\HostResolver;
 use App\Shared\Infrastructure\Config\ServerSettings;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -26,21 +28,24 @@ final readonly class RepositoryListController
         private Security $security,
         private \Twig\Environment $twig,
         private ServerPolicy $serverPolicy,
+        private ?HostResolver $hostResolver = null,
     ) {}
 
     #[Route('/repos', name: 'public_repositories', methods: ['GET'])]
     #[Route('/repositories', name: 'public_repositories_alias', methods: ['GET'])]
-    public function __invoke(): Response
+    public function __invoke(?Request $request = null): Response
     {
         $user = $this->domainUser();
         if (null === $user && !$this->serverPolicy->anonAccess()->canRead()) {
             throw new AccessDenied('unauthorized');
         }
 
-        $sshPrefix = $this->sshPrefix();
+        $resolver = $this->hostResolver ?? new HostResolver($this->settings);
+        $host = $resolver->resolveHost($request);
+        $sshPrefix = $resolver->sshPrefix($request);
 
         $html = $this->twig->render('repositories.html.twig', [
-            'serverName' => $this->settings->name ?: 'gickers.sh',
+            'serverName' => $this->settings->name ?: $host,
             'currentUsername' => $user?->username(),
             'sshPrefix' => $sshPrefix,
             'repositories' => $this->publicRepositories(),
@@ -86,29 +91,5 @@ final readonly class RepositoryListController
         $securityUser = $this->security->getUser();
 
         return $securityUser instanceof SecurityUser ? $securityUser->user() : null;
-    }
-
-    /**
-     * Base SSH invocation advertised for this server (e.g. `ssh gickers.sh`).
-     */
-    private function sshPrefix(): string
-    {
-        $raw = trim($this->settings->sshPublicUrl);
-        if ('' === $raw) {
-            return 'ssh gickers.sh';
-        }
-
-        $url = str_contains($raw, '://') ? $raw : 'ssh://' . $raw;
-        $parsed = parse_url($url);
-        if (false === $parsed || !isset($parsed['host'])) {
-            return 'ssh ' . $raw;
-        }
-
-        $host = $parsed['host'];
-        $port = isset($parsed['port']) && 22 !== (int) $parsed['port'] ? (int) $parsed['port'] : null;
-        $user = $parsed['user'] ?? null;
-        $target = null !== $user && '' !== $user ? "{$user}@{$host}" : $host;
-
-        return null !== $port ? "ssh -p {$port} {$target}" : "ssh {$target}";
     }
 }

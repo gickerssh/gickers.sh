@@ -11,9 +11,11 @@ use App\Identity\Infrastructure\Security\SecurityUser;
 use App\Repo\Domain\CollaboratorStore;
 use App\Repo\Domain\Model\Repo;
 use App\Repo\Domain\RepoStore;
+use App\Shared\Infrastructure\Config\HostResolver;
 use App\Shared\Infrastructure\Config\ServerSettings;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -33,26 +35,29 @@ final readonly class UserRepositoriesController
         private ServerSettings $settings,
         private Security $security,
         private \Twig\Environment $twig,
+        private ?HostResolver $hostResolver = null,
     ) {}
 
     #[Route('/@{username}', name: 'user_repositories', methods: ['GET'], requirements: ['username' => '[\p{L}\p{N}-]+'])]
-    public function profile(string $username): Response
+    public function profile(string $username, ?Request $request = null): Response
     {
         $targetUser = $this->userStore->byUsername($username);
         if (null === $targetUser) {
             return $this->notFound();
         }
 
+        $resolver = $this->hostResolver ?? new HostResolver($this->settings);
+        $host = $resolver->resolveHost($request);
         $viewer = $this->domainUser();
         $isOwner = null !== $viewer && $viewer->id() === $targetUser->id();
-        $sshPrefix = $this->sshPrefix();
+        $sshPrefix = $resolver->sshPrefix($request);
 
         $repositories = $isOwner
             ? $this->repositoriesForOwner($targetUser)
             : $this->repositoriesForViewer($targetUser, $viewer);
 
         $html = $this->twig->render('user/repositories.html.twig', [
-            'serverName' => $this->settings->name ?: 'gickers.sh',
+            'serverName' => $this->settings->name ?: $host,
             'targetUsername' => $targetUser->username(),
             'currentUsername' => $viewer?->username(),
             'isOwner' => $isOwner,
@@ -206,27 +211,10 @@ final readonly class UserRepositoriesController
         return $securityUser instanceof SecurityUser ? $securityUser->user() : null;
     }
 
-    /**
-     * Base SSH invocation advertised for this server (e.g. `ssh gickers.sh`).
-     */
-    private function sshPrefix(): string
+    private function sshPrefix(?Request $request = null): string
     {
-        $raw = trim($this->settings->sshPublicUrl);
-        if ('' === $raw) {
-            return 'ssh gickers.sh';
-        }
+        $resolver = $this->hostResolver ?? new HostResolver($this->settings);
 
-        $url = str_contains($raw, '://') ? $raw : 'ssh://' . $raw;
-        $parsed = parse_url($url);
-        if (false === $parsed || !isset($parsed['host'])) {
-            return 'ssh ' . $raw;
-        }
-
-        $host = $parsed['host'];
-        $port = isset($parsed['port']) && 22 !== (int) $parsed['port'] ? (int) $parsed['port'] : null;
-        $user = $parsed['user'] ?? null;
-        $target = null !== $user && '' !== $user ? "{$user}@{$host}" : $host;
-
-        return null !== $port ? "ssh -p {$port} {$target}" : "ssh {$target}";
+        return $resolver->sshPrefix($request);
     }
 }
