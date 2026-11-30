@@ -130,6 +130,7 @@ final class ServeCommand extends Command
         }
 
         $dryRun = (bool) $input->getOption('dry-run');
+        $this->ensureCertificateLinks();
         $processes = $this->buildProcesses($sshListen, $httpListen, $dryRun, $errOutput);
         if (null === $processes) {
             return Command::FAILURE;
@@ -217,12 +218,18 @@ final class ServeCommand extends Command
         ]);
 
         $frankenphp = $finder->find('frankenphp');
+        $httpEnv = [
+            'SOFT_SERVE_HTTP_LISTEN_ADDR' => (string) $httpListen,
+            'SOFT_SERVE_HTTP_PORT' => (string) $httpListen->port,
+            'SOFT_SERVE_HTTP_HOST' => $httpListen->host,
+        ];
+        $caddyTls = $this->resolveCaddyTls();
+        if ('' !== $caddyTls) {
+            $httpEnv['CADDY_TLS'] = $caddyTls;
+        }
+
         $http = null !== $frankenphp
-            ? new Process([$frankenphp, 'run', '--config', $this->projectDir.'/Caddyfile'], $this->projectDir, [
-                'SOFT_SERVE_HTTP_LISTEN_ADDR' => (string) $httpListen,
-                'SOFT_SERVE_HTTP_PORT' => (string) $httpListen->port,
-                'SOFT_SERVE_HTTP_HOST' => $httpListen->host,
-            ])
+            ? new Process([$frankenphp, 'run', '--config', $this->projectDir.'/Caddyfile'], $this->projectDir, $httpEnv)
             // Development fallback: PHP's built-in server (single process, no worker mode).
             // variables_order=EGPCS fills $_ENV, otherwise Dotenv lets .env shadow the real environment.
             : new Process([\PHP_BINARY, '-d', 'variables_order=EGPCS', '-S', (string) $httpListen, '-t', 'public', 'public/router.php'], $this->projectDir);
@@ -236,6 +243,57 @@ final class ServeCommand extends Command
             // `scheduler_default` is the transport Symfony derives from the #[AsSchedule('default')] provider (recurring jobs, e.g. mirror sync).
             'worker' => new Process([\PHP_BINARY, '-d', 'memory_limit=512M', $console, 'messenger:consume', 'async', 'scheduler_default', '--time-limit=3600', '--memory-limit=256M'], $this->projectDir),
         ];
+    }
+
+    private function ensureCertificateLinks(): void
+    {
+        $certsDir = $this->projectDir.'/certs';
+        if (!is_dir($certsDir)) {
+            return;
+        }
+
+        $files = glob($certsDir.'/*.pem');
+        if (false === $files) {
+            return;
+        }
+
+        foreach ($files as $file) {
+            $basename = basename($file);
+            $target = $this->projectDir.'/'.$basename;
+            if (!file_exists($target)) {
+                @symlink($file, $target);
+            }
+        }
+    }
+
+    private function resolveCaddyTls(): string
+    {
+        $configured = $_ENV['CADDY_TLS'] ?? getenv('CADDY_TLS') ?: '';
+        if ('' !== trim($configured)) {
+            return trim($configured);
+        }
+
+        if ('prod' === $this->environment) {
+            return '';
+        }
+
+        $domain = $_ENV['APP_DOMAIN'] ?? getenv('APP_DOMAIN') ?: parse_url($this->settings->httpPublicUrl, \PHP_URL_HOST) ?: 'gickers.sh';
+        $domain = trim((string) $domain);
+
+        $candidates = [
+            [$this->projectDir.'/certs/'.$domain.'.pem', $this->projectDir.'/certs/'.$domain.'-key.pem'],
+            [$this->projectDir.'/'.$domain.'.pem', $this->projectDir.'/'.$domain.'-key.pem'],
+            [$this->projectDir.'/certs/'.$domain.'+1.pem', $this->projectDir.'/certs/'.$domain.'+1-key.pem'],
+            [$this->projectDir.'/'.$domain.'+1.pem', $this->projectDir.'/'.$domain.'+1-key.pem'],
+        ];
+
+        foreach ($candidates as [$cert, $key]) {
+            if (file_exists($cert) && file_exists($key)) {
+                return sprintf('tls %s %s', $cert, $key);
+            }
+        }
+
+        return '';
     }
 
     private function shouldAutoReconcileDeployOnBoot(): bool

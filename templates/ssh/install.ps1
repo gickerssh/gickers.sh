@@ -340,7 +340,7 @@ if (-not $nonInteractive) {
     }
 
     # 3. Paramètres applicatifs
-    $domain = Gum-Input -PromptLabel "Domaine public (FQDN)" -DefaultValue $domain -Placeholder "ex: gits.run ou code.mon-domaine.com"
+    $domain = Gum-Input -PromptLabel "Domaine public (FQDN)" -DefaultValue $domain -Placeholder "ex: gickers.sh ou code.mon-domaine.com"
     $domain = $domain.Trim()
 
     $appName = Gum-Input -PromptLabel "Nom d'usage de la forge" -DefaultValue $appName -Placeholder "ex: Gickers.sh"

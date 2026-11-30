@@ -636,7 +636,7 @@ function Manage-InstanceEdit {
     Write-Host "`n  $escBold${escCyan}⚙️  Édition de la configuration : $envFile$escReset`n"
 
     $curDomain = (Get-Content $envFile | Where-Object { $_ -match '^APP_DOMAIN=(.+)' } | ForEach-Object { $matches[1].Trim(' "') } | Select-Object -First 1)
-    if ([string]::IsNullOrEmpty($curDomain)) { $curDomain = "gits.run" }
+    if ([string]::IsNullOrEmpty($curDomain)) { $curDomain = "gickers.sh" }
     $curSsh = (Get-Content $envFile | Where-Object { $_ -match '^SSH_PORT=(.+)' } | ForEach-Object { $matches[1].Trim(' "') } | Select-Object -First 1)
     if ([string]::IsNullOrEmpty($curSsh)) { $curSsh = "22" }
     $curHttp = (Get-Content $envFile | Where-Object { $_ -match '^HTTP_PORT=(.+)' } | ForEach-Object { $matches[1].Trim(' "') } | Select-Object -First 1)

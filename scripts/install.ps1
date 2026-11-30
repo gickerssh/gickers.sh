@@ -648,7 +648,7 @@ function Manage-InstanceEdit {
     Write-Host "`n  $escBold${escCyan}⚙️  Édition de la configuration : $envFile$escReset`n"
 
     $curDomain = (Get-Content $envFile | Where-Object { $_ -match '^APP_DOMAIN=(.+)' } | ForEach-Object { $matches[1].Trim(' "') } | Select-Object -First 1)
-    if ([string]::IsNullOrEmpty($curDomain)) { $curDomain = "gits.run" }
+    if ([string]::IsNullOrEmpty($curDomain)) { $curDomain = "gickers.sh" }
     $curSsh = (Get-Content $envFile | Where-Object { $_ -match '^SSH_PORT=(.+)' } | ForEach-Object { $matches[1].Trim(' "') } | Select-Object -First 1)
     if ([string]::IsNullOrEmpty($curSsh)) { $curSsh = "22" }
     $curHttp = (Get-Content $envFile | Where-Object { $_ -match '^HTTP_PORT=(.+)' } | ForEach-Object { $matches[1].Trim(' "') } | Select-Object -First 1)
@@ -763,7 +763,7 @@ Local]
                                                                           
 '@ | Write-Host
 
-$domain = "gits.run"
+$domain = "gickers.sh"
 $appName = "Gickers.sh"
 $mode = "docker"
 $sshPort = "22"
@@ -1092,7 +1092,7 @@ if (-not $nonInteractive) {
     }
 
     # 3. Paramètres applicatifs
-    $domain = Gum-Input -PromptLabel "Domaine public (FQDN)" -DefaultValue $domain -Placeholder "ex: gits.run ou code.mon-domaine.com"
+    $domain = Gum-Input -PromptLabel "Domaine public (FQDN)" -DefaultValue $domain -Placeholder "ex: gickers.sh ou code.mon-domaine.com"
     $domain = $domain.Trim()
 
     $appName = Gum-Input -PromptLabel "Nom d'usage de la forge" -DefaultValue $appName -Placeholder "ex: Gickers.sh"

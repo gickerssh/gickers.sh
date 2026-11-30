@@ -1223,7 +1223,7 @@ else
 fi
 
 # Pre-seeded parameters from generator
-DOMAIN="gits.run"
+DOMAIN="gickers.sh"
 APP_NAME="Gickers.sh"
 SSH_PORT="22"
 HTTP_PORT="80"
@@ -1928,7 +1928,7 @@ manage_instance_edit() {
     printf "\n  %s⚙️  Édition de la configuration : %s%s\n\n" "$C_BOLD$C_CYAN" "$env_file" "$C_RESET"
 
     local cur_domain cur_ssh cur_http cur_https cur_signup
-    cur_domain=$(grep -E '^APP_DOMAIN=' "$env_file" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "gits.run")
+    cur_domain=$(grep -E '^APP_DOMAIN=' "$env_file" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "gickers.sh")
     cur_ssh=$(grep -E '^SSH_PORT=' "$env_file" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "22")
     cur_http=$(grep -E '^HTTP_PORT=' "$env_file" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "80")
     cur_https=$(grep -E '^HTTPS_PORT=' "$env_file" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "443")
@@ -2853,7 +2853,7 @@ EOF
         fi
 
         # 1. Target Domain
-        gum_input "Domaine public (FQDN)" DOMAIN "$DOMAIN" "ex: gits.run ou code.mon-domaine.com"
+        gum_input "Domaine public (FQDN)" DOMAIN "$DOMAIN" "ex: gickers.sh ou code.mon-domaine.com"
         DOMAIN=$(echo "$DOMAIN" | tr -d '[:space:]')
 
         # 2. Application Name
@@ -3425,8 +3425,12 @@ EOF
         fi
 
         RESOLVED_CADDY_TLS=""
-        if [ -f "${DOMAIN}.pem" ] && [ -f "${DOMAIN}-key.pem" ]; then
+        if [ -f "certs/${DOMAIN}.pem" ] && [ -f "certs/${DOMAIN}-key.pem" ]; then
+            RESOLVED_CADDY_TLS="tls /app/certs/${DOMAIN}.pem /app/certs/${DOMAIN}-key.pem"
+        elif [ -f "${DOMAIN}.pem" ] && [ -f "${DOMAIN}-key.pem" ]; then
             RESOLVED_CADDY_TLS="tls /app/${DOMAIN}.pem /app/${DOMAIN}-key.pem"
+        elif [ -f "certs/${DOMAIN}+1.pem" ] && [ -f "certs/${DOMAIN}+1-key.pem" ]; then
+            RESOLVED_CADDY_TLS="tls /app/certs/${DOMAIN}+1.pem /app/certs/${DOMAIN}+1-key.pem"
         elif [ -f "${DOMAIN}+1.pem" ] && [ -f "${DOMAIN}+1-key.pem" ]; then
             RESOLVED_CADDY_TLS="tls /app/${DOMAIN}+1.pem /app/${DOMAIN}+1-key.pem"
         fi
