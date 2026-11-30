@@ -26,7 +26,6 @@ RUN apk add --no-cache \
     && chmod +x /usr/local/bin/runsc /usr/local/bin/containerd-shim-runsc-v1
 
 COPY docker/deploy-engine/entrypoint.sh /usr/local/bin/gickers-deploy-entrypoint.sh
-RUN ln -sf /usr/local/bin/gickers-deploy-entrypoint.sh /usr/local/bin/codes-deploy-entrypoint.sh \
-    && chmod +x /usr/local/bin/gickers-deploy-entrypoint.sh
+RUN chmod +x /usr/local/bin/gickers-deploy-entrypoint.sh
 
 ENTRYPOINT ["/usr/local/bin/gickers-deploy-entrypoint.sh"]

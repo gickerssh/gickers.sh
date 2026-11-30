@@ -26,7 +26,7 @@ use Symfony\Component\Process\Process;
 
 /**
  * `soft serve`: prepares the data directory and database,
- * then supervises codes-ssh, the HTTP server and the Messenger worker.
+ * then supervises gickers-ssh, the HTTP server and the Messenger worker.
  * Listen addresses come from the SOFT_SERVE_* environment variables.
  */
 #[AsCommand(
@@ -55,8 +55,6 @@ final class ServeCommand extends Command
         private readonly string $webhookAllowList,
         #[Autowire(env: 'default::GICKERS_SSH_BIN')]
         private readonly ?string $customGickersSshBin = null,
-        #[Autowire(env: 'default::CODES_SSH_BIN')]
-        private readonly ?string $customCodesSshBin = null,
         #[Autowire(env: 'default::DEPLOY_AUTO_RECONCILE_ON_BOOT')]
         private readonly ?string $autoReconcileOnBoot = null,
     ) {
@@ -183,16 +181,11 @@ final class ServeCommand extends Command
     {
         $finder = new ExecutableFinder();
         $console = $this->projectDir.'/bin/console';
-        $customBin = $this->customGickersSshBin ?? $this->customCodesSshBin;
-        $gickersSshBin = null !== $customBin && '' !== $customBin
-            ? $customBin
+        $gickersSshBin = null !== $this->customGickersSshBin && '' !== $this->customGickersSshBin
+            ? $this->customGickersSshBin
             : (is_executable('/usr/local/bin/gickers-ssh')
                 ? '/usr/local/bin/gickers-ssh'
-                : (is_executable('/usr/local/bin/codes-ssh')
-                    ? '/usr/local/bin/codes-ssh'
-                    : (is_executable($this->projectDir.'/bin/gickers-ssh')
-                        ? $this->projectDir.'/bin/gickers-ssh'
-                        : $this->projectDir.'/bin/codes-ssh')));
+                : $this->projectDir.'/bin/gickers-ssh');
 
         if (!is_executable($gickersSshBin)) {
             if (!$dryRun) {

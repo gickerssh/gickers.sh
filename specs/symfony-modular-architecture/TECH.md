@@ -103,7 +103,7 @@ gickers.sh/
             EventListener/DomainExceptionListener.php}
       GitDaemon/{GitDaemonCommand.php, GitDaemonProtocol.php}
       Tui/{TuiPageFactory.php, Page/{RootUI,SelectionPage,RepoPage,AdminPage}.php,
-           Render/TermstrapRenderer.php (implémente CodesSh\Tui\Component\SnippetRenderer)}
+           Render/TermstrapRenderer.php (implémente GickersSh\Tui\Component\SnippetRenderer)}
   tests/{Unit,Integration,Functional}/<Module>/...
 ```
 

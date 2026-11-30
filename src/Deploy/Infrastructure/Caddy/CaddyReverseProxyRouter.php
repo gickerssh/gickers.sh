@@ -97,7 +97,7 @@ final readonly class CaddyReverseProxyRouter implements ReverseProxyRouter
             $response = $this->httpClient->request('GET', $upstreamUrl, [
                 'headers' => [
                     'Host' => $domain->domain(),
-                    'User-Agent' => 'CodesSh-SmokeTest/1.0',
+                    'User-Agent' => 'GickersSh-SmokeTest/1.0',
                 ],
                 'timeout' => 4.0,
                 'max_redirects' => 0,
