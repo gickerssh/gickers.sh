@@ -1056,8 +1056,11 @@ if ($hardReset) {
 
 $deployLog = Join-Path $env:TEMP "gickers_deploy.log"
 
+Invoke-QuietNative { git config --global --add safe.directory $installDir }
+
 if (Test-Path ".git") {
     Run-LoggedStep -StepLabel "Mise à jour du projet gickers.sh vers la dernière version" -LogFile $deployLog -WorkDir $installDir -CommandBlock {
+        git config --global --add safe.directory $installDir
         git fetch --depth 1 origin main
         if ($LASTEXITCODE -ne 0) { throw "git fetch failed ($LASTEXITCODE)" }
         git reset --hard origin/main
@@ -1068,6 +1071,7 @@ if (Test-Path ".git") {
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
             throw "Git n'est pas installé ou introuvable dans le PATH système."
         }
+        git config --global --add safe.directory $installDir
         if (Test-Path ".git") {
             git fetch --depth 1 origin main
             git reset --hard origin/main
@@ -1075,6 +1079,7 @@ if (Test-Path ".git") {
             git clone --depth 1 https://github.com/gickerssh/gickers.sh.git . 2>$null
             if ($LASTEXITCODE -ne 0 -or -not (Test-Path "compose.yaml")) {
                 git init
+                git config --global --add safe.directory $installDir
                 git remote add origin https://github.com/gickerssh/gickers.sh.git 2>$null
                 if ($LASTEXITCODE -ne 0) {
                     git remote set-url origin https://github.com/gickerssh/gickers.sh.git

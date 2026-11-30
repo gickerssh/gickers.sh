@@ -1914,9 +1914,14 @@ if [ "${SKIP_APP_DEPLOY:-0}" -eq 0 ]; then
         ADMIN_SSH_KEY=""
     fi
 
+    git config --global --add safe.directory "$INSTALL_DIR" 2>/dev/null || true
+
     if [ -d "$INSTALL_DIR/.git" ]; then
         run_logged_step "Mise à jour du projet gickers.sh vers la dernière version" "/tmp/gickers_git_pull.log" "$INSTALL_DIR" \
-            bash -c "git fetch --depth 1 origin main && git reset --hard origin/main || git pull --rebase origin main"
+            bash -c "
+                git config --global --add safe.directory '$INSTALL_DIR' 2>/dev/null || true
+                git fetch --depth 1 origin main && git reset --hard origin/main || git pull --rebase origin main
+            "
     elif [ ! -f "$INSTALL_DIR/compose.yaml" ]; then
         if [ -n "$PROJECT_ROOT" ] && [ -f "$PROJECT_ROOT/compose.yaml" ] && [ "$PROJECT_ROOT" != "$INSTALL_DIR" ]; then
             run_logged_step "Copie des fichiers sources vers $INSTALL_DIR" "/tmp/gickers_source_copy.log" "$INSTALL_DIR" \
@@ -1925,12 +1930,15 @@ if [ "${SKIP_APP_DEPLOY:-0}" -eq 0 ]; then
             run_logged_step "Téléchargement du projet gickers.sh" "/tmp/gickers_git_clone.log" "$INSTALL_DIR" \
                 bash -c "
                     command -v git >/dev/null 2>&1 || { echo 'git introuvable pour cloner le projet'; exit 1; }
+                    git config --global --add safe.directory '$INSTALL_DIR' 2>/dev/null || true
+                    git config --global --add safe.directory '.' 2>/dev/null || true
                     if [ -d .git ]; then
                         git fetch --depth 1 origin main && git reset --hard origin/main
                     elif git clone --depth 1 https://github.com/gickerssh/gickers.sh.git . 2>/dev/null; then
                         true
                     else
                         git init
+                        git config --global --add safe.directory '$INSTALL_DIR' 2>/dev/null || true
                         git remote add origin https://github.com/gickerssh/gickers.sh.git 2>/dev/null || git remote set-url origin https://github.com/gickerssh/gickers.sh.git
                         git fetch --depth 1 origin main
                         git checkout -f -B main origin/main
