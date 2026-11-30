@@ -420,7 +420,13 @@ if (Test-Path ".git") {
     }
 } elseif (-not (Test-Path "compose.yaml")) {
     Run-LoggedStep -StepLabel "Téléchargement du projet gickers.sh" -LogFile $deployLog -WorkDir $installDir -CommandBlock {
+        if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+            throw "Git n'est pas installé ou introuvable dans le PATH système."
+        }
         git clone --depth 1 https://github.com/gickerssh/gickers.sh.git .
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path "compose.yaml")) {
+            throw "Échec du clonage Git de gickers.sh ($LASTEXITCODE)"
+        }
     }
 }
 

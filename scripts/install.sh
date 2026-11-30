@@ -852,7 +852,17 @@ format_duration() {
 detect_error_cause() {
     local log_file="$1"
     [ ! -f "$log_file" ] && return 0
-    if grep -iqE "bind: address already in use|port is already allocated" "$log_file" 2>/dev/null; then
+    if grep -iqE "Could not get lock|Unable to acquire the dpkg frontend lock|/var/lib/dpkg/lock" "$log_file" 2>/dev/null; then
+        echo "Gestionnaire de paquets verrouillé (un autre processus apt/dpkg est en cours)"
+    elif grep -iqE "command not found" "$log_file" 2>/dev/null; then
+        local missing_cmd
+        missing_cmd=$(grep -i "command not found" "$log_file" | head -n 1 | sed -E 's/.*: ([^:]+): command not found.*/\1/' || true)
+        if [ -n "$missing_cmd" ]; then
+            echo "Commande système requise manquante ($missing_cmd)"
+        else
+            echo "Une commande système requise est introuvable"
+        fi
+    elif grep -iqE "bind: address already in use|port is already allocated" "$log_file" 2>/dev/null; then
         echo "Port réseau en conflit (un service occupe déjà le port demandé)"
     elif grep -iqE "no space left on device" "$log_file" 2>/dev/null; then
         echo "Espace disque insuffisant sur la partition hôte"
@@ -1497,6 +1507,7 @@ fi
 if ! command -v docker >/dev/null 2>&1; then
     run_logged_step "Installation officielle de Docker & Compose" "/tmp/gickers_system_docker.log" "$PWD" \
         bash -c "
+            set -e
             case '$PKG_MGR' in
                 apk)
                     $EXEC_SUDO apk update
@@ -1507,17 +1518,17 @@ if ! command -v docker >/dev/null 2>&1; then
                 dnf)
                     $EXEC_SUDO dnf install -y dnf-plugins-core
                     $EXEC_SUDO dnf config-manager --add-repo https://download.docker.com/linux/fedora/docker-ce.repo
-                    $EXEC_SUDO dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-                    $EXEC_SUDO systemctl enable --now docker || true
+                    $EXEC_SUDO dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin git git-lfs jq curl ca-certificates
+                    $EXEC_SUDO systemctl enable --now docker
                     ;;
                 pacman)
                     $EXEC_SUDO pacman -Sy --noconfirm docker docker-compose git git-lfs curl jq ufw
-                    $EXEC_SUDO systemctl enable --now docker || true
+                    $EXEC_SUDO systemctl enable --now docker
                     ;;
                 *)
                     if [ -d /etc/apt ]; then
                         $EXEC_SUDO apt-get update -y
-                        $EXEC_SUDO apt-get install -y --no-install-recommends ca-certificates curl gnupg git jq ufw
+                        $EXEC_SUDO apt-get install -y --no-install-recommends ca-certificates curl gnupg git git-lfs jq ufw
                         $EXEC_SUDO install -m 0755 -d /etc/apt/keyrings
                         curl -fsSL 'https://download.docker.com/linux/$OS_NAME/gpg' | $EXEC_SUDO gpg --dearmor -o /etc/apt/keyrings/docker.gpg --yes
                         $EXEC_SUDO chmod a+r /etc/apt/keyrings/docker.gpg
@@ -1527,10 +1538,11 @@ if ! command -v docker >/dev/null 2>&1; then
                             | $EXEC_SUDO tee /etc/apt/sources.list.d/docker.list >/dev/null
                         $EXEC_SUDO apt-get update -y
                         $EXEC_SUDO apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-                        $EXEC_SUDO systemctl enable --now docker || true
+                        $EXEC_SUDO systemctl enable --now docker
                     fi
                     ;;
             esac
+            command -v docker >/dev/null 2>&1 || { echo 'Docker introuvable après tentative d installation'; exit 1; }
         "
 else
     printf "  %s✔%s %sDocker : déjà opérationnel sur l'hôte%s\n" "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$C_RESET"
@@ -2854,6 +2866,7 @@ fi
 if [ "$STEP_DOCKER" = "auto" ] && [ -n "$EXEC_SUDO" -o "$IS_ROOT" -eq 1 ]; then
     run_logged_step "Installation et configuration de Docker & Compose" "/tmp/gickers_docker_install.log" "$PWD" \
         bash -c "
+            set -e
             case '$PKG_MGR' in
                 apk)
                     $EXEC_SUDO apk update
@@ -2865,17 +2878,17 @@ if [ "$STEP_DOCKER" = "auto" ] && [ -n "$EXEC_SUDO" -o "$IS_ROOT" -eq 1 ]; then
                     $EXEC_SUDO dnf install -y dnf-plugins-core
                     $EXEC_SUDO dnf config-manager --add-repo https://download.docker.com/linux/fedora/docker-ce.repo
                     $EXEC_SUDO dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin git git-lfs jq curl ca-certificates
-                    $EXEC_SUDO systemctl enable --now docker || true
+                    $EXEC_SUDO systemctl enable --now docker
                     ;;
                 pacman)
                     $EXEC_SUDO pacman -Sy --noconfirm docker docker-compose git git-lfs curl jq ufw
-                    $EXEC_SUDO systemctl enable --now docker || true
+                    $EXEC_SUDO systemctl enable --now docker
                     ;;
                 *)
                     if command -v apt-get >/dev/null 2>&1; then
                         $EXEC_SUDO apt-get update -y
                         $EXEC_SUDO apt-get install -y --no-install-recommends \
-                            apt-transport-https ca-certificates curl gnupg git git-lfs jq ufw fail2ban openssl tar
+                            ca-certificates curl gnupg git git-lfs jq ufw openssl tar
                     fi
                     if ! command -v docker >/dev/null 2>&1; then
                         if [ -d /etc/apt ]; then
@@ -2888,11 +2901,12 @@ if [ "$STEP_DOCKER" = "auto" ] && [ -n "$EXEC_SUDO" -o "$IS_ROOT" -eq 1 ]; then
                                 | $EXEC_SUDO tee /etc/apt/sources.list.d/docker.list >/dev/null
                             $EXEC_SUDO apt-get update -y
                             $EXEC_SUDO apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-                            $EXEC_SUDO systemctl enable --now docker || true
+                            $EXEC_SUDO systemctl enable --now docker
                         fi
                     fi
                     ;;
             esac
+            command -v docker >/dev/null 2>&1 || { echo 'Docker introuvable après tentative d installation'; exit 1; }
         "
 
     if [ "$SYSTEM_USER" != "root" ] && id -u "$SYSTEM_USER" >/dev/null 2>&1; then
@@ -3011,7 +3025,7 @@ if [ "${SKIP_APP_DEPLOY:-0}" -eq 0 ]; then
                 bash -c "tar --exclude='.git' --exclude='.data' --exclude='var' -cf - -C '$PROJECT_ROOT' . | tar -xf - -C '$INSTALL_DIR'"
         else
             run_logged_step "Téléchargement du projet gickers.sh" "/tmp/gickers_git_clone.log" "$INSTALL_DIR" \
-                bash -c "git clone --depth 1 https://github.com/gickerssh/gickers.sh.git '$INSTALL_DIR' || git clone --depth 1 https://github.com/gickerssh/gickers.sh.git . || true"
+                bash -c "command -v git >/dev/null 2>&1 || { echo 'git introuvable pour cloner le projet'; exit 1; }; git clone --depth 1 https://github.com/gickerssh/gickers.sh.git '$INSTALL_DIR' || git clone --depth 1 https://github.com/gickerssh/gickers.sh.git . || [ -f compose.yaml ]"
         fi
     fi
 

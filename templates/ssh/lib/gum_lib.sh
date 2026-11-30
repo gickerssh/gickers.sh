@@ -845,7 +845,17 @@ format_duration() {
 detect_error_cause() {
     local log_file="$1"
     [ ! -f "$log_file" ] && return 0
-    if grep -iqE "bind: address already in use|port is already allocated" "$log_file" 2>/dev/null; then
+    if grep -iqE "Could not get lock|Unable to acquire the dpkg frontend lock|/var/lib/dpkg/lock" "$log_file" 2>/dev/null; then
+        echo "Gestionnaire de paquets verrouillé (un autre processus apt/dpkg est en cours)"
+    elif grep -iqE "command not found" "$log_file" 2>/dev/null; then
+        local missing_cmd
+        missing_cmd=$(grep -i "command not found" "$log_file" | head -n 1 | sed -E 's/.*: ([^:]+): command not found.*/\1/' || true)
+        if [ -n "$missing_cmd" ]; then
+            echo "Commande système requise manquante ($missing_cmd)"
+        else
+            echo "Une commande système requise est introuvable"
+        fi
+    elif grep -iqE "bind: address already in use|port is already allocated" "$log_file" 2>/dev/null; then
         echo "Port réseau en conflit (un service occupe déjà le port demandé)"
     elif grep -iqE "no space left on device" "$log_file" 2>/dev/null; then
         echo "Espace disque insuffisant sur la partition hôte"
