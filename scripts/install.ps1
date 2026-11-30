@@ -1068,9 +1068,23 @@ if (Test-Path ".git") {
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
             throw "Git n'est pas installé ou introuvable dans le PATH système."
         }
-        git clone --depth 1 https://github.com/gickerssh/gickers.sh.git .
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path "compose.yaml")) {
-            throw "Échec du clonage Git de gickers.sh ($LASTEXITCODE)"
+        if (Test-Path ".git") {
+            git fetch --depth 1 origin main
+            git reset --hard origin/main
+        } else {
+            git clone --depth 1 https://github.com/gickerssh/gickers.sh.git . 2>$null
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path "compose.yaml")) {
+                git init
+                git remote add origin https://github.com/gickerssh/gickers.sh.git 2>$null
+                if ($LASTEXITCODE -ne 0) {
+                    git remote set-url origin https://github.com/gickerssh/gickers.sh.git
+                }
+                git fetch --depth 1 origin main
+                git checkout -f -B main origin/main
+            }
+        }
+        if (-not (Test-Path "compose.yaml")) {
+            throw "Échec du téléchargement Git de gickers.sh ($LASTEXITCODE)"
         }
     }
 }

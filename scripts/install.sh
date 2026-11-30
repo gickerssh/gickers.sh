@@ -3031,7 +3031,20 @@ if [ "${SKIP_APP_DEPLOY:-0}" -eq 0 ]; then
                 bash -c "tar --exclude='.git' --exclude='.data' --exclude='var' -cf - -C '$PROJECT_ROOT' . | tar -xf - -C '$INSTALL_DIR'"
         else
             run_logged_step "Téléchargement du projet gickers.sh" "/tmp/gickers_git_clone.log" "$INSTALL_DIR" \
-                bash -c "command -v git >/dev/null 2>&1 || { echo 'git introuvable pour cloner le projet'; exit 1; }; git clone --depth 1 https://github.com/gickerssh/gickers.sh.git '$INSTALL_DIR' || git clone --depth 1 https://github.com/gickerssh/gickers.sh.git . || [ -f compose.yaml ]"
+                bash -c "
+                    command -v git >/dev/null 2>&1 || { echo 'git introuvable pour cloner le projet'; exit 1; }
+                    if [ -d .git ]; then
+                        git fetch --depth 1 origin main && git reset --hard origin/main
+                    elif git clone --depth 1 https://github.com/gickerssh/gickers.sh.git . 2>/dev/null; then
+                        true
+                    else
+                        git init
+                        git remote add origin https://github.com/gickerssh/gickers.sh.git 2>/dev/null || git remote set-url origin https://github.com/gickerssh/gickers.sh.git
+                        git fetch --depth 1 origin main
+                        git checkout -f -B main origin/main
+                    fi
+                    [ -f compose.yaml ] || { echo 'compose.yaml introuvable après téléchargement'; exit 1; }
+                "
         fi
     fi
 
