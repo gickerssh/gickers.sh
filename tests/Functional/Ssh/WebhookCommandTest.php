@@ -57,7 +57,7 @@ final class WebhookCommandTest extends KernelTestCase
         $tester = new CommandTester($createCmd);
         $tester->execute([
             'repository' => $this->repo->nameString(),
-            'url' => 'https://example.com/hook',
+            'url' => 'https://93.184.216.34/hook',
             '--secret' => 'whsecret',
             '--events' => 'push,branch_tag_create',
         ]);
@@ -66,7 +66,7 @@ final class WebhookCommandTest extends KernelTestCase
         // 2b. Create inactive webhook with --active=false
         $tester->execute([
             'repository' => $this->repo->nameString(),
-            'url' => 'https://example.com/inactive-hook',
+            'url' => 'https://93.184.216.34/inactive-hook',
             '--active' => 'false',
         ]);
         $this->assertStringContainsString(sprintf('Created webhook 2 for %s', $this->repo->nameString()), $tester->getDisplay());
@@ -75,8 +75,8 @@ final class WebhookCommandTest extends KernelTestCase
         $tester = new CommandTester($listCmd);
         $tester->execute(['repository' => $this->repo->nameString()]);
         $display = $tester->getDisplay();
-        $this->assertStringContainsString('#1     https://example.com/hook                  active', $display);
-        $this->assertStringContainsString('#2     https://example.com/inactive-hook         inactive', $display);
+        $this->assertStringContainsString('#1     https://93.184.216.34/hook                active', $display);
+        $this->assertStringContainsString('#2     https://93.184.216.34/inactive-hook       inactive', $display);
 
         // 4. Delete
         $delCmd = $container->get('test.webhook_delete_command');

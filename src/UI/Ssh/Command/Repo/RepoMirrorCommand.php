@@ -73,26 +73,7 @@ final class RepoMirrorCommand extends AbstractSshCommand
             return $this->createMirrorFromRemote($input, $output, $name, $mirrorArg);
         }
 
-        // 2. Boolean argument (true/false) -> toggle mirror on existing repo
-        if (null !== $mirrorArg && in_array(strtolower($mirrorArg), ['true', 'false', '1', '0'], true)) {
-            $repo = $this->accessGuard->assertRepo($this->actor(), RepoName::fromInput($name), AccessLevel::ReadWriteAccess);
-            if (null === $repo) {
-                throw new NotFound('repository not found');
-            }
-
-            $isMirror = $this->parseBooleanArgument($mirrorArg, 'mirror');
-            $repo->setMirror($isMirror, $this->clock->now());
-            $this->repoStore->save($repo);
-
-            return Command::SUCCESS;
-        }
-
-        // 3. If destination is explicitly provided (and not boolean) -> mirror gickers.sh repo into custom destination
-        if (null !== $mirrorArg) {
-            return $this->createMirrorFromLocal($input, $output, $name, $mirrorArg);
-        }
-
-        // 4. Single argument: check if the actor owns this repo or if target default <username>/<repo_name_source> matches
+        // 2. Target repository check: If $name is an existing repository the actor has access to
         $actor = $this->actor();
         $existing = null;
         try {
@@ -101,6 +82,35 @@ final class RepoMirrorCommand extends AbstractSshCommand
         } catch (\Throwable) {
             $existing = null;
         }
+
+        // When the repository exists and belongs to the actor (or the actor is Admin),
+        // a second argument is treated as a boolean toggle (mirror true|false).
+        if (null !== $mirrorArg && null !== $existing && null !== $actor) {
+            $base = ForkRepo::extractRepoNameSource($name);
+            $defaultTarget = '' !== $actor->username() ? $actor->username().'/'.$base : $base;
+            $ownsRepo = ($existing->nameString() === $defaultTarget) || ($existing->owner()->id() === $actor->id());
+
+            // If the user owns the repo, or if the argument is a boolean literal, update the mirror property:
+            if ($ownsRepo || in_array(strtolower($mirrorArg), ['true', 'false', '1', '0'], true)) {
+                $repo = $this->accessGuard->assertRepo($actor, RepoName::fromInput($name), AccessLevel::ReadWriteAccess);
+                if (null === $repo) {
+                    throw new NotFound('repository not found');
+                }
+
+                $isMirror = $this->parseBooleanArgument($mirrorArg, 'mirror');
+                $repo->setMirror($isMirror, $this->clock->now());
+                $this->repoStore->save($repo);
+
+                return Command::SUCCESS;
+            }
+        }
+
+        // 3. If destination is explicitly provided (and not boolean) -> mirror gickers.sh repo into custom destination
+        if (null !== $mirrorArg) {
+            return $this->createMirrorFromLocal($input, $output, $name, $mirrorArg);
+        }
+
+        // 4. Single argument: check if the actor owns this repo or if target default <username>/<repo_name_source> matches
 
         if (null !== $existing && null !== $actor) {
             $base = ForkRepo::extractRepoNameSource($name);
