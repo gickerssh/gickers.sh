@@ -109,6 +109,10 @@ final class InstallCommandTest extends KernelTestCase
         self::assertStringContainsString('Run-LoggedStep', $out);
         self::assertStringContainsString('Write-Utf8NoBomFile', $out);
         self::assertStringContainsString('if (-not $nonInteractive) {', $out);
+        self::assertStringContainsString('ACME_EMAIL', $out);
+        self::assertStringContainsString('ZeroSSL', $out);
+        self::assertStringContainsString('Vérification de l\'émission SSL', $out);
+        self::assertStringContainsString('Attente de disponibilité de PostgreSQL', $out);
     }
 
     public function testInstallBashSupportsAcmeEmailAndZeroSsl(): void

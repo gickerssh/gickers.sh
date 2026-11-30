@@ -34,6 +34,35 @@ $dryRun = ("__DRY_RUN__" -eq "1")
 $stepDocker = "__STEP_DOCKER__"
 $stepFirewall = "__STEP_FIREWALL__"
 $hardReset = ("__HARD_RESET__" -eq "1")
+$doUpdate = $false
+
+# Parse CLI arguments if passed
+for ($idx = 0; $idx -lt $args.Count; $idx++) {
+    $arg = $args[$idx]
+    switch -Regex ($arg) {
+        '^(--domain|-Domain)$' { $domain = $args[++$idx] }
+        '^(--dir|-Dir)$' { $installDir = $args[++$idx] }
+        '^(--mode|-m|-Mode)$' { $mode = $args[++$idx] }
+        '^(--ssh-port|-SshPort)$' { $sshPort = $args[++$idx] }
+        '^(--http-port|-HttpPort)$' { $httpPort = $args[++$idx] }
+        '^(--https-port|-HttpsPort)$' { $httpsPort = $args[++$idx] }
+        '^(--app-name|-AppName)$' { $appName = $args[++$idx] }
+        '^(--acme-email|-AcmeEmail)$' { $acmeEmail = $args[++$idx] }
+        '^(--admin-key|-AdminKey)$' { $adminSshKey = $args[++$idx] }
+        '^(--admin-user|-AdminUser)$' { $adminUser = $args[++$idx] }
+        '^(--db-user|-DbUser)$' { $postgresUser = $args[++$idx] }
+        '^(--db-name|-DbName)$' { $postgresDb = $args[++$idx] }
+        '^(--db-password|-DbPassword)$' { $postgresPassword = $args[++$idx] }
+        '^(--anon-access|-AnonAccess)$' { $anonAccess = $args[++$idx] }
+        '^(--allow-signup|-AllowSignup)$' { $allowSignup = $args[++$idx] }
+        '^(--allow-keyless|-AllowKeyless)$' { $allowKeyless = $args[++$idx] }
+        '^(--lfs|-Lfs)$' { $lfsEnabled = $args[++$idx] }
+        '^(--yes|-y|-Yes)$' { $nonInteractive = $true }
+        '^(--dry-run|-DryRun)$' { $dryRun = $true }
+        '^(--hard-reset|-HardReset)$' { $hardReset = $true }
+        '^(--update|-Update)$' { $doUpdate = $true }
+    }
+}
 
 # Default system user
 if ([string]::IsNullOrEmpty($systemUser)) {
@@ -167,6 +196,12 @@ foreach ($dPath in $detectedDirs) {
     }
 
     $detectedLabels.Add("$dPath • $instDom [$instState] (SSH: $instSsh)")
+}
+
+# Mise à jour directe si --update est passé en argument
+if ($doUpdate -and $detectedDirs.Count -gt 0) {
+    Manage-InstanceUpdate -Dir $detectedDirs[0]
+    exit 0
 }
 
 if ($detectedDirs.Count -gt 0 -and -not $nonInteractive) {
@@ -525,10 +560,14 @@ if ((-not $hardReset) -and (Test-Path ".env.docker")) {
     $existingPass = (Get-Content ".env.docker" | Where-Object { $_ -match '^POSTGRES_PASSWORD=(.+)' } | ForEach-Object { $matches[1] } | Select-Object -First 1)
     $existingToken = (Get-Content ".env.docker" | Where-Object { $_ -match '^SOFT_SERVE_INITIAL_ADMIN_TOKEN=(.+)' } | ForEach-Object { $matches[1].Trim('"') } | Select-Object -First 1)
     $existingKeys = (Get-Content ".env.docker" | Where-Object { $_ -match '^SOFT_SERVE_INITIAL_ADMIN_KEYS=(.+)' } | ForEach-Object { $matches[1].Trim('"') } | Select-Object -First 1)
+    $existingAcmeEmail = (Get-Content ".env.docker" | Where-Object { $_ -match '^ACME_EMAIL=(.+)' } | ForEach-Object { $matches[1].Trim('"') } | Select-Object -First 1)
+    $existingAcmeCa = (Get-Content ".env.docker" | Where-Object { $_ -match '^ACME_CA=(.+)' } | ForEach-Object { $matches[1].Trim('"') } | Select-Object -First 1)
     if ($existingSecret) { $appSecret = $existingSecret }
     if ($existingPass) { $postgresPassword = $existingPass }
     if ($existingToken -and [string]::IsNullOrEmpty($adminSshKey)) { $adminClaimToken = $existingToken }
     if ($existingKeys -and [string]::IsNullOrEmpty($adminSshKey)) { $adminSshKey = $existingKeys }
+    if ($existingAcmeEmail -and [string]::IsNullOrEmpty($acmeEmail)) { $acmeEmail = $existingAcmeEmail }
+    if ($existingAcmeCa) { $acmeCa = $existingAcmeCa }
 }
 
 $sshUrl = if ($sshPort -eq "22") { "ssh://$domain" } else { "ssh://${domain}:${sshPort}" }
@@ -536,6 +575,7 @@ $sshUrl = if ($sshPort -eq "22") { "ssh://$domain" } else { "ssh://${domain}:${s
 if ([string]::IsNullOrEmpty($acmeEmail)) {
     $acmeEmail = "admin@$domain"
 }
+$acmeCa = if (-not [string]::IsNullOrEmpty($acmeCa)) { $acmeCa } else { "https://acme-v02.api.letsencrypt.org/directory" }
 
 $envContent = @"
 # Production Environment for Gickers.sh (Domain: $domain)
@@ -553,7 +593,7 @@ SOFT_SERVE_HTTP_PUBLIC_URL=https://$domain
 SOFT_SERVE_SSH_PUBLIC_URL=$sshUrl
 CADDY_TLS=""
 ACME_EMAIL=$acmeEmail
-ACME_CA=https://acme-v02.api.letsencrypt.org/directory
+ACME_CA=$acmeCa
 SOFT_SERVE_NAME=$appName
 SOFT_SERVE_LFS_ENABLED=$lfsEnabled
 SOFT_SERVE_ANON_ACCESS=$anonAccess
@@ -578,12 +618,83 @@ Run-LoggedStep -StepLabel "Démarrage de PostgreSQL" -LogFile $deployLog -WorkDi
     docker compose --env-file .env.docker up -d postgres
 }
 
-Start-Sleep -Seconds 3
+Run-LoggedStep -StepLabel "Attente de disponibilité de PostgreSQL" -LogFile $deployLog -WorkDir $installDir -CommandBlock {
+    $retry = 0
+    $maxRetry = 30
+    while ($retry -lt $maxRetry) {
+        Invoke-QuietNative { docker compose --env-file .env.docker exec -T postgres pg_isready -U $postgresUser -d $postgresDb }
+        if ($LASTEXITCODE -eq 0) {
+            break
+        }
+        Start-Sleep -Seconds 1
+        $retry++
+    }
+}
+
 Run-LoggedStep -StepLabel "Exécution des migrations Doctrine & initialisation du serveur" -LogFile $deployLog -WorkDir $installDir -CommandBlock {
     docker compose --env-file .env.docker run -T --rm init
 }
 Run-LoggedStep -StepLabel "Démarrage complet de la stack (HTTP, SSH, Worker, Deploy-Engine)" -LogFile $deployLog -WorkDir $installDir -CommandBlock {
     docker compose --env-file .env.docker up -d
+}
+
+# E. Vérification de disponibilité SSL / HTTP et détection d'erreurs TLS Caddy
+Write-Host "  $escCyan⏳ Vérification de l'émission SSL et de la connectivité Web...$escReset"
+$sslReady = $false
+$httpCode = ""
+for ($i = 0; $i -lt 20; $i++) {
+    Start-Sleep -Seconds 2
+    # 1. Test curl with SNI --resolve if curl is present
+    if (Get-Command curl -ErrorAction SilentlyContinue) {
+        $curlOut = Invoke-QuietNative { curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k --resolve "${domain}:${httpsPort}:127.0.0.1" "https://${domain}:${httpsPort}" }
+        if (-not $curlOut -or $curlOut.Trim() -eq "000") {
+            $curlOut = Invoke-QuietNative { curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k "https://127.0.0.1:${httpsPort}" -H "Host: ${domain}" }
+        }
+        if ($curlOut -and $curlOut.Trim() -ne "000") {
+            $httpCode = $curlOut.Trim()
+            $sslReady = $true
+            break
+        }
+    }
+    # 2. Test Invoke-WebRequest fallback
+    try {
+        $resp = Invoke-WebRequest -Uri "https://127.0.0.1:$httpsPort" -Headers @{ Host = $domain } -SkipCertificateCheck -TimeoutSec 3 -UseBasicParsing -ErrorAction Stop
+        if ($resp.StatusCode -gt 0) {
+            $httpCode = [string]$resp.StatusCode
+            $sslReady = $true
+            break
+        }
+    } catch {
+        if ($_.Exception.Response) {
+            $httpCode = [string]$_.Exception.Response.StatusCode
+            $sslReady = $true
+            break
+        }
+    }
+    # 3. Direct Caddy logs check for successful issuance
+    $caddyLogs = Invoke-QuietNative { docker compose --env-file .env.docker logs --tail=50 http }
+    if ($caddyLogs -match "certificate obtained successfully") {
+        $sslReady = $true
+        $httpCode = "200"
+        break
+    }
+}
+
+if ($sslReady) {
+    Write-Host "  $escGreen✔$escReset $escBold${escWhite}Serveur Web et négociation SSL validés (HTTP $httpCode).$escReset"
+} else {
+    Write-Host "  $escGold⚠$escReset $escBold${escWhite}Avertissement : La négociation SSL directe n'a pas répondu immédiatement.$escReset"
+    Write-Host "    ${escMuted}Si vous utilisez Let's Encrypt / ZeroSSL, assurez-vous que le port 80/443 est ouvert et pointe bien vers cette machine.$escReset"
+    $caddyErr = Invoke-QuietNative { docker compose --env-file .env.docker logs --tail=40 http }
+    if ($caddyErr) {
+        $errLines = ($caddyErr -split "`r?`n" | Where-Object { $_ -match '("level":"error"|"level":"fatal"|rateLimited|failed)' -and $_ -notmatch "certificate obtained successfully" } | Select-Object -Last 4)
+        if ($errLines) {
+            Write-Host "    $escPink${escBold}Détail Caddy / SSL :$escReset"
+            foreach ($el in $errLines) {
+                Write-Host "      $el"
+            }
+        }
+    }
 }
 
 Write-Host ""

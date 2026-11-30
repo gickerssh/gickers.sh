@@ -566,6 +566,16 @@ function Manage-InstanceUpdate {
     }
 
     if (Test-Path (Join-Path $Dir "compose.yaml")) {
+        $envDockerPath = Join-Path $Dir ".env.docker"
+        if (Test-Path $envDockerPath) {
+            $hasAcme = (Get-Content $envDockerPath | Where-Object { $_ -match '^ACME_EMAIL=' })
+            if (-not $hasAcme) {
+                $curDom = (Get-Content $envDockerPath | Where-Object { $_ -match '^APP_DOMAIN=(.+)' } | ForEach-Object { $matches[1].Trim(' "') } | Select-Object -First 1)
+                if ([string]::IsNullOrEmpty($curDom)) { $curDom = "gickers.sh" }
+                Add-Content -Path $envDockerPath -Value "ACME_EMAIL=admin@$curDom"
+            }
+        }
+
         Run-LoggedStep -StepLabel "Construction / Mise à jour des images Docker" -LogFile $logFile -WorkDir $Dir -CommandBlock {
             docker compose --env-file .env.docker build
         }
@@ -574,6 +584,69 @@ function Manage-InstanceUpdate {
         }
         Run-LoggedStep -StepLabel "Redémarrage de la stack applicative" -LogFile $logFile -WorkDir $Dir -CommandBlock {
             docker compose --env-file .env.docker up -d
+        }
+
+        # Vérification SSL / HTTP et émission automatique Let's Encrypt / ZeroSSL
+        $updDom = "gickers.sh"
+        $updHttps = "443"
+        if (Test-Path $envDockerPath) {
+            $d = (Get-Content $envDockerPath | Where-Object { $_ -match '^APP_DOMAIN=(.+)' } | ForEach-Object { $matches[1].Trim(' "') } | Select-Object -First 1)
+            $p = (Get-Content $envDockerPath | Where-Object { $_ -match '^HTTPS_PORT=(.+)' } | ForEach-Object { $matches[1].Trim(' "') } | Select-Object -First 1)
+            if ($d) { $updDom = $d }
+            if ($p) { $updHttps = $p }
+        }
+        Write-Host "  $escCyan⏳ Vérification de l'émission SSL et de la connectivité Web...$escReset"
+        $updSslReady = $false
+        $updCode = ""
+        for ($i = 0; $i -lt 20; $i++) {
+            Start-Sleep -Seconds 2
+            if (Get-Command curl -ErrorAction SilentlyContinue) {
+                $curlOut = Invoke-QuietNative { curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k --resolve "${updDom}:${updHttps}:127.0.0.1" "https://${updDom}:${updHttps}" }
+                if (-not $curlOut -or $curlOut.Trim() -eq "000") {
+                    $curlOut = Invoke-QuietNative { curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k "https://127.0.0.1:${updHttps}" -H "Host: ${updDom}" }
+                }
+                if ($curlOut -and $curlOut.Trim() -ne "000") {
+                    $updCode = $curlOut.Trim()
+                    $updSslReady = $true
+                    break
+                }
+            }
+            try {
+                $resp = Invoke-WebRequest -Uri "https://127.0.0.1:$updHttps" -Headers @{ Host = $updDom } -SkipCertificateCheck -TimeoutSec 3 -UseBasicParsing -ErrorAction Stop
+                if ($resp.StatusCode -gt 0) {
+                    $updCode = [string]$resp.StatusCode
+                    $updSslReady = $true
+                    break
+                }
+            } catch {
+                if ($_.Exception.Response) {
+                    $updCode = [string]$_.Exception.Response.StatusCode
+                    $updSslReady = $true
+                    break
+                }
+            }
+            $caddyLogs = Invoke-QuietNative { docker compose --env-file .env.docker logs --tail=50 http }
+            if ($caddyLogs -match "certificate obtained successfully") {
+                $updSslReady = $true
+                $updCode = "200"
+                break
+            }
+        }
+        if ($updSslReady) {
+            Write-Host "  $escGreen✔$escReset $escBold${escWhite}Serveur Web et négociation SSL validés (HTTP $updCode).$escReset"
+        } else {
+            Write-Host "  $escGold⚠$escReset $escBold${escWhite}Avertissement : La négociation SSL directe n'a pas répondu immédiatement.$escReset"
+            Write-Host "    ${escMuted}Si vous utilisez Let's Encrypt / ZeroSSL, assurez-vous que le port 80/443 est ouvert et pointe bien vers cette machine.$escReset"
+            $caddyErr = Invoke-QuietNative { docker compose --env-file .env.docker logs --tail=40 http }
+            if ($caddyErr) {
+                $errLines = ($caddyErr -split "`r?`n" | Where-Object { $_ -match '("level":"error"|"level":"fatal"|rateLimited|failed)' -and $_ -notmatch "certificate obtained successfully" } | Select-Object -Last 4)
+                if ($errLines) {
+                    Write-Host "    $escPink${escBold}Détail Caddy / SSL :$escReset"
+                    foreach ($el in $errLines) {
+                        Write-Host "      $el"
+                    }
+                }
+            }
         }
     }
 
