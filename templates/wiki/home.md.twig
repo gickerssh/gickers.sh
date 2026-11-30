@@ -1,0 +1,96 @@
+# Server Documentation & Knowledge Base
+
+Welcome to the knowledge base. This is a lightweight, zero-password Git hosting forge and container deployment platform designed from the ground up for terminal-first developers.
+
+All interactions — authentication, account provisioning, repository management, deployment automation, and documentation reading — are fully accessible over **SSH CLI**, interactive **TUI (Terminal User Interface)**, and a modern **Web interface**.
+
+---
+
+## Documentation Categories
+
+Browse through the core sections of the platform:
+
+| Category | Topics Covered | Key Guides |
+| :--- | :--- | :--- |
+| **🚀 Signup** | Self-service registration, cryptographic identity, SSH key generation, handle rules. | [SSH Signup & Registration](/wiki/signup) |
+| **🔑 Login** | Persistent agent storage, passwordless web magic links, Personal Access Tokens (PAT). | [SSH Keys & `ssh-add`](/wiki/ssh-keys)<br>[Passwordless Web Login](/wiki/web-login) |
+| **📦 Repo** | Creating, forking, mirroring repositories, inspecting trees/blobs/diffs, search. | [Repositories & Workflow](/wiki/repo-management) |
+| **🛡️ Governance** | Branch protection rules, tags, signed commits verification, HTTP webhooks. | [Branches, Signatures & Webhooks](/wiki/branch-governance) |
+| **🚢 Deploy** | Docker Compose deployment engine, automatic Caddy HTTPS, quotas, encrypted env vars. | [Deployments & Domains](/wiki/deploy-guide) |
+| **👥 Collab** | Collaborator permissions (`read-only`/`read-write`/`admin-access`), key governance. | [Collaboration & Keys](/wiki/collaboration) |
+| **⚙️ Admin** | One-shot install/update, server health, global security policies, user & wiki admin. | [Server & User Administration](/wiki/server-admin) |
+| **🔗 Workflows** | Stdin/stdout pipes, CI/CD one-time tokens, HTTP raw endpoints, external integrations. | [CLI Workflows, Pipes & Automations](/wiki/workflows-pipes) |
+
+---
+
+## Quick Navigation: Core Guides
+
+### 0. [⚡ Install: Deploy Your Own gickers.sh Server in One-Shot]
+Deploy an entire production server (Git forge, isolated containers, auto-HTTPS via Caddy, systemd integration) in a single command:
+```bash
+{{ ssh }} install | bash      # Linux / macOS
+{{ ssh }} install | iex       # Windows (PowerShell)
+```
+Or locally from a cloned repository:
+```bash
+bin/console install                # Or: bin/soft install
+```
+
+### 1. [🚀 Signup: Claim Your Username in 5 Seconds](/wiki/signup)
+Unified signup and automated client onboarding in one command:
+```bash
+{{ ssh }} signup | bash      # Linux / macOS
+{{ ssh }} signup | iex       # Windows (PowerShell)
+```
+
+### 2. [🔑 Login: Set Up `ssh-add` & Never Type Passphrases Again](/wiki/ssh-keys)
+Configure your operating system (macOS Keychain, Linux systemd/keychain, Windows OpenSSH service) to store key passphrases permanently across reboots while keeping your private key safely encrypted.
+
+### 3. [🔑 Login: Access the Web UI via Passwordless Magic Links](/wiki/web-login)
+Log in to the web interface in one keystroke without managing passwords:
+```bash
+{{ ssh }} web login
+```
+
+### 4. [📦 Repo: Git Repository Lifecycle & Push-to-Create](/wiki/repo-management)
+Create repositories explicitly via CLI or push any local repository to create it on demand:
+```bash
+# Push directly to create on the fly:
+git push ssh://{{ host }}/my-app.git main
+```
+
+### 5. [🚢 Deploy: Automated Container Deployments](/wiki/deploy-guide)
+Deploy your applications directly from Git branches with automatic Caddy TLS reverse-proxy routing:
+```bash
+# Enable deployments on the main branch:
+{{ ssh }} repo deploy enable my-app main
+
+# Add a custom domain with automatic HTTPS:
+{{ ssh }} repo deploy domain add my-app main my-app.example.com --service web --port 80
+```
+
+### 6. [👥 Collab: Team Access Control & Multi-Device Keys](/wiki/collaboration)
+Invite team members with fine-grained access control (`read`, `write`, `admin`) and register backup keys:
+```bash
+{{ ssh }} repo collab add my-app bob write
+{{ ssh }} pubkey add "ssh-ed25519 AAAAC3... alice@laptop"
+```
+
+---
+
+## Essential CLI Cheat-Sheet
+
+```bash
+# View your account identity, role, and registered keys
+{{ ssh }} info
+
+# Launch the interactive Terminal User Interface (TUI)
+{{ ssh }}
+
+# List all repositories you own or collaborate on
+{{ ssh }} repo list
+
+# Browse and search documentation directly in your terminal
+{{ ssh }} wiki list
+{{ ssh }} wiki show deploy-guide
+```

@@ -1,0 +1,145 @@
+# Self-Service SSH Signup & Account Registration
+
+**gickers.sh** uses a **zero-password, terminal-first** identity model. Instead of filling out web registration forms or managing passwords, your **OpenSSH public key** is your cryptographic identity.
+
+When self-service registration (`allow-signup`) is enabled on the server, anyone with an SSH key pair can claim a username in a single command and immediately start creating, cloning, and pushing Git repositories.
+
+> **Tip:** To avoid re-entering your SSH key passphrase each time you connect or push to **gickers.sh**, configure `ssh-add` and permanent local keychain storage. See the [SSH Keys & Permanent Storage Guide](/wiki/ssh-keys).
+
+---
+
+## 1. Prerequisites: Generate an SSH Key Pair
+
+If you do not already have an SSH key pair (`~/.ssh/id_ed25519`), generate one using `ssh-keygen`:
+
+```bash
+ssh-keygen -t ed25519 -C "you@example.com"
+```
+
+Verify that your public key exists:
+
+```bash
+cat ~/.ssh/id_ed25519.pub
+# ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG... you@example.com
+```
+
+---
+
+## 2. Registering Your Account (`signup`)
+
+### Unified Signup & Client Onboarding (Recommended)
+
+Everything is unified into a single command that runs the interactive TokyoNight onboarding wizard to register your account and configure `~/.ssh/config`:
+
+```bash
+# macOS / Linux
+{{ ssh }} signup | bash
+
+# Windows (PowerShell)
+{{ ssh }} signup | iex
+```
+
+### Direct CLI Registration
+
+Connect to the server over SSH and run `signup <username> | bash` (or `| iex` on Windows PowerShell). The onboarding wizard registers your account with your SSH key and configures your local environment:
+
+```bash
+# macOS / Linux
+{{ ssh }} signup {{ username|default('alice') }} | bash
+
+# Windows (PowerShell)
+{{ ssh }} signup {{ username|default('alice') }} | iex
+```
+
+> **Note:** If the server listens on a custom SSH port (for example `2223` in local development), add `-p <port>`:
+> ```bash
+> ssh -p 2223 localhost signup {{ username|default('alice') }} | bash
+> ```
+
+### Shortcut: Target Username in the SSH Host (`<username>@host`)
+
+You can also specify your desired handle directly as the SSH login user (`{{ username|default('alice') }}@{{ host }}`). When you invoke `signup` without positional arguments, **gickers.sh** automatically claims the username from the SSH connection target:
+
+```bash
+# macOS / Linux
+ssh {{ username|default('alice') }}@{{ host }} signup | bash
+
+# Windows (PowerShell)
+ssh {{ username|default('alice') }}@{{ host }} signup | iex
+```
+
+If you connect as `ssh {{ username|default('alice') }}@{{ host }}` before the account exists, the server will guide you with the exact command to claim `@{{ username|default('alice') }}`:
+
+```text
+Account @{{ username|default('alice') }} does not exist. Claim this username with:
+  ssh {{ username|default('alice') }}@{{ host }} signup | bash    # Linux / macOS
+  ssh {{ username|default('alice') }}@{{ host }} signup | iex     # Windows
+```
+
+### Registering an Explicit Public Key (`-k` / `--key`)
+
+If you want to register a different public key than the one currently used by your SSH agent (for example, bootstrapping a key for another workstation or a CI deploy key), pass the public key line with `-k` / `--key`:
+
+```bash
+{{ ssh }} signup {{ username|default('alice') }} -k "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG... alice@laptop" | bash
+```
+
+---
+
+## 3. Username Rules & Normalization
+
+All usernames are normalized and validated by the domain model (`User::normalizeUsername`):
+
+| Rule | Specification | Example Valid |
+| :--- | :--- | :--- |
+| **Case Normalization** | Stored in **lowercase** (`Alice` becomes `alice`) | `alice` |
+| **First Character** | Must start with a **letter** (`a-z`) | `dev-lead` |
+| **Allowed Characters** | Letters, numbers, and hyphens (`a-z`, `0-9`, `-`) | `backend-01` |
+| **Maximum Length** | Up to **64 characters** | `alice-dev-team` |
+| **Uniqueness** | Each username is globally unique across the server | `bob` |
+
+---
+
+## 4. What to Do Right After Signing Up
+
+Once `signup` prints `Welcome, {{ username|default('alice') }}! Your SSH key is registered`, you can immediately explore:
+
+```bash
+# 1. Verify your identity and permissions
+{{ ssh }} info
+
+# 2. Launch the full-screen interactive TUI
+{{ ssh }}
+
+# 3. Log in to the Web interface
+{{ ssh }} web login
+
+# 4. Create your first Git repository
+{{ ssh }} repo create my-project
+```
+
+---
+
+## 5. Security Model & Server Administration
+
+### Restricted Sandbox for Unregistered Keys
+
+When a client connects with an **unregistered SSH public key**:
+- The session is strictly confined to the `signup` command and `help` (`help`, `help signup`, `signup --help`).
+- Starting the TUI, listing repositories, running Git pack transports, or probing other commands is blocked until the key is registered.
+- Even if `allow-keyless` is set to `false`, an unknown SSH key is still permitted to reach `signup` as long as `allow-signup` is `true`.
+
+### Enabling or Disabling Self-Service Signup (Server Admin)
+
+Self-service registration is **enabled by default** (`true`). Server administrators can inspect or toggle the policy live over SSH:
+
+```bash
+# Check current self-service signup policy:
+{{ ssh }} settings allow-signup
+
+# Disable self-service signup (closed / private server):
+{{ ssh }} settings allow-signup false
+
+# Re-enable self-service signup:
+{{ ssh }} settings allow-signup true
+```

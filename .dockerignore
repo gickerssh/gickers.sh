@@ -15,6 +15,7 @@ bin/gickers-ssh
 tests
 specs
 *.md
+!templates/wiki/*.md
 phpstan-baseline.neon
 phpstan.dist.neon
 deptrac.yaml

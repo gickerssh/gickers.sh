@@ -1,0 +1,102 @@
+# Container Deployment Engine & Custom Domains
+
+**gickers.sh** includes a built-in container deployment engine that turns any Git repository containing a `Dockerfile` or `compose.yaml` into live, production-grade microservices with automated TLS certificates via **Caddy**.
+
+---
+
+## 1. Enabling Deployments on a Branch
+
+To configure a branch for automated deployments:
+
+```bash
+# Enable deployment for the main branch:
+{{ ssh }} repo deploy enable my-app main
+```
+
+When enabled:
+- Pushing new commits to `main` triggers an automatic build and zero-downtime deployment.
+- A dedicated, isolated container network and resource quota are assigned to the environment.
+
+---
+
+## 2. Supported Deployment Specifications
+
+### Dockerfile Deployment
+If your repository root contains a `Dockerfile`, **gickers.sh** builds the container image and binds port `80` (or the port specified in `EXPOSE`).
+
+### Docker Compose (`compose.yaml` / `docker-compose.yml`)
+For multi-container setups, **gickers.sh** supports standard Docker Compose specifications:
+- Services (web, api, worker, redis)
+- Resource quotas (CPU, memory limits, max PIDs)
+- Healthchecks (`test`, `interval`, `timeout`, `retries`)
+- Ephemeral and persistent named volumes
+
+---
+
+## 3. Custom Domains & Automated HTTPS
+
+Each deployment environment can be mapped to one or multiple public domains:
+
+```bash
+# Map api.example.com to the "web" service on port 80:
+{{ ssh }} repo deploy domain add my-app main api.example.com --service web --port 80
+
+# List, inspect, or detach custom domains:
+{{ ssh }} repo deploy domain list my-app main
+{{ ssh }} repo deploy domain get my-app main api.example.com
+{{ ssh }} repo deploy domain remove my-app main api.example.com
+```
+
+### DNS Configuration
+Point a `CNAME` or `A` record for your domain to your **gickers.sh** server IP or hostname:
+```text
+api.example.com.   IN   CNAME   {{ host }}.
+```
+
+**Caddy** automatically provisions and renews Let's Encrypt / ZeroSSL TLS certificates with zero manual intervention.
+
+---
+
+## 4. Encrypted Environment Variables
+
+Store secrets (API keys, database URLs, tokens) encrypted with libsodium:
+
+```bash
+# Set an environment variable:
+{{ ssh }} repo deploy env set my-app main DATABASE_URL="postgres://..."
+{{ ssh }} repo deploy env set my-app main APP_ENV="production"
+
+# List keys or reveal a decrypted secret value:
+{{ ssh }} repo deploy env list my-app main
+{{ ssh }} repo deploy env get my-app main DATABASE_URL --reveal
+
+# Unset an environment variable:
+{{ ssh }} repo deploy env unset my-app main UNWANTED_VAR
+```
+
+---
+
+## 5. Monitoring, Quotas & Lifecycle Commands
+
+```bash
+# Inspect environment status, deployed SHA, domains, and quotas:
+{{ ssh }} repo deploy status my-app main
+
+# Stream build or service logs in real time:
+{{ ssh }} repo deploy logs my-app main --service web --follow
+{{ ssh }} repo deploy logs my-app main --build
+
+# Trigger, rebuild (--all for server-wide), stop, restart, or disable:
+{{ ssh }} repo deploy trigger my-app main
+{{ ssh }} repo deploy redeploy my-app main
+{{ ssh }} repo deploy restart my-app main
+{{ ssh }} repo deploy stop my-app main
+{{ ssh }} repo deploy disable my-app main
+
+# Server Admin: authorize deployments, tune CPU/RAM/PID quotas, or run one-shot exec:
+{{ ssh }} repo deploy allow my-app true --ref "release/*"
+{{ ssh }} repo deploy quota my-app --cpus 1.5 --memory 1g --pids 256
+{{ ssh }} repo deploy exec my-app main web php bin/console doctrine:migrations:migrate -n
+```
+
+See also: [CLI Workflows & Pipes](/wiki/workflows-pipes) · [Server & User Administration](/wiki/server-admin)

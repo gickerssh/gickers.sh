@@ -1,0 +1,107 @@
+# SSH Key Management & Permanent Local Storage (ssh-add & Keychain)
+
+**gickers.sh** authenticates all Git pushes, SSH CLI commands, and TUI sessions using your **OpenSSH key pair**. Protecting your private key with a **strong passphrase** is an essential security best practice.
+
+However, having to type your passphrase on every `git push`, `{{ ssh }}`, or automated workflow creates friction. The OpenSSH Authentication Agent (`ssh-agent`) and `ssh-add` solve this problem by storing your decrypted private keys safely **in memory**.
+
+Furthermore, you can configure your operating system (**macOS Keychain**, **Linux systemd / GNOME Keyring / keychain**, and **Windows OpenSSH Agent**) to retain your keys **permanently across reboots**, eliminating passphrase prompts entirely while keeping your private keys strictly encrypted on disk.
+
+---
+
+## 1. What Is `ssh-agent` and How Does `ssh-add` Work?
+
+`ssh-agent` is a background daemon that runs on your local machine. When an application (like `git` or `ssh`) needs to authenticate, it asks `ssh-agent` to sign a challenge with your private key. The private key **never leaves the agent** and is never exposed to the server or network.
+
+`ssh-add` is the CLI tool used to manage keys stored in `ssh-agent`.
+
+### Essential `ssh-add` Commands
+
+| Command | Action & Purpose |
+| :--- | :--- |
+| `ssh-add ~/.ssh/id_ed25519` | Add your default private key to the agent for the current session. |
+| `ssh-add -l` | List the **fingerprints** (SHA256) of all keys currently held in memory. |
+| `ssh-add -L` | Print the full **public keys** of all identities currently loaded in the agent. |
+| `ssh-add -d ~/.ssh/id_ed25519` | Remove/unload a specific private key from the agent. |
+| `ssh-add -D` | Remove **all** keys from the agent (flush agent memory). |
+| `ssh-add -t 8h ~/.ssh/id_ed25519` | Load a key with a temporary **lifetime** (e.g. automatically expires after 8 hours). |
+| `ssh-add -c ~/.ssh/id_ed25519` | Require interactive **confirmation** prompt each time the key is used to sign. |
+
+---
+
+## 2. macOS: Permanent Storage via Apple Keychain
+
+Modern macOS includes built-in integration between Apple's OpenSSH client and the **macOS Keychain**. When enabled, macOS stores your private key's passphrase in the secure hardware-backed Keychain and automatically adds the key to `ssh-agent` on login.
+
+### Step 1: Configure `~/.ssh/config`
+
+```ssh-config
+Host *
+  AddKeysToAgent yes
+  UseKeychain yes
+  IdentityFile ~/.ssh/id_ed25519
+```
+
+### Step 2: Store Your Passphrase in the Keychain (One-Time Command)
+
+```bash
+# macOS Monterey, Ventura, Sonoma, Sequoia (and later):
+ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+
+# Legacy macOS (Sierra to Big Sur):
+ssh-add -K ~/.ssh/id_ed25519
+```
+
+---
+
+## 3. Linux: Permanent Storage (Desktop & Terminal)
+
+### Option A: Desktop Environments (GNOME, KDE Plasma)
+
+Configure `~/.ssh/config` with `AddKeysToAgent yes`:
+
+```ssh-config
+Host *
+  AddKeysToAgent yes
+  IdentityFile ~/.ssh/id_ed25519
+```
+
+GNOME Keyring or KDE Wallet will prompt you once to unlock the key on login.
+
+### Option B: Terminal, Headless Servers & Window Managers with `keychain`
+
+```bash
+# Install keychain (Ubuntu/Debian: apt install keychain, Fedora: dnf install keychain)
+# Add to ~/.bashrc or ~/.zshrc:
+eval $(keychain --eval --agents ssh id_ed25519)
+```
+
+---
+
+## 4. Windows: OpenSSH Authentication Agent & WSL
+
+In **PowerShell as Administrator**:
+
+```powershell
+# Set service to start automatically on system boot
+Get-Service -Name ssh-agent | Set-Service -StartupType Automatic
+Start-Service ssh-agent
+
+# Add your private key once
+ssh-add ~\.ssh\id_ed25519
+```
+
+---
+
+## 5. Recommended `~/.ssh/config` for gickers.sh
+
+```ssh-config
+Host {{ host }}
+  HostName {{ host }}
+  Port 22
+  User {{ username|default('alice') }}
+  IdentityFile ~/.ssh/id_ed25519
+  IdentitiesOnly yes
+  AddKeysToAgent yes
+  # Enable on macOS:
+  # UseKeychain yes
+```

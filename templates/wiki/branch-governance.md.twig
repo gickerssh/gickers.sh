@@ -1,0 +1,84 @@
+# Branches, Tags, Protections, Signatures & Webhooks
+
+Control how code enters your repositories using server-side `pre-receive` hooks (branch protection & GPG/SSH signature verification) and `post-receive` HTTP webhooks.
+
+---
+
+## 1. Branches & Tags (`repo branch`, `repo tag`)
+
+```bash
+# List branches / tags
+{{ ssh }} repo branch list my-app
+{{ ssh }} repo tag list my-app
+
+# Inspect or switch the default branch (symbolic HEAD)
+{{ ssh }} repo branch default my-app
+{{ ssh }} repo branch default my-app main
+
+# Delete merged branches or obsolete tags
+{{ ssh }} repo branch delete my-app feature-old
+{{ ssh }} repo tag delete my-app v0.1.0-rc1
+```
+
+---
+
+## 2. Branch Protection Rules (`repo branch protect`)
+
+Protection rules accept glob patterns (`main`, `release/*`, `v*`) and are enforced atomically in the `pre-receive` Git hook:
+
+```bash
+# Prevent force-pushes and branch deletion on main
+{{ ssh }} repo branch protect my-app main --no-force --no-delete
+
+# Restrict release branches so only repository/server admins can push
+{{ ssh }} repo branch protect my-app "release/*" --admins-only
+
+# Remove a protection rule
+{{ ssh }} repo branch unprotect my-app "release/*"
+```
+
+---
+
+## 3. Verified Commit Signatures (`repo signatures`)
+
+Require every commit pushed to the repository to carry a cryptographically verified GPG or SSH signature:
+
+```bash
+# Check current enforcement status
+{{ ssh }} repo signatures my-app
+
+# Enforce signed commits on every push
+{{ ssh }} repo signatures my-app true
+```
+
+Configure Git locally to sign commits with your SSH key:
+```bash
+git config gpg.format ssh
+git config user.signingkey ~/.ssh/id_ed25519.pub
+git config commit.gpgsign true
+```
+
+---
+
+## 4. Repository Webhooks (`repo webhook`)
+
+Dispatch signed `HTTP POST` payloads (`X-SoftServe-Event`, HMAC-SHA256 signature) on repository events:
+
+Available events: `push`, `branch_tag_create`, `branch_tag_delete`, `collaborator`, `repository`, `repository_visibility_change`.
+
+```bash
+# Register a JSON webhook signed with a shared secret
+{{ ssh }} repo webhook create my-app https://ci.example.com/hook \
+  -s "shared-secret" \
+  -e push,branch_tag_create \
+  -c json
+
+# List and delete webhooks
+{{ ssh }} repo webhook list my-app
+{{ ssh }} repo webhook delete my-app 2
+```
+
+### Tip: Mirror + Webhook Event Bridge
+Combine `repo mirror` with `repo webhook create`: every time the hourly mirror sync pulls upstream commits, **gickers.sh** can notify your Discord/Slack webhook, n8n workflow, or CI runner automatically.
+
+See also: [CLI Workflows & Pipes](/wiki/workflows-pipes) · [Deployments & Domains](/wiki/deploy-guide)

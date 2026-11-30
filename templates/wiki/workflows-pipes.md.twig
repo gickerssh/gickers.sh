@@ -1,0 +1,78 @@
+# CLI Workflows, Pipes, APIs & Automations
+
+**gickers.sh** is designed like a Unix filter: SSH commands accept structured data on `stdin`, emit clean raw output on `stdout` (with notices on `stderr`), and interoperate seamlessly with HTTP endpoints, `curl`, `jq`, `yq`, CI/CD runners, and Docker.
+
+---
+
+## 1. Stdin Pipes (`local -> gickers.sh`)
+
+```bash
+# 1. Pipe local Markdown directly into a server Wiki page
+cat ARCHITECTURE.md | {{ ssh }} wiki set arch/overview -t "Architecture" -c Engineering
+
+# 2. Append optimized ControlMaster config (5ms SSH latency) to ~/.ssh/config
+{{ ssh }} setup --raw >> ~/.ssh/config
+
+# 3. Feed a generated recovery password safely without exposing it in shell history
+openssl rand -base64 24 | {{ ssh }} user password alice
+
+# 4. Run the interactive onboarding or server installer via pipe
+{{ ssh }} signup | bash
+{{ ssh }} install --domain git.example.com --yes | bash
+```
+
+---
+
+## 2. Stdout Pipes (`gickers.sh -> local tools`)
+
+```bash
+# 1. Parse compose.yaml or package.json directly from a repo without cloning
+{{ ssh }} repo blob my-app main compose.yaml --raw | yq '.services | keys'
+{{ ssh }} repo blob my-app main package.json --raw | jq '.dependencies'
+
+# 2. Export a commit or range diff as an applicable Git patch
+{{ ssh }} repo commit my-app HEAD -p > hotfix.patch
+{{ ssh }} repo diff my-app v1.0.0 v1.1.0 > release.diff
+
+# 3. Render a repository README in your favorite local Markdown viewer
+{{ ssh }} repo readme my-app | glow -
+
+# 4. Bulk-sync encrypted deployment secrets from a local .env file
+grep -v '^#' .env.prod | xargs -I{} {{ ssh }} repo deploy env set my-app main {}
+```
+
+---
+
+## 3. CI/CD & External API Integrations
+
+### Ephemeral Single-Use Token for CI/CD Runners
+Mint a tightly scoped, short-lived, single-use Personal Access Token (`PAT`) over SSH and pass it to `git clone` or Git LFS over HTTPS:
+```bash
+TOKEN=$({{ ssh }} token create "ci-job-${CI_JOB_ID}" \
+  --scope repo:read,lfs \
+  --repo alice/my-app \
+  --expires-in 15m \
+  --single-use | grep '^ss_')
+
+git clone "https://token:${TOKEN}@{{ host }}/alice/my-app.git"
+```
+
+### Raw HTTP Artifacts + Webhooks
+Fetch raw files over HTTPS (`GET /{repo}/raw/{ref}/{path}`) in external scripts or serverless functions, and pair with `repo webhook create` for event-driven automation:
+```bash
+# Fetch a config file from a public repository
+curl -fsSL {{ http }}/alice/my-app/raw/main/config/routes.yaml
+
+# Trigger an external CI/CD webhook on pushes and tag creation
+{{ ssh }} repo webhook create my-app https://ci.example.com/hooks/gickers \
+  -e push,branch_tag_create \
+  -s "$(openssl rand -hex 32)"
+```
+
+### GitHub/GitLab Upstream Mirroring + Automated Deploy
+Mirror an upstream open-source project and auto-deploy a branch or monitor updates via webhook:
+```bash
+{{ ssh }} repo mirror https://github.com/org/app.git my-app
+{{ ssh }} repo deploy enable my-app main
+{{ ssh }} repo deploy domain add my-app main app.example.com --service web --port 80
+```

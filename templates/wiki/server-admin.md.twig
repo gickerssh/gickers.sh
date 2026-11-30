@@ -1,0 +1,76 @@
+# Server Installation, Settings, Users & Wiki Administration
+
+Reference guide for **gickers.sh** host operators and server administrators.
+
+---
+
+## 1. One-Shot Installation & Server Updates (`install`, `server`)
+
+```bash
+# Deploy a full production node (Docker Compose, Caddy HTTPS, PostgreSQL, OpenSSH switch)
+{{ ssh }} install --domain code.example.com --yes | bash
+
+# Inspect host health, disk usage, PHP runtime, and active deployments
+{{ ssh }} server status
+
+# Pull latest code and rebuild server containers
+{{ ssh }} server update | bash
+```
+
+---
+
+## 2. Global Server Policies (`settings`)
+
+```bash
+# Anonymous read policy (no-access, read-only, read-write, admin-access)
+{{ ssh }} settings anon-access
+{{ ssh }} settings anon-access read-only
+
+# Allow or close public self-service signup
+{{ ssh }} settings allow-signup true
+
+# Allow keyless SSH read access to public repositories
+{{ ssh }} settings allow-keyless false
+
+# Docker deployment policy: admins-only | authorized | repo-admins
+{{ ssh }} settings deploy-policy authorized
+```
+
+---
+
+## 3. User & Key Governance (`user`)
+
+```bash
+# Create an account with an initial SSH key and optional admin role
+{{ ssh }} user create bob -k "ssh-ed25519 AAAA... bob@work" --admin
+
+# Inspect, list, rename, promote/demote, or delete users
+{{ ssh }} user list
+{{ ssh }} user info bob
+{{ ssh }} user set-username bob bob-new
+{{ ssh }} user set-admin bob false
+{{ ssh }} user deploy-allow bob true
+{{ ssh }} user delete bob
+
+# Manage a user's keys or backup recovery password
+{{ ssh }} user add-pubkey bob "ssh-ed25519 AAAA... bob@laptop"
+{{ ssh }} user remove-pubkey bob "ssh-ed25519 AAAA... bob@old"
+openssl rand -base64 24 | {{ ssh }} user password bob
+```
+
+---
+
+## 4. Managing the Wiki (`wiki`)
+
+All users can browse (`wiki list`, `wiki show <slug>`, `wiki search <query>`). Server admins can author pages via the Web editor (`/wiki/new`) or pipe Markdown directly over SSH:
+
+```bash
+# Publish or update a wiki page from a local Markdown file
+cat runbook.md | {{ ssh }} wiki set ops/runbook -t "Incident Runbook" -c "Ops" -p 80
+
+# Read raw Markdown back into a local file
+{{ ssh }} wiki show ops/runbook --raw > runbook.md
+
+# Delete a wiki page
+{{ ssh }} wiki delete ops/runbook
+```

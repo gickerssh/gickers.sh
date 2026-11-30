@@ -1,0 +1,106 @@
+# Git Repositories: Creation, Fork, Mirror & Inspection
+
+**gickers.sh** is a full-featured Git repository host supporting SSH pack transport (`git-upload-pack`, `git-receive-pack`), Smart HTTP, Git LFS, on-demand repository creation, local/remote forking, and scheduled pull mirrors.
+
+---
+
+## 1. Creating, Forking & Mirroring
+
+### Method A: Explicit Creation (`repo create`)
+```bash
+{{ ssh }} repo create backend-api --description "Core REST API"
+{{ ssh }} repo create secret-project --private --hidden
+```
+
+### Method B: Push-to-Create (On-Demand)
+Push any local repository to **gickers.sh** and the server provisions it on the fly:
+```bash
+git remote add origin ssh://{{ host }}/my-local-app.git
+git push -u origin main
+```
+
+### Method C: Forking (`repo fork`) — Local or External URL
+A fork creates an independent bare clone owned by you (`<username>/<repo_name_source>` by default) with its `origin` remote detached:
+```bash
+# Fork another user's gickers.sh repository into your namespace
+{{ ssh }} repo fork alice/core-lib
+
+# Fork directly from an external GitHub/GitLab URL into a custom private repo
+{{ ssh }} repo fork https://github.com/charmbracelet/soft-serve.git my-fork --private
+```
+
+### Method D: Mirroring & Importing (`repo mirror`, `repo import`)
+A **pull mirror** preserves the `origin` remote and automatically synchronizes refs (`git remote update --prune`) via the background scheduler:
+```bash
+# Create an auto-syncing mirror from an external URL or another gickers.sh repository
+{{ ssh }} repo mirror https://github.com/org/upstream.git
+{{ ssh }} repo mirror alice/project my-mirror
+
+# Inspect or toggle mirror sync on an existing repository
+{{ ssh }} repo mirror my-app
+{{ ssh }} repo mirror my-app true
+
+# One-shot import with optional Git LFS assets
+{{ ssh }} repo import game-assets https://github.com/org/game.git --lfs --private
+```
+
+> **Security note:** External URLs passed to `repo fork`, `repo mirror`, and `repo import` are validated by `SsrfGuard` (blocking loopback/private networks and local `file://` URLs).
+
+---
+
+## 2. Cloning Repositories
+
+```bash
+# Over SSH (recommended)
+git clone ssh://{{ host }}/alice/my-app.git
+
+# Over Smart HTTP (public or with a Personal Access Token)
+git clone {{ http }}/alice/my-app.git
+git clone https://token:ss_your_token@{{ host }}/alice/my-app.git
+```
+
+---
+
+## 3. Terminal Inspection & Code Search (Without Cloning)
+
+Inspect trees, files, commits, diffs, and grep patterns straight over SSH — ideal for piping into local tools:
+
+```bash
+# Repository metadata, default branch, stats & clone URLs
+{{ ssh }} repo info my-app
+
+# File tree and syntax-colored / raw file blob
+{{ ssh }} repo tree my-app main src/
+{{ ssh }} repo blob my-app main src/Kernel.php -c -l
+{{ ssh }} repo blob my-app main compose.yaml --raw | yq '.services | keys'
+
+# Commit details, unified diffs, and regex code search
+{{ ssh }} repo commit my-app HEAD -p > last.patch
+{{ ssh }} repo diff my-app v1.0.0 v1.1.0
+{{ ssh }} repo grep my-app 'TODO|FIXME' main
+
+# Print README (pipe to glow or pandoc locally)
+{{ ssh }} repo readme my-app | glow -
+```
+
+Raw files are also exposed over HTTP (`GET /{repo}/raw/{ref}/{path}`):
+```bash
+curl -fsSL {{ http }}/alice/my-app/raw/main/composer.json | jq .require
+```
+
+---
+
+## 4. Metadata, Renaming & Deletion
+
+```bash
+{{ ssh }} repo description my-app "Next-generation API platform"
+{{ ssh }} repo project-name my-app "API Platform"
+{{ ssh }} repo private my-app true
+{{ ssh }} repo hidden my-app true
+{{ ssh }} repo rename my-app new-name
+{{ ssh }} repo delete obsolete-app
+```
+
+> **Warning:** `repo delete` permanently removes the bare Git repository, LFS objects, webhooks, branch rules, and deployment environments.
+
+See also: [Branches, Signatures & Webhooks](/wiki/branch-governance) · [CLI Workflows & Pipes](/wiki/workflows-pipes)

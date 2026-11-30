@@ -1,0 +1,63 @@
+# Collaboration, Permissions & Key Governance
+
+**gickers.sh** provides cryptographic access control for teams, organizations, and open-source contributors.
+
+---
+
+## 1. Repository Collaborators & Roles
+
+You can grant team members access to your repositories with three distinct permission tiers:
+
+| Role | Permissions & Capabilities |
+| :--- | :--- |
+| **`read`** | Clone over SSH & HTTPS, view source code, commit history, and documentation. Cannot push. |
+| **`write`** | Push commits, manage branches, trigger deployments, inspect build logs. |
+| **`admin`** | Full repository control: manage collaborators, delete repositories, edit environment secrets. |
+
+### Adding and Managing Collaborators
+
+```bash
+# Add bob with read-only access:
+{{ ssh }} repo collab add my-app bob read
+
+# Add charlie with write access:
+{{ ssh }} repo collab add my-app charlie write
+
+# List all current collaborators and their roles:
+{{ ssh }} repo collab list my-app
+
+# Revoke collaborator access:
+{{ ssh }} repo collab remove my-app bob
+```
+
+---
+
+## 2. Managing Multiple SSH Public Keys (`pubkey`)
+
+You can associate multiple public keys with your account (work laptop, home desktop, CI deploy key):
+
+```bash
+# List all public keys linked to your account:
+{{ ssh }} pubkey list
+
+# Add a secondary public key:
+{{ ssh }} pubkey add "ssh-ed25519 AAAAC3... alice@work-laptop"
+
+# Remove an old or compromised public key:
+{{ ssh }} pubkey remove "ssh-ed25519 AAAAC3... alice@old-macbook"
+```
+
+---
+
+## 3. Server Governance & Settings (Server Administrators)
+
+Server administrators can inspect and update global instance policies:
+
+```bash
+# Inspect or toggle public self-service signup:
+{{ ssh }} settings allow-signup
+{{ ssh }} settings allow-signup true
+
+# Inspect or configure deployment engine authorization policy:
+{{ ssh }} settings deploy-policy
+```

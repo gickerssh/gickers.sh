@@ -1,0 +1,82 @@
+# Passwordless Web Login & Personal Access Tokens
+
+**gickers.sh** provides a passwordless web experience. You never have to create, remember, or reset a password.
+
+---
+
+## 1. Instant Web Login via SSH (`web login`)
+
+To access the Web UI:
+
+```bash
+{{ ssh }} web login
+```
+
+The server generates a strictly single-use authentication URL:
+
+```text
+Open this link in your browser to sign in (valid for 10 minutes):
+  {{ http }}/login/wlt_8c4f92...
+```
+The token is invalidated immediately upon first redemption.
+
+### Terminal Hyperlink & Clipboard Shortcuts
+
+- **OSC 8 Hyperlinks**: Supported terminal emulators (iTerm2, Alacritty, Kitty, WezTerm, VS Code terminal) will render the URL as a clickable link.
+- **OSC 52 Clipboard**: The authentication link is automatically copied to your local system clipboard upon emission.
+- **Auto-Open**: On macOS and Linux desktop sessions, pressing <kbd>Enter</kbd> launches your default browser immediately.
+
+---
+
+## 2. Personal Access Tokens (PAT) for HTTP & CI/CD
+
+When interacting with Git repositories over **HTTPS**, Git LFS, or inside CI/CD pipelines (such as GitHub Actions, GitLab CI, or Docker builds), use **Personal Access Tokens**.
+
+### Creating a Token
+
+```bash
+# Mint a token named "ci-deploy" expiring in 30 days:
+{{ ssh }} token create "ci-deploy" --expires-in 30d
+
+# Mint a token restricted to Git LFS and a specific repository:
+{{ ssh }} token create "lfs-sync" --scope lfs,repo:read --repo my-app
+
+# Mint a single-use token that automatically revokes after its first use:
+{{ ssh }} token create "one-time-deploy" --single-use
+
+# Mint a permanent token without expiration:
+{{ ssh }} token create "desktop-laptop"
+```
+
+The CLI prints your token secret:
+```text
+Access token created:
+ss_98a72bf108420f8d...
+Keep this secret safe — it will not be displayed again.
+```
+
+### Authenticating Git and Git LFS with a Token
+
+```bash
+# Clone using your token in the URL:
+git clone https://ss_98a72bf108420f8d...@{{ host }}/alice/my-app.git
+
+# Or enter your token when prompted for credentials:
+git clone {{ http }}/alice/my-app.git
+# Username for '{{ http }}': token (or your username)
+# Password for '{{ http }}': <paste your token>
+
+# Git LFS also natively accepts your token as a Bearer token:
+# Authorization: Bearer ss_98a72bf108420f8d...
+```
+
+### Managing and Revoking Tokens
+
+```bash
+# List all active access tokens with scopes, repos, and expiry status:
+{{ ssh }} token list
+
+# Revoke a token immediately by name or ID:
+{{ ssh }} token delete "ci-deploy"
+{{ ssh }} token delete 1
+```
