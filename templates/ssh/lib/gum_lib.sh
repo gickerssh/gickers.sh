@@ -876,38 +876,76 @@ detect_error_cause() {
     fi
 }
 
-# Gum-styled dynamic streaming spinner with rolling log viewport
+# Step counter management
+STEP_INDEX=0
+STEP_TOTAL=0
+
+set_step_total() {
+    STEP_TOTAL="${1:-0}"
+    STEP_INDEX=0
+}
+
+get_step_badge() {
+    if [ "$STEP_TOTAL" -gt 0 ]; then
+        echo "[$STEP_INDEX/$STEP_TOTAL]"
+    elif [ "$STEP_INDEX" -gt 0 ]; then
+        echo "[$STEP_INDEX]"
+    else
+        echo ""
+    fi
+}
+
+# Gum-styled dynamic streaming spinner with viewport for command and live logs
+# Line 1: Spinner + [n/total] Step title [duration]
+# Line 2: Executed command ($ <cmd>)
+# Line 3..N: Streaming stdout/stderr preserving ANSI colors up to available terminal height
+# On Success: Erases command & logs, prints: ✔ [n/total] Step title (duration)
+# On Failure: Keeps failed title, command, diagnostic, and full logs
 gum_stream_spin() {
     local pid=$1
     local title="$2"
     local log_file="${3:-}"
+    local cmd_display="${4:-}"
+    local step_badge="${5:-}"
+
+    if [ -z "$step_badge" ]; then
+        step_badge=$(get_step_badge)
+    fi
+
     local spin_chars=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
     local spin_len=${#spin_chars[@]}
     local spin_idx=0
-    local max_log_lines=3
     local start_time
     start_time=$(date +%s)
     local prev_rendered_lines=0
 
+    # Non-interactive / fallback mode
     if [ -z "$TTY_INPUT" ] || [ ! -t 1 ]; then
-        printf "  %s%s...%s\n" "$C_BOLD$C_WHITE" "$title" "$C_RESET"
+        local badge_prefix=""
+        [ -n "$step_badge" ] && badge_prefix="${C_CYAN}${step_badge}${C_RESET} "
+        printf "  %s%s%s...%s\n" "$badge_prefix" "$C_BOLD$C_WHITE" "$title" "$C_RESET"
+        if [ -n "$cmd_display" ]; then
+            printf "    %s$ %s%s\n" "$C_DIM" "$cmd_display" "$C_RESET"
+        fi
         local exit_code=0
         wait "$pid" || exit_code=$?
+        local end_time
+        end_time=$(date +%s)
+        local total_duration
+        total_duration=$(format_duration "$(( end_time - start_time ))")
         if [ "$exit_code" -eq 0 ]; then
-            printf "  %s✔%s %s%s%s\n" "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$title" "$C_RESET"
+            printf "  %s✔%s %s%s%s %s(%s)%s\n" "$C_GREEN" "$C_RESET" "$badge_prefix" "$C_BOLD$C_WHITE$title$C_RESET" "$C_RESET" "$C_DIM" "$total_duration" "$C_RESET"
         else
-            printf "  %s✖%s %s%s%s %s(code %d)%s\n" "$C_PINK" "$C_RESET" "$C_BOLD$C_WHITE" "$title" "$C_RESET" "$C_DIM" "$exit_code" "$C_RESET"
+            printf "  %s✖%s %s%s%s %s(code %d)%s\n" "$C_PINK" "$C_RESET" "$badge_prefix" "$C_BOLD$C_WHITE$title$C_RESET" "$C_RESET" "$C_DIM" "$exit_code" "$C_RESET"
+            if [ -n "$log_file" ] && [ -s "$log_file" ]; then
+                cat "$log_file"
+            fi
         fi
         return "$exit_code"
     fi
 
-    local term_cols
-    term_cols=$(tput cols 2>/dev/null || echo 80)
-    [ -z "$term_cols" ] || [ "$term_cols" -le 0 ] && term_cols=80
-    local log_col_max=$(( term_cols - 10 ))
-    [ "$log_col_max" -lt 30 ] && log_col_max=30
-
-    printf "${ESC}[?25l"
+    # Hide cursor
+    printf "\033[?25l"
 
     while kill -0 "$pid" 2>/dev/null; do
         local now
@@ -916,40 +954,62 @@ gum_stream_spin() {
         local duration_str
         duration_str=$(format_duration "$elapsed")
 
-        # 1. Effacer les lignes précédentes du viewport
+        local term_cols
+        term_cols=$(tput cols 2>/dev/null || echo 80)
+        [ -z "$term_cols" ] || [ "$term_cols" -le 0 ] && term_cols=80
+        local term_lines
+        term_lines=$(tput lines 2>/dev/null || echo 24)
+        [ -z "$term_lines" ] || [ "$term_lines" -le 0 ] && term_lines=24
+
+        local max_log_lines=$(( term_lines - 5 ))
+        [ "$max_log_lines" -lt 3 ] && max_log_lines=3
+        [ "$max_log_lines" -gt 35 ] && max_log_lines=35
+
+        # 1. Clean previous rendered lines if any
         if [ "$prev_rendered_lines" -gt 0 ]; then
-            printf "\r${ESC}[%dA" "$prev_rendered_lines"
+            printf "\r\033[%dA" "$prev_rendered_lines"
             for ((l=0; l<prev_rendered_lines; l++)); do
-                printf "\r${ESC}[2K\n"
+                printf "\r\033[2K\n"
             done
-            printf "\r${ESC}[%dA" "$prev_rendered_lines"
+            printf "\r\033[%dA" "$prev_rendered_lines"
         fi
 
-        # 2. Afficher la ligne d'en-tête fixe
+        # 2. Disable auto-wrap so wide lines never wrap to the next row and corrupt cursor offset
+        printf "\033[?7l"
+
+        local current_rendered=0
+
+        # Line 1: Spinner + badge + title + duration
         local spinner="${spin_chars[spin_idx]}"
-        printf "\r${ESC}[2K  %s%s%s %s%s%s %s[%s]%s\n" \
+        local badge_str=""
+        if [ -n "$step_badge" ]; then
+            badge_str="${C_CYAN}${step_badge}${C_RESET} "
+        fi
+        printf "\r\033[2K  %s%s%s %s%s%s%s %s[%s]%s\n" \
             "$C_PINK" "$spinner" "$C_RESET" \
+            "$badge_str" \
             "$C_BOLD$C_WHITE" "$title" "$C_RESET" \
             "$C_DIM" "$duration_str" "$C_RESET"
+        current_rendered=$(( current_rendered + 1 ))
 
-        # 3. Récupérer les dernières lignes de log si disponible
-        local lines=()
+        # Line 2: Executed command
+        if [ -n "$cmd_display" ]; then
+            printf "\r\033[2K    %s$%s %s%s%s\n" "$C_CYAN" "$C_RESET" "$C_MUTED" "$cmd_display" "$C_RESET"
+            current_rendered=$(( current_rendered + 1 ))
+        fi
+
+        # Lines 3..N: Dynamic tail of log output with original ANSI colors preserved
         if [ -n "$log_file" ] && [ -s "$log_file" ]; then
             while IFS= read -r rline; do
-                [ -n "$rline" ] && lines+=("$rline")
+                printf "\r\033[2K    %s\033[0m\n" "$rline"
+                current_rendered=$(( current_rendered + 1 ))
             done < <(tail -n "$max_log_lines" "$log_file" 2>/dev/null)
         fi
 
-        # 4. Afficher les lignes de log en continu (borderless, indentées)
-        local rendered=0
-        for rline in "${lines[@]}"; do
-            local clean_line
-            clean_line=$(echo "$rline" | tr -d '\r' | cut -c 1-"$log_col_max")
-            printf "\r${ESC}[2K      %s%s%s\n" "$C_DIM" "$clean_line" "$C_RESET"
-            rendered=$((rendered + 1))
-        done
+        # Re-enable auto-wrap
+        printf "\033[?7h"
 
-        prev_rendered_lines=$(( rendered + 1 ))
+        prev_rendered_lines="$current_rendered"
         spin_idx=$(( (spin_idx + 1) % spin_len ))
         sleep 0.08
     done
@@ -961,23 +1021,40 @@ gum_stream_spin() {
     local total_duration
     total_duration=$(format_duration "$(( end_time - start_time ))")
 
-    # Nettoyer le viewport dynamique
+    # Erase dynamic viewport
     if [ "$prev_rendered_lines" -gt 0 ]; then
-        printf "\r${ESC}[%dA" "$prev_rendered_lines"
+        printf "\r\033[%dA" "$prev_rendered_lines"
         for ((l=0; l<prev_rendered_lines; l++)); do
-            printf "\r${ESC}[2K\n"
+            printf "\r\033[2K\n"
         done
-        printf "\r${ESC}[%dA" "$prev_rendered_lines"
+        printf "\r\033[%dA" "$prev_rendered_lines"
     fi
 
-    printf "${ESC}[?25h"
+    # Show cursor
+    printf "\033[?25h"
+
+    local badge_str=""
+    if [ -n "$step_badge" ]; then
+        badge_str="${C_CYAN}${step_badge}${C_RESET} "
+    fi
 
     if [ "$exit_code" -eq 0 ]; then
-        printf "\r${ESC}[2K  %s✔%s %s%s%s %s(%s)%s\n" \
-            "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$title" "$C_RESET" "$C_DIM" "$total_duration" "$C_RESET"
+        # SUCCESS: Clean outputs, keep only step title with duration
+        printf "\r\033[2K  %s✔%s %s%s%s%s %s(%s)%s\n" \
+            "$C_GREEN" "$C_RESET" \
+            "$badge_str" \
+            "$C_BOLD$C_WHITE" "$title" "$C_RESET" \
+            "$C_DIM" "$total_duration" "$C_RESET"
     else
-        printf "\r${ESC}[2K  %s✖%s %s%s%s %s(Échec, code %d après %s)%s\n" \
-            "$C_PINK" "$C_RESET" "$C_BOLD$C_WHITE" "$title" "$C_RESET" "$C_PINK" "$exit_code" "$total_duration" "$C_RESET"
+        # FAILURE: Keep failed title, command, and print diagnostic/full logs
+        printf "\r\033[2K  %s✖%s %s%s%s%s %s(Échec, code %d après %s)%s\n" \
+            "$C_PINK" "$C_RESET" \
+            "$badge_str" \
+            "$C_BOLD$C_WHITE" "$title" "$C_RESET" \
+            "$C_PINK" "$exit_code" "$total_duration" "$C_RESET"
+        if [ -n "$cmd_display" ]; then
+            printf "    %s$%s %s%s%s\n" "$C_CYAN" "$C_RESET" "$C_MUTED" "$cmd_display" "$C_RESET"
+        fi
     fi
     return "$exit_code"
 }
@@ -987,6 +1064,7 @@ handle_step_error() {
     local step_title="$1"
     local log_file="$2"
     local work_dir="${3:-$PWD}"
+    local cmd_display="${4:-}"
 
     printf "\n"
     if [ -f "$log_file" ] && [ -s "$log_file" ]; then
@@ -997,10 +1075,8 @@ handle_step_error() {
         fi
 
         printf "  %s•%s %sDernières lignes du journal :%s\n" "$C_PINK" "$C_RESET" "$C_MUTED" "$C_RESET"
-        tail -n 12 "$log_file" | while IFS= read -r eline; do
-            local clean_eline
-            clean_eline=$(echo "$eline" | tr -d '\r' | cut -c 1-85)
-            printf "      %s%s%s\n" "$C_DIM" "$clean_eline" "$C_RESET"
+        tail -n 25 "$log_file" | while IFS= read -r eline; do
+            printf "      %s\033[0m\n" "$eline"
         done
         printf "\n"
         printf "  %sℹ%s %sJournal complet enregistré dans : %s%s%s\n\n" "$C_CYAN" "$C_RESET" "$C_MUTED" "$C_BOLD$C_WHITE" "$log_file" "$C_RESET"
@@ -1051,7 +1127,9 @@ gum_spin() {
     local pid=$1
     local msg="$2"
     local log_file="${3:-}"
-    gum_stream_spin "$pid" "$msg" "$log_file"
+    local cmd_display="${4:-}"
+    local step_badge="${5:-}"
+    gum_stream_spin "$pid" "$msg" "$log_file" "$cmd_display" "$step_badge"
 }
 
 # Direct logged command execution with live streaming and auto-retry error handling
@@ -1061,42 +1139,39 @@ run_logged_step() {
     local work_dir="$3"
     shift 3
 
+    STEP_INDEX=$(( STEP_INDEX + 1 ))
+    local current_badge
+    current_badge=$(get_step_badge)
+    local cmd_display="$*"
+
     while true; do
-        printf "\n  %s⠋%s %s%s...%s\n" "$C_PINK" "$C_RESET" "$C_BOLD$C_WHITE" "$title" "$C_RESET"
         mkdir -p "$(dirname "$log_file")" 2>/dev/null || true
         : > "$log_file"
 
-        local start_time
-        start_time=$(date +%s)
-        local exit_code=0
-
         set +e
         (
+            export FORCE_COLOR=1
+            export CLICOLOR_FORCE=1
+            export BUILDKIT_PROGRESS=plain
             export GIT_CONFIG_COUNT=1
             export GIT_CONFIG_KEY_0="safe.directory"
             export GIT_CONFIG_VALUE_0="*"
             cd "$work_dir"
             "$@"
-        ) < /dev/null 2>&1 | tee "$log_file"
-        exit_code=${PIPESTATUS[0]}
-        set -e
+        ) > "$log_file" 2>&1 &
+        local sub_pid=$!
 
-        local end_time
-        end_time=$(date +%s)
-        local duration_str
-        duration_str=$(format_duration "$(( end_time - start_time ))")
-
-        if [ "$exit_code" -eq 0 ]; then
-            printf "  %s✔%s %s%s%s %s(%s)%s\n" \
-                "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$title" "$C_RESET" "$C_DIM" "$duration_str" "$C_RESET"
+        local exit_code=0
+        if gum_stream_spin "$sub_pid" "$title" "$log_file" "$cmd_display" "$current_badge"; then
+            set -e
             return 0
         else
-            printf "  %s✖%s %s%s%s %s(Échec, code %d après %s)%s\n" \
-                "$C_PINK" "$C_RESET" "$C_BOLD$C_WHITE" "$title" "$C_RESET" "$C_PINK" "$exit_code" "$duration_str" "$C_RESET"
-            if handle_step_error "$title" "$log_file" "$work_dir"; then
+            exit_code=$?
+            set -e
+            if handle_step_error "$title" "$log_file" "$work_dir" "$cmd_display"; then
                 return 0
             fi
-            # Si handle_step_error retourne 1 (Rétenter), la boucle while recommence
+            # If handle_step_error returns 1 (Retry), the while loop repeats
         fi
     done
 }

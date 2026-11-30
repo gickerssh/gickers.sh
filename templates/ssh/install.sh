@@ -105,6 +105,7 @@ while [ $# -gt 0 ]; do
         --skip-firewall) STEP_FIREWALL="skip"; shift ;;
         --skip-systemd) STEP_SYSTEMD="skip"; shift ;;
         --hard-reset|--reset-data) HARD_RESET=1; shift ;;
+        --update) DO_UPDATE=1; shift ;;
         -y|--yes|--non-interactive) NON_INTERACTIVE=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
         -h|--help)
@@ -1028,6 +1029,12 @@ for d_path in "${DETECTED_DIRS[@]}"; do
 
     DETECTED_LABELS+=("$d_path • $inst_dom [$inst_state] (SSH: $inst_ssh)")
 done
+
+# Mise à jour directe si --update est passé en argument
+if [ "${DO_UPDATE:-0}" -eq 1 ] && [ "${#DETECTED_DIRS[@]}" -gt 0 ]; then
+    manage_instance_update "${DETECTED_DIRS[0]}"
+    exit 0
+fi
 
 # Affichage du menu amont si une ou plusieurs instances sont trouvées
 if [ "${#DETECTED_DIRS[@]}" -gt 0 ] && [ "$NON_INTERACTIVE" -eq 0 ]; then
@@ -2231,6 +2238,13 @@ EOF
             fi
         fi
 
+        RESOLVED_CADDY_TLS=""
+        if [ -f "${DOMAIN}.pem" ] && [ -f "${DOMAIN}-key.pem" ]; then
+            RESOLVED_CADDY_TLS="tls /app/${DOMAIN}.pem /app/${DOMAIN}-key.pem"
+        elif [ -f "${DOMAIN}+1.pem" ] && [ -f "${DOMAIN}+1-key.pem" ]; then
+            RESOLVED_CADDY_TLS="tls /app/${DOMAIN}+1.pem /app/${DOMAIN}+1-key.pem"
+        fi
+
         if [ -w . ] || [ -w .env.docker 2>/dev/null ]; then
             cat > .env.docker << EOF
 # ==============================================================================
@@ -2257,8 +2271,8 @@ APP_DOMAIN=${DOMAIN}
 SOFT_SERVE_HTTP_PUBLIC_URL=https://${DOMAIN}
 SOFT_SERVE_SSH_PUBLIC_URL=${SOFT_SERVE_SSH_URL}
 
-# TLS (Empty for automated Let's Encrypt certificates managed by Caddy)
-CADDY_TLS=""
+# TLS (Empty for automated Let's Encrypt certificates managed by Caddy, or domain certs if present)
+CADDY_TLS="${RESOLVED_CADDY_TLS}"
 
 # Server branding & policy
 SOFT_SERVE_NAME=${APP_NAME}
@@ -2302,8 +2316,8 @@ APP_DOMAIN=${DOMAIN}
 SOFT_SERVE_HTTP_PUBLIC_URL=https://${DOMAIN}
 SOFT_SERVE_SSH_PUBLIC_URL=${SOFT_SERVE_SSH_URL}
 
-# TLS (Empty for automated Let's Encrypt certificates managed by Caddy)
-CADDY_TLS=""
+# TLS (Empty for automated Let's Encrypt certificates managed by Caddy, or domain certs if present)
+CADDY_TLS="${RESOLVED_CADDY_TLS}"
 
 # Server branding & policy
 SOFT_SERVE_NAME=${APP_NAME}
@@ -2364,6 +2378,30 @@ EOF
         # D. Démarrage complet de la stack Docker Compose
         run_logged_step "Démarrage complet de la stack (HTTP, SSH, Worker, Deploy-Engine)" "$deploy_log" "$INSTALL_DIR" \
             docker compose --env-file .env.docker up -d
+
+        # E. Vérification de disponibilité SSL / HTTP et détection d'erreurs TLS Caddy
+        printf "  %s⏳ Vérification de l'émission SSL et de la connectivité Web...%s\n" "$C_CYAN" "$C_RESET"
+        SSL_READY=0
+        for _ in $(seq 1 10); do
+            sleep 2
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k "https://127.0.0.1:${HTTPS_PORT}" -H "Host: ${DOMAIN}" 2>/dev/null || true)
+            if [ -n "$HTTP_CODE" ] && [ "$HTTP_CODE" != "000" ]; then
+                SSL_READY=1
+                break
+            fi
+        done
+
+        if [ "$SSL_READY" -eq 1 ]; then
+            printf "  %s✔%s %sServeur Web et négociation SSL validés (HTTP %s).%s\n" "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$HTTP_CODE" "$C_RESET"
+        else
+            printf "  %s⚠%s %sAvertissement : La négociation SSL directe n'a pas répondu immédiatement.%s\n" "$C_GOLD" "$C_RESET" "$C_BOLD$C_WHITE" "$C_RESET"
+            printf "    %sSi vous utilisez Let's Encrypt, assurez-vous que le port 80/443 est ouvert et pointe bien vers ce VPS.%s\n" "$C_MUTED" "$C_RESET"
+            CADDY_ERR=$(docker compose --env-file .env.docker logs --tail=25 http 2>/dev/null | grep -iE "(error|tls|certificate|acme|fail)" | tail -n 4 || true)
+            if [ -n "$CADDY_ERR" ]; then
+                printf "    %sDétail Caddy / SSL :%s\n" "$C_PINK" "$C_RESET"
+                echo "$CADDY_ERR" | sed 's/^/      /'
+            fi
+        fi
     fi
 fi
 

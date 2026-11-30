@@ -57,7 +57,8 @@ final readonly class BootstrapServer
         if (null !== $this->wikiStore) {
             foreach (DefaultWikiPages::all() as $seed) {
                 $slug = new WikiSlug($seed['slug']);
-                if (null === $this->wikiStore->bySlug($slug)) {
+                $existing = $this->wikiStore->bySlug($slug);
+                if (null === $existing) {
                     $this->wikiStore->save(new WikiPage(
                         slug: $slug,
                         title: $seed['title'],
@@ -67,6 +68,26 @@ final readonly class BootstrapServer
                         author: $admin,
                         createdAt: $now,
                     ));
+                } elseif ($existing->author()?->id() === $admin->id() && 'signup' === $slug->value && str_contains($existing->content(), 'signup alice')) {
+                    if (!str_contains($existing->content(), 'signup alice | bash')) {
+                        $existing->update(
+                            title: $seed['title'],
+                            content: $seed['content'],
+                            category: $seed['category'],
+                            position: $seed['position'],
+                            now: $now,
+                        );
+                        $this->wikiStore->save($existing);
+                    }
+                } elseif ($existing->author()?->id() === $admin->id() && 'home' === $slug->value && str_starts_with($existing->title(), 'gickers.sh')) {
+                    $existing->update(
+                        title: $seed['title'],
+                        content: $seed['content'],
+                        category: $seed['category'],
+                        position: $seed['position'],
+                        now: $now,
+                    );
+                    $this->wikiStore->save($existing);
                 }
             }
         }

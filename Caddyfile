@@ -5,8 +5,8 @@
 }
 
 # soft:serve passes SOFT_SERVE_HTTP_PORT and SOFT_SERVE_HTTP_HOST.
-# Production domain (defaults to gits.run, configurable via APP_DOMAIN) alongside gickers.sh
-{$APP_DOMAIN:gits.run}, *.{$APP_DOMAIN:gits.run}, gickers.sh, *.gickers.sh {
+# Production domain (defaults to gits.run, configurable via APP_DOMAIN)
+{$APP_DOMAIN:gits.run} {
 	{$CADDY_TLS}
 
 	root * public/

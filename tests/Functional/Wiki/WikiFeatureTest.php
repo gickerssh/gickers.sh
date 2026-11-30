@@ -265,17 +265,22 @@ final class WikiFeatureTest extends KernelTestCase
         self::assertNotNull($page);
         self::assertSame('Self-Service SSH Signup & Account Registration', $page->title());
         self::assertSame('Signup', $page->category());
-        self::assertStringContainsString('ssh gickers.sh signup alice', $page->content());
-        self::assertStringContainsString('ssh alice@gickers.sh signup', $page->content());
+        self::assertStringContainsString('signup alice | bash', $page->content());
+        self::assertStringContainsString('signup | bash', $page->content());
         self::assertStringContainsString('settings allow-signup', $page->content());
 
         $show = $this->dispatchSsh('wiki show signup --raw', $this->user);
         self::assertSame(Command::SUCCESS, $show->getStatusCode());
         self::assertStringContainsString('# Self-Service SSH Signup & Account Registration', $show->getDisplay());
+        self::assertStringContainsString('signup alice | bash', $show->getDisplay());
 
-        $webRes = $this->handleHttp(Request::create('/wiki/signup', 'GET'));
+        $webRes = $this->handleHttp(Request::create('http://codes.sh/wiki/signup', 'GET'));
         self::assertSame(200, $webRes->getStatusCode());
-        self::assertStringContainsString('Self-Service SSH Signup &amp; Account Registration', (string) $webRes->getContent());
+        $webHtml = (string) $webRes->getContent();
+        self::assertStringContainsString('Self-Service SSH Signup &amp; Account Registration', $webHtml);
+        self::assertStringContainsString('codes.sh', $webHtml);
+        self::assertStringContainsString('signup alice | bash', strip_tags($webHtml));
+        self::assertStringNotContainsString('gickers.sh', $webHtml);
 
         $sshKeysPage = $this->wikiQuery->find('ssh-keys');
         self::assertNotNull($sshKeysPage);
@@ -292,7 +297,7 @@ final class WikiFeatureTest extends KernelTestCase
 
         $homePage = $this->wikiQuery->find('home');
         self::assertNotNull($homePage);
-        self::assertSame('gickers.sh Server Documentation & Knowledge Base', $homePage->title());
+        self::assertSame('Server Documentation & Knowledge Base', $homePage->title());
         self::assertSame('Overview', $homePage->category());
 
         $deployPage = $this->wikiQuery->find('deploy-guide');
@@ -331,7 +336,7 @@ final class WikiFeatureTest extends KernelTestCase
                 $emptyStreak = 0;
                 continue;
             }
-            if (++$emptyStreak >= 8) {
+            if (++$emptyStreak >= 8 && !str_contains($out, 'Loading...')) {
                 break;
             }
         }

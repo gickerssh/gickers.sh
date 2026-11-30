@@ -51,7 +51,6 @@ x-app: &app
     DOCKER_HOST: ${DOCKER_HOST:-tcp://deploy-dockerd:2375}
     DEPLOY_GATEWAY_HOST: ${DEPLOY_GATEWAY_HOST:-deploy-dockerd}
     DEPLOY_DOCKER_RUNTIME: ${DEPLOY_DOCKER_RUNTIME:-runsc}
-    CADDY_TLS: ${CADDY_TLS:-}
   volumes:
     - gickers-data:/app/.data
     - gickers-var:/app/var
@@ -120,6 +119,11 @@ services:
   http:
     <<: *app
     command: ["serve", "--only=http", "--skip-init"]
+    volumes:
+      - gickers-data:/app/.data
+      - gickers-var:/app/var
+      - ./gits.run.pem:/app/gits.run.pem:ro
+      - ./gits.run-key.pem:/app/gits.run-key.pem:ro
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
@@ -143,6 +147,11 @@ services:
     environment:
       <<: *app-env
       CADDY_ADMIN_ADDR: http:2019
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/2223' || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
     networks:
       - gickers-internal
       - gickers-deploy-gateway
@@ -185,6 +194,8 @@ services:
     environment:
       <<: *app-env
       CADDY_ADMIN_ADDR: http:2019
+    healthcheck:
+      disable: true
     networks:
       - gickers-internal
       - gickers-deploy-gateway

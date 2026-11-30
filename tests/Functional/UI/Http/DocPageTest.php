@@ -139,6 +139,22 @@ final class DocPageTest extends KernelTestCase
         }
     }
 
+    public function testSignupCommandIncludesPipedBashInDocsCatalogAndPage(): void
+    {
+        $response = $this->get('/docs');
+        $html = (string) $response->getContent();
+
+        $this->assertStringContainsString('signup | bash', $html);
+
+        $showRes = $this->get('/docs/signup');
+        $this->assertSame(200, $showRes->getStatusCode());
+        $showHtml = (string) $showRes->getContent();
+
+        $this->assertStringContainsString('signup [USERNAME] | bash', $showHtml);
+        $this->assertStringContainsString('signup | bash', $showHtml);
+        $this->assertStringContainsString('signup | iex', $showHtml);
+    }
+
     public function testCommandGroupPageRendersSubcommands(): void
     {
         $response = $this->get('/docs/repo');

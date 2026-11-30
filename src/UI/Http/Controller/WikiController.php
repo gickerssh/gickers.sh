@@ -14,6 +14,7 @@ use App\UI\Http\ReadmeRenderer;
 use App\Wiki\Application\DeleteWikiPage;
 use App\Wiki\Application\Query\WikiQuery;
 use App\Wiki\Application\SaveWikiPage;
+use App\Wiki\Application\WikiContentInterpolator;
 use App\Wiki\Domain\WikiSlug;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -46,6 +47,7 @@ final readonly class WikiController
         private ServerPolicy $serverPolicy,
         #[Autowire('%kernel.secret%')]
         private string $appSecret = 'gickers-sh-secret',
+        private WikiContentInterpolator $interpolator = new WikiContentInterpolator(),
     ) {
     }
 
@@ -58,7 +60,9 @@ final readonly class WikiController
         }
 
         $isAdmin = $user?->isAdmin() ?? false;
-        $sshPrefix = $this->sshPrefix();
+        $host = $this->resolveHost($request);
+        $sshPrefix = $this->sshPrefix($request);
+        $port = $this->resolvePort();
 
         $searchQuery = trim((string) $request->query->get('q', ''));
         $searchResults = '' !== $searchQuery ? $this->wikiQuery->search($searchQuery) : null;
@@ -83,10 +87,11 @@ final readonly class WikiController
             }
         }
 
-        $renderedHtml = null !== $activePage ? $this->readmeRenderer->render($activePage->content()) : null;
+        $interpolatedContent = null !== $activePage ? $this->interpolator->interpolate($activePage->content(), $host, $sshPrefix, $port) : null;
+        $renderedHtml = null !== $interpolatedContent ? $this->readmeRenderer->render($interpolatedContent) : null;
 
         return $this->htmlResponse($this->twig->render('wiki/index.html.twig', [
-            'serverName' => $this->settings->name ?: 'gickers.sh',
+            'serverName' => $this->settings->name ?: $host,
             'currentUsername' => $user?->username(),
             'isAdmin' => $isAdmin,
             'sshPrefix' => $sshPrefix,
@@ -106,11 +111,12 @@ final readonly class WikiController
     public function create(Request $request): Response
     {
         $user = $this->requireAdmin();
-        $sshPrefix = $this->sshPrefix();
+        $host = $this->resolveHost($request);
+        $sshPrefix = $this->sshPrefix($request);
         $prefillSlug = trim((string) $request->query->get('slug', ''));
 
         return $this->htmlResponse($this->twig->render('wiki/edit.html.twig', [
-            'serverName' => $this->settings->name ?: 'gickers.sh',
+            'serverName' => $this->settings->name ?: $host,
             'currentUsername' => $user->username(),
             'isAdmin' => true,
             'sshPrefix' => $sshPrefix,
@@ -132,7 +138,8 @@ final readonly class WikiController
     public function edit(Request $request, string $slug): Response
     {
         $user = $this->requireAdmin();
-        $sshPrefix = $this->sshPrefix();
+        $host = $this->resolveHost($request);
+        $sshPrefix = $this->sshPrefix($request);
 
         $page = $this->wikiQuery->find($slug);
         if (null === $page) {
@@ -140,7 +147,7 @@ final readonly class WikiController
         }
 
         return $this->htmlResponse($this->twig->render('wiki/edit.html.twig', [
-            'serverName' => $this->settings->name ?: 'gickers.sh',
+            'serverName' => $this->settings->name ?: $host,
             'currentUsername' => $user->username(),
             'isAdmin' => true,
             'sshPrefix' => $sshPrefix,
@@ -191,12 +198,15 @@ final readonly class WikiController
             } catch (InvalidInput) {
             }
 
+            $host = $this->resolveHost($request);
+            $sshPrefix = $this->sshPrefix($request);
+
             return $this->htmlResponse(
                 $this->twig->render('wiki/edit.html.twig', [
-                    'serverName' => $this->settings->name ?: 'gickers.sh',
+                    'serverName' => $this->settings->name ?: $host,
                     'currentUsername' => $user->username(),
                     'isAdmin' => true,
-                    'sshPrefix' => $this->sshPrefix(),
+                    'sshPrefix' => $sshPrefix,
                     'groupedPages' => $this->wikiQuery->groupedByCategory(),
                     'page' => $existing,
                     'form' => [
@@ -234,7 +244,9 @@ final readonly class WikiController
         }
 
         $isAdmin = $user?->isAdmin() ?? false;
-        $sshPrefix = $this->sshPrefix();
+        $host = $this->resolveHost($request);
+        $sshPrefix = $this->sshPrefix($request);
+        $port = $this->resolvePort();
 
         try {
             $slugObj = WikiSlug::fromInput($slug);
@@ -249,7 +261,9 @@ final readonly class WikiController
 
         $allPages = $this->wikiQuery->all();
         $grouped = $this->wikiQuery->groupedByCategory();
-        $renderedHtml = $this->readmeRenderer->render($page->content());
+
+        $interpolatedContent = $this->interpolator->interpolate($page->content(), $host, $sshPrefix, $port);
+        $renderedHtml = $this->readmeRenderer->render($interpolatedContent);
 
         $prevPage = null;
         $nextPage = null;
@@ -262,7 +276,7 @@ final readonly class WikiController
         }
 
         return $this->htmlResponse($this->twig->render('wiki/index.html.twig', [
-            'serverName' => $this->settings->name ?: 'gickers.sh',
+            'serverName' => $this->settings->name ?: $host,
             'currentUsername' => $user?->username(),
             'isAdmin' => $isAdmin,
             'sshPrefix' => $sshPrefix,
@@ -324,22 +338,79 @@ final readonly class WikiController
         return $securityUser instanceof SecurityUser ? $securityUser->user() : null;
     }
 
-    private function sshPrefix(): string
+    private function resolveHost(?Request $request = null): string
     {
         $raw = trim($this->settings->sshPublicUrl);
-        if ('' === $raw) {
-            return 'ssh gickers.sh';
+        if ('' !== $raw) {
+            $url = str_contains($raw, '://') ? $raw : 'ssh://' . $raw;
+            $parsed = parse_url($url);
+            if (false !== $parsed && isset($parsed['host']) && '' !== trim($parsed['host'])) {
+                $host = trim($parsed['host']);
+                if ('localhost' !== $host && '127.0.0.1' !== $host) {
+                    return $host;
+                }
+            }
         }
 
-        $url = str_contains($raw, '://') ? $raw : 'ssh://'.$raw;
-        $parsed = parse_url($url);
-        if (false === $parsed || !isset($parsed['host'])) {
-            return 'ssh '.$raw;
+        $rawHttp = trim($this->settings->httpPublicUrl);
+        if ('' !== $rawHttp) {
+            $parsed = parse_url($rawHttp);
+            if (false !== $parsed && isset($parsed['host']) && '' !== trim($parsed['host'])) {
+                $host = trim($parsed['host']);
+                if ('localhost' !== $host && '127.0.0.1' !== $host) {
+                    return $host;
+                }
+            }
         }
 
-        $host = $parsed['host'];
-        $port = isset($parsed['port']) && 22 !== (int) $parsed['port'] ? (int) $parsed['port'] : null;
-        $user = $parsed['user'] ?? null;
+        if (null !== $request) {
+            $reqHost = $request->getHost();
+            if ('' !== $reqHost && 'localhost' !== $reqHost && '127.0.0.1' !== $reqHost) {
+                return $reqHost;
+            }
+        }
+
+        $name = strtolower(trim($this->settings->name));
+        if (str_contains($name, '.') && !str_contains($name, ' ')) {
+            return $name;
+        }
+
+        if (null !== $request && '' !== $request->getHost()) {
+            return $request->getHost();
+        }
+
+        return 'codes.sh';
+    }
+
+    private function resolvePort(): ?int
+    {
+        $raw = trim($this->settings->sshPublicUrl);
+        if ('' !== $raw) {
+            $url = str_contains($raw, '://') ? $raw : 'ssh://' . $raw;
+            $parsed = parse_url($url);
+            if (false !== $parsed && isset($parsed['port']) && 22 !== (int) $parsed['port']) {
+                return (int) $parsed['port'];
+            }
+        }
+
+        return null;
+    }
+
+    private function sshPrefix(?Request $request = null): string
+    {
+        $host = $this->resolveHost($request);
+        $port = $this->resolvePort();
+        $user = null;
+
+        $raw = trim($this->settings->sshPublicUrl);
+        if ('' !== $raw) {
+            $url = str_contains($raw, '://') ? $raw : 'ssh://' . $raw;
+            $parsed = parse_url($url);
+            if (false !== $parsed && isset($parsed['user']) && '' !== trim($parsed['user'])) {
+                $user = trim($parsed['user']);
+            }
+        }
+
         $target = null !== $user && '' !== $user ? "{$user}@{$host}" : $host;
 
         return null !== $port ? "ssh -p {$port} {$target}" : "ssh {$target}";

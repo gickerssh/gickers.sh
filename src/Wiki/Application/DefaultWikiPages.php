@@ -14,7 +14,7 @@ final class DefaultWikiPages
         return [
             [
                 'slug' => 'home',
-                'title' => 'gickers.sh Server Documentation & Knowledge Base',
+                'title' => 'Server Documentation & Knowledge Base',
                 'category' => 'Overview',
                 'position' => 0,
                 'content' => self::homeMarkdown(),
@@ -107,9 +107,9 @@ final class DefaultWikiPages
     public static function homeMarkdown(): string
     {
         return <<<'MD'
-# gickers.sh Server Documentation & Knowledge Base
+# Server Documentation & Knowledge Base
 
-Welcome to the **gickers.sh** knowledge base. **gickers.sh** is a lightweight, zero-password Git hosting forge and container deployment platform designed from the ground up for terminal-first developers.
+Welcome to the knowledge base. This is a lightweight, zero-password Git hosting forge and container deployment platform designed from the ground up for terminal-first developers.
 
 All interactions — authentication, account provisioning, repository management, deployment automation, and documentation reading — are fully accessible over **SSH CLI**, interactive **TUI (Terminal User Interface)**, and a modern **Web interface**.
 
@@ -252,15 +252,19 @@ ssh gickers.sh signup | iex
 
 ### Direct CLI Registration
 
-Connect to the server over SSH and run `signup <username>`. The server automatically extracts the public key presented during the SSH handshake and binds it to your new account:
+Connect to the server over SSH and run `signup <username> | bash` (or `| iex` on Windows PowerShell). The onboarding wizard registers your account with your SSH key and configures your local environment:
 
 ```bash
-ssh gickers.sh signup alice
+# macOS / Linux
+ssh gickers.sh signup alice | bash
+
+# Windows (PowerShell)
+ssh gickers.sh signup alice | iex
 ```
 
 > **Note:** If the server listens on a custom SSH port (for example `2223` in local development), add `-p <port>`:
 > ```bash
-> ssh -p 2223 localhost signup alice
+> ssh -p 2223 localhost signup alice | bash
 > ```
 
 ### Shortcut: Target Username in the SSH Host (`<username>@host`)
@@ -268,13 +272,19 @@ ssh gickers.sh signup alice
 You can also specify your desired handle directly as the SSH login user (`alice@gickers.sh`). When you invoke `signup` without positional arguments, **gickers.sh** automatically claims the username from the SSH connection target:
 
 ```bash
-ssh alice@gickers.sh signup
+# macOS / Linux
+ssh alice@gickers.sh signup | bash
+
+# Windows (PowerShell)
+ssh alice@gickers.sh signup | iex
 ```
 
 If you connect as `ssh alice@gickers.sh` before the account exists, the server will guide you with the exact command to claim `@alice`:
 
 ```text
-Account @alice does not exist. Claim this username with: ssh alice@gickers.sh signup
+Account @alice does not exist. Claim this username with:
+  ssh alice@gickers.sh signup | bash    # Linux / macOS
+  ssh alice@gickers.sh signup | iex     # Windows
 ```
 
 ### Registering an Explicit Public Key (`-k` / `--key`)
@@ -282,7 +292,7 @@ Account @alice does not exist. Claim this username with: ssh alice@gickers.sh si
 If you want to register a different public key than the one currently used by your SSH agent (for example, bootstrapping a key for another workstation or a CI deploy key), pass the public key line with `-k` / `--key`:
 
 ```bash
-ssh gickers.sh signup alice -k "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG... alice@laptop"
+ssh gickers.sh signup alice -k "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG... alice@laptop" | bash
 ```
 
 ---

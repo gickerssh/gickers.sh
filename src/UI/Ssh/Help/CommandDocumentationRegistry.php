@@ -247,6 +247,17 @@ final readonly class CommandDocumentationRegistry
         $use = $node->use;
         $formalUse = trim($sshPrefix . ' ' . ($parentPath ? $parentPath . ' ' : '') . $use);
 
+        if ('signup' === $cmdPath) {
+            $synopsis = trim($sshPrefix . ' signup | bash');
+            $formalUse = trim($sshPrefix . ' signup [USERNAME] | bash');
+        } elseif ('install' === $cmdPath) {
+            $synopsis = trim($sshPrefix . ' install | bash');
+            $formalUse = trim($sshPrefix . ' install | bash');
+        } elseif ('server update' === $cmdPath) {
+            $synopsis = trim($sshPrefix . ' server update | bash');
+            $formalUse = trim($sshPrefix . ' server update | bash');
+        }
+
         $tokens = array_values(array_filter(explode(' ', $cmdPath)));
         $breadcrumbs = [];
         $accum = [];

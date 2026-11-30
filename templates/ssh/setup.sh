@@ -141,8 +141,9 @@ while [ "$SIGNUP_STEP" -le 2 ]; do
                         prompt_password_with_confirm "Passphrase" PASSPHRASE
 
                         GEN_LOG=$(mktemp 2>/dev/null || echo "/tmp/gickers_keygen_$$")
+                        GEN_CMD="ssh-keygen -t $ALGO $EXTRA_ARGS -f $KEY_PATH -C $KEY_COMMENT -N ***"
                         ( ssh-keygen -t "$ALGO" $EXTRA_ARGS -f "$KEY_PATH" -C "$KEY_COMMENT" -N "$PASSPHRASE" >"$GEN_LOG" 2>&1 ) &
-                        gum_stream_spin $! "Génération de la clé SSH $ALGO..." "$GEN_LOG"
+                        gum_stream_spin $! "Génération de la clé SSH $ALGO..." "$GEN_LOG" "$GEN_CMD"
                         rm -f "$GEN_LOG" 2>/dev/null || true
 
                         if [ -z "$PASSPHRASE" ]; then
@@ -159,12 +160,13 @@ while [ "$SIGNUP_STEP" -le 2 ]; do
                             PUB_CONTENT_ESCAPED=$(printf '%s' "$PUB_CONTENT" | sed 's/[\\"]/\\&/g')
                             if [ "$ALREADY_REGISTERED" = "1" ]; then
                                 REG_PUB_LOG=$(mktemp 2>/dev/null || echo "/tmp/gickers_pubadd_$$")
+                                REG_PUB_CMD="ssh${PORT_OPT} ${USERNAME}@${HOST} pubkey add \"$PUB_CONTENT_ESCAPED\""
                                 if [ -n "$DETECTED_KEY_FILE" ]; then
                                     ( ssh${PORT_OPT} -i "$DETECTED_KEY_FILE" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "${USERNAME}@${HOST}" pubkey add "\"$PUB_CONTENT_ESCAPED\"" < /dev/null >"$REG_PUB_LOG" 2>&1 ) &
                                 else
                                     ( ssh${PORT_OPT} -o IdentitiesOnly=no -o StrictHostKeyChecking=accept-new "${USERNAME}@${HOST}" pubkey add "\"$PUB_CONTENT_ESCAPED\"" < /dev/null >"$REG_PUB_LOG" 2>&1 ) &
                                 fi
-                                gum_stream_spin $! "Autorisation de la clé publique sur votre compte ${HOST}..." "$REG_PUB_LOG" || true
+                                gum_stream_spin $! "Autorisation de la clé publique sur votre compte ${HOST}..." "$REG_PUB_LOG" "$REG_PUB_CMD" || true
                                 rm -f "$REG_PUB_LOG" 2>/dev/null || true
                             fi
                         fi
@@ -205,12 +207,13 @@ while [ "$SIGNUP_STEP" -le 2 ]; do
                     if [ "$ALREADY_REGISTERED" = "1" ]; then
                         PASTED_KEY_ESCAPED=$(printf '%s' "$PASTED_KEY" | sed 's/[\\"]/\\&/g')
                         REG_PASTE_LOG=$(mktemp 2>/dev/null || echo "/tmp/gickers_pasteadd_$$")
+                        REG_PASTE_CMD="ssh${PORT_OPT} ${USERNAME}@${HOST} pubkey add \"$PASTED_KEY_ESCAPED\""
                         if [ -n "$DETECTED_KEY_FILE" ]; then
                             ( ssh${PORT_OPT} -i "$DETECTED_KEY_FILE" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "${USERNAME}@${HOST}" pubkey add "\"$PASTED_KEY_ESCAPED\"" < /dev/null >"$REG_PASTE_LOG" 2>&1 ) &
                         else
                             ( ssh${PORT_OPT} -o IdentitiesOnly=no -o StrictHostKeyChecking=accept-new "${USERNAME}@${HOST}" pubkey add "\"$PASTED_KEY_ESCAPED\"" < /dev/null >"$REG_PASTE_LOG" 2>&1 ) &
                         fi
-                        gum_stream_spin $! "Autorisation de la clé collée sur votre compte ${HOST}..." "$REG_PASTE_LOG" || true
+                        gum_stream_spin $! "Autorisation de la clé collée sur votre compte ${HOST}..." "$REG_PASTE_LOG" "$REG_PASTE_CMD" || true
                         rm -f "$REG_PASTE_LOG" 2>/dev/null || true
                     fi
                     ;;
@@ -253,7 +256,8 @@ if [ "$ALREADY_REGISTERED" = "0" ]; then
 
         ( ssh "${REG_ARGS[@]}" < /dev/null >"$TMP_ERR" 2>&1 ) &
         REG_STATUS=0
-        gum_stream_spin $! "Enregistrement de votre compte @${USERNAME} sur ${HOST}..." "$TMP_ERR" || REG_STATUS=$?
+        REG_CMD_DISPLAY="ssh ${REG_ARGS[*]}"
+        gum_stream_spin $! "Enregistrement de votre compte @${USERNAME} sur ${HOST}..." "$TMP_ERR" "$REG_CMD_DISPLAY" || REG_STATUS=$?
 
         if [ "$REG_STATUS" -eq 0 ]; then
             REG_SUCCESS=1
@@ -547,13 +551,14 @@ ssh -O exit -o "ControlPath=~/.ssh/cm-%r@%h:%p" "$HOST" >/dev/null 2>&1 || true
 rm -f "$HOME/.ssh/cm-"*"-${HOST}:"* "$HOME/.ssh/cm-"*"@${HOST}:"* 2>/dev/null || true
 
 VERIF_LOG=$(mktemp 2>/dev/null || echo "/tmp/gickers_ssh_verif_$$")
+VERIF_CMD="ssh ${SSH_PORT_ARGS[*]} -v ${USERNAME}@${HOST} info"
 while true; do
     : > "$VERIF_LOG"
     ( ssh "${SSH_PORT_ARGS[@]}" -v "${USERNAME}@${HOST}" info >> "$VERIF_LOG" 2>&1 ) < /dev/null &
-    if gum_stream_spin $! "Vérification de la connexion vers ${HOST}..." "$VERIF_LOG"; then
+    if gum_stream_spin $! "Vérification de la connexion vers ${HOST}..." "$VERIF_LOG" "$VERIF_CMD"; then
         break
     fi
-    if handle_step_error "Vérification de la connexion vers ${HOST}" "$VERIF_LOG" "$HOME"; then
+    if handle_step_error "Vérification de la connexion vers ${HOST}" "$VERIF_LOG" "$HOME" "$VERIF_CMD"; then
         break
     fi
 done

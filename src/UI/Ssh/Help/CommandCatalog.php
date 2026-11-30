@@ -545,15 +545,18 @@ EX;
     private function signupSpec(): CommandSpec
     {
         $signupLong = <<<'DESC'
-Registers your SSH key as a new user account on gickers.sh, or configures your client OpenSSH setup (~/.ssh/config).
+Registers your SSH key as a new user account on the server, or configures your client OpenSSH setup (~/.ssh/config).
 
 Enables automatic TTY allocation (RequestTTY auto) for proper terminal width, connection multiplexing (5ms execution), and per-user key binding.
+
+Note:
+  This command generates an onboarding script and must be piped to bash (Linux/macOS) or iex (Windows PowerShell).
 
 Scope:
   Public (all SSH keys, registered or unregistered).
 
 Arguments:
-  USERNAME    Desired unique username for your account (or target account to configure).
+  USERNAME    Desired unique username for your account (optional, prompts interactively if omitted).
 
 Flags:
       --bash              force Bash installer script
@@ -566,6 +569,13 @@ DESC;
   # Unified self-service signup & client onboarding (recommended)
   {ssh} signup | bash             # Linux / macOS
   {ssh} signup | iex              # Windows (PowerShell)
+
+  # Custom handle signup
+  {ssh} signup <username> | bash  # Linux / macOS
+  {ssh} signup <username> | iex   # Windows (PowerShell)
+
+  # Shortcut: target handle in SSH connection
+  {ssh:<username>} signup | bash
 
   # Configure client for an existing user
   {ssh} setup | bash
@@ -585,8 +595,8 @@ EX;
             title: 'Sign Up',
             tier: 'read',
             description: 'Register yourself as a new user with your SSH key',
-            baseTemplate: 'signup',
-            fields: [FieldSpec::arg('username', 'Desired username', 'alice', true)],
+            baseTemplate: 'signup | bash',
+            fields: [FieldSpec::arg('username', 'Desired username', 'alice', false)],
             scope: 'global',
             order: 12,
         );
@@ -898,7 +908,7 @@ EX;
         ));
 
         $allowSignupLong = <<<'DESC'
-Gets or sets whether unknown SSH keys connecting to the server are permitted to self-register via 'ssh gickers.sh signup USERNAME'.
+Gets or sets whether unknown SSH keys connecting to the server are permitted to self-register via '{ssh} signup | bash'.
 
 Scope:
   Server Admin.

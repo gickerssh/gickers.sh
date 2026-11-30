@@ -48,23 +48,31 @@ final readonly class CaddyReverseProxyRouter implements ReverseProxyRouter
 
             $upstream = $this->resolveUpstream($domain);
             $host = $domain->domain();
+            $cleanHost = preg_replace('#^https?://#', '', trim($host));
+            $cleanHost = explode('/', (string) $cleanHost)[0];
+            $cleanHost = explode(':', $cleanHost)[0];
 
-            if ('' !== $tlsDirective) {
+            $mainHost = parse_url($this->settings->httpPublicUrl, \PHP_URL_HOST) ?: '';
+            $isSubdomainOfMain = '' !== $mainHost && ($cleanHost === $mainHost || str_ends_with($cleanHost, '.'.$mainHost));
+
+            if ('' !== $tlsDirective && $isSubdomainOfMain) {
                 $blocks[] = <<<CADDY
-                    http://{$host} {
+                    http://{$cleanHost} {
                     	encode zstd br gzip
                     	reverse_proxy {$upstream}
                     }
 
-                    https://{$host} {{$tlsDirective}
+                    https://{$cleanHost} {{$tlsDirective}
                     	encode zstd br gzip
                     	reverse_proxy {$upstream}
                     }
                     CADDY;
             } else {
-                $site = str_contains($host, '://') ? $host : 'http://'.$host;
                 $blocks[] = <<<CADDY
-                    {$site} {
+                    {$cleanHost} {
+                    	tls {
+                    		on_demand
+                    	}
                     	encode zstd br gzip
                     	reverse_proxy {$upstream}
                     }
@@ -138,11 +146,7 @@ final readonly class CaddyReverseProxyRouter implements ReverseProxyRouter
         $proc->run();
 
         if (null !== $this->caddyAdminAddr && '' !== trim($this->caddyAdminAddr) && !$proc->isSuccessful()) {
-            throw new \RuntimeException(sprintf(
-                'Failed to reload Caddy reverse proxy at %s: %s',
-                $this->caddyAdminAddr,
-                trim($proc->getErrorOutput() ?: $proc->getOutput())
-            ));
+            throw new \RuntimeException(sprintf('Failed to reload Caddy reverse proxy at %s: %s', $this->caddyAdminAddr, trim($proc->getErrorOutput() ?: $proc->getOutput())));
         }
     }
 }
