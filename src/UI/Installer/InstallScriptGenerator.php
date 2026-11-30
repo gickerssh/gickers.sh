@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\UI\Installer;
 
 use App\Shared\Infrastructure\Config\ServerSettings;
+use App\UI\Terminal\ScriptTemplateRenderer;
 use App\UI\Terminal\TerminalFormHandler;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -13,20 +14,23 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  */
 final class InstallScriptGenerator
 {
+    private readonly ScriptTemplateRenderer $renderer;
     private readonly TerminalFormHandler $terminalFormHandler;
 
     public function __construct(
-        private readonly ServerSettings $serverSettings,
+        ServerSettings $serverSettings,
         #[Autowire('%kernel.environment%')]
-        private readonly string $environment = 'prod',
+        string $environment = 'prod',
         ?TerminalFormHandler $terminalFormHandler = null,
+        ?ScriptTemplateRenderer $renderer = null,
     ) {
         $this->terminalFormHandler = $terminalFormHandler ?? new TerminalFormHandler();
+        $this->renderer = $renderer ?? new ScriptTemplateRenderer($serverSettings, $environment, $this->terminalFormHandler);
     }
 
     public function isProd(): bool
     {
-        return 'prod' === $this->environment;
+        return $this->renderer->isProd();
     }
 
     /**
@@ -34,20 +38,7 @@ final class InstallScriptGenerator
      */
     public function resolveHostAndPort(): array
     {
-        $parsed = parse_url($this->serverSettings->sshPublicUrl);
-        $host = 'gickers.sh';
-        $port = 22;
-
-        if (false !== $parsed) {
-            if (isset($parsed['host']) && '' !== trim($parsed['host'])) {
-                $host = trim($parsed['host']);
-            }
-            if (isset($parsed['port']) && (int) $parsed['port'] > 0) {
-                $port = (int) $parsed['port'];
-            }
-        }
-
-        return [$host, $port];
+        return $this->renderer->resolveHostAndPort();
     }
 
     public function renderHeaderCard(string $domain, string $appName): string
@@ -117,9 +108,7 @@ final class InstallScriptGenerator
         $headerCard = $this->renderHeaderCard($domain, $appName);
         $successCard = $this->renderSuccessCard($domain, $appName, $sshPort);
 
-        $templatePath = \dirname(__DIR__, 3) . '/templates/ssh/install.sh';
-
-        return $this->renderScript($templatePath, [
+        $replacements = [
             '__GUM_LIB__' => $this->terminalFormHandler->getBashLibrary(),
             '__MODE__' => $mode,
             '__DOMAIN__' => $domain,
@@ -151,7 +140,9 @@ final class InstallScriptGenerator
             '__HEADER_CARD__' => $headerCard,
             '__SUCCESS_CARD__' => $successCard,
             '__IS_PROD__' => $this->isProd() ? '1' : '0',
-        ]);
+        ];
+
+        return $this->renderModularScript('templates/ssh/install/bash', 'sh', 'templates/ssh/install.sh', $replacements);
     }
 
     /**
@@ -192,9 +183,7 @@ final class InstallScriptGenerator
         $headerCard = $this->renderHeaderCard($domain, $appName);
         $successCard = $this->renderSuccessCard($domain, $appName, $sshPort);
 
-        $templatePath = \dirname(__DIR__, 3) . '/templates/ssh/install.ps1';
-
-        return $this->renderScript($templatePath, [
+        $replacements = [
             '__GUM_LIB__' => $this->terminalFormHandler->getPowerShellLibrary(),
             '__MODE__' => $mode,
             '__DOMAIN__' => $domain,
@@ -226,19 +215,30 @@ final class InstallScriptGenerator
             '__HEADER_CARD__' => $headerCard,
             '__SUCCESS_CARD__' => $successCard,
             '__IS_PROD__' => $this->isProd() ? '1' : '0',
-        ]);
+        ];
+
+        return $this->renderModularScript('templates/ssh/install/ps1', 'ps1', 'templates/ssh/install.ps1', $replacements);
     }
 
     /**
      * @param array<string, string> $replacements
      */
-    private function renderScript(string $templatePath, array $replacements): string
+    private function renderModularScript(string $relativeDir, string $extension, string $fallbackRelativeFile, array $replacements): string
     {
-        $content = file_get_contents($templatePath);
-        if (false === $content) {
-            throw new \RuntimeException(sprintf('Failed to load install template file: %s', $templatePath));
+        $dirPath = \dirname(__DIR__, 3) . '/' . $relativeDir;
+        if (is_dir($dirPath)) {
+            $files = glob($dirPath . '/*.' . $extension) ?: [];
+            sort($files, \SORT_STRING);
+            if ([] !== $files) {
+                $relativeParts = array_map(
+                    static fn (string $path): string => $relativeDir . '/' . basename($path),
+                    $files,
+                );
+
+                return $this->renderer->renderParts($relativeParts, $replacements);
+            }
         }
 
-        return strtr($content, $replacements);
+        return $this->renderer->renderFile($fallbackRelativeFile, $replacements);
     }
 }

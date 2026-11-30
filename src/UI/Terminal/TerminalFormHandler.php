@@ -23,13 +23,12 @@ final class TerminalFormHandler
             return $this->cachedBashLib;
         }
 
-        $path = \dirname(__DIR__, 3) . '/templates/ssh/lib/gum_lib.sh';
-        $content = file_get_contents($path);
-        if (false === $content) {
-            throw new \RuntimeException(sprintf('Failed to load Gum Bash library from %s', $path));
-        }
-
-        return $this->cachedBashLib = $content;
+        return $this->cachedBashLib = $this->loadLibrary(
+            \dirname(__DIR__, 3) . '/templates/ssh/lib/gum',
+            'sh',
+            \dirname(__DIR__, 3) . '/templates/ssh/lib/gum_lib.sh',
+            'Gum Bash library',
+        );
     }
 
     public function getPowerShellLibrary(): string
@@ -38,13 +37,41 @@ final class TerminalFormHandler
             return $this->cachedPsLib;
         }
 
-        $path = \dirname(__DIR__, 3) . '/templates/ssh/lib/gum_lib.ps1';
-        $content = file_get_contents($path);
-        if (false === $content) {
-            throw new \RuntimeException(sprintf('Failed to load Gum PowerShell library from %s', $path));
-        }
+        $content = $this->loadLibrary(
+            \dirname(__DIR__, 3) . '/templates/ssh/lib/gum_ps1',
+            'ps1',
+            \dirname(__DIR__, 3) . '/templates/ssh/lib/gum_lib.ps1',
+            'Gum PowerShell library',
+        );
 
         return $this->cachedPsLib = (string) preg_replace('/^\xEF\xBB\xBF/', '', $content);
+    }
+
+    private function loadLibrary(string $dirPath, string $extension, string $fallbackFile, string $label): string
+    {
+        if (is_dir($dirPath)) {
+            $files = glob($dirPath . '/*.' . $extension) ?: [];
+            sort($files, \SORT_STRING);
+            if ([] !== $files) {
+                $parts = [];
+                foreach ($files as $file) {
+                    $chunk = file_get_contents($file);
+                    if (false === $chunk) {
+                        throw new \RuntimeException(sprintf('Failed to load %s part from %s', $label, $file));
+                    }
+                    $parts[] = rtrim($chunk, "\r\n");
+                }
+
+                return implode("\n\n", $parts) . "\n";
+            }
+        }
+
+        $content = file_get_contents($fallbackFile);
+        if (false === $content) {
+            throw new \RuntimeException(sprintf('Failed to load %s from %s', $label, $fallbackFile));
+        }
+
+        return $content;
     }
 
     public function renderHeaderCard(
@@ -147,14 +174,14 @@ HTML;
         return $intPort;
     }
 
-    public static function validatePath(?string $path): ?string
+    public static function validatePath(?string $path, int $maxLength = 512): ?string
     {
         if (null === $path || '' === trim($path)) {
             return null;
         }
 
         $trimmed = trim($path);
-        if (str_starts_with($trimmed, '-') || 1 !== preg_match('/^[a-zA-Z0-9_.\/~:\\\\-]{1,512}$/', $trimmed)) {
+        if (str_starts_with($trimmed, '-') || 1 !== preg_match('/^[a-zA-Z0-9_.\/~:\\\\-]{1,' . $maxLength . '}$/', $trimmed)) {
             throw new InvalidInput('Invalid path: contains forbidden characters.');
         }
 

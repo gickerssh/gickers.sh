@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\UI\Ssh\Setup;
 
-use App\Identity\Domain\Model\User;
-use App\Shared\Domain\Exception\InvalidInput;
 use App\Shared\Infrastructure\Config\ServerSettings;
+use App\UI\Terminal\ScriptTemplateRenderer;
 use App\UI\Terminal\TerminalFormHandler;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Termstrap\Termstrap;
@@ -16,20 +15,23 @@ use Termstrap\Termstrap;
  */
 final class SetupScriptGenerator
 {
+    private readonly ScriptTemplateRenderer $renderer;
     private readonly TerminalFormHandler $terminalFormHandler;
 
     public function __construct(
-        private readonly ServerSettings $serverSettings,
+        ServerSettings $serverSettings,
         #[Autowire('%kernel.environment%')]
-        private readonly string $environment = 'prod',
+        string $environment = 'prod',
         ?TerminalFormHandler $terminalFormHandler = null,
+        ?ScriptTemplateRenderer $renderer = null,
     ) {
         $this->terminalFormHandler = $terminalFormHandler ?? new TerminalFormHandler();
+        $this->renderer = $renderer ?? new ScriptTemplateRenderer($serverSettings, $environment, $this->terminalFormHandler);
     }
 
     public function isProd(): bool
     {
-        return 'prod' === $this->environment;
+        return $this->renderer->isProd();
     }
 
     /**
@@ -37,20 +39,7 @@ final class SetupScriptGenerator
      */
     public function resolveHostAndPort(): array
     {
-        $parsed = parse_url($this->serverSettings->sshPublicUrl);
-        $host = 'gickers.sh';
-        $port = 22;
-
-        if (false !== $parsed) {
-            if (isset($parsed['host']) && '' !== trim($parsed['host'])) {
-                $host = trim($parsed['host']);
-            }
-            if (isset($parsed['port']) && (int) $parsed['port'] > 0) {
-                $port = (int) $parsed['port'];
-            }
-        }
-
-        return [$host, $port];
+        return $this->renderer->resolveHostAndPort();
     }
 
     public function renderHeaderCard(string $username, string $host, bool $isSignup = false): string
@@ -158,9 +147,7 @@ CONF;
         $headerCard = $this->renderHeaderCard($username, $host, $isSignup);
         $successCard = $this->renderSuccessCard($username, $host);
 
-        $templatePath = \dirname(__DIR__, 4) . '/templates/ssh/setup.sh';
-
-        return $this->renderScript($templatePath, [
+        return $this->renderer->renderFile('templates/ssh/setup.sh', [
             '__GUM_LIB__' => $this->terminalFormHandler->getBashLibrary(),
             '__HOST__' => $host,
             '__PORT__' => (string) $port,
@@ -205,9 +192,7 @@ CONF;
         $headerCard = $this->renderHeaderCard($username, $host, $isSignup);
         $successCard = $this->renderSuccessCard($username, $host);
 
-        $templatePath = \dirname(__DIR__, 4) . '/templates/ssh/setup.ps1';
-
-        return $this->renderScript($templatePath, [
+        return $this->renderer->renderFile('templates/ssh/setup.ps1', [
             '__GUM_LIB__' => $this->terminalFormHandler->getPowerShellLibrary(),
             '__HOST__' => $host,
             '__PORT__' => (string) $port,
@@ -229,83 +214,26 @@ CONF;
 
     public static function validateUsername(string $username, bool $allowEmpty = false): string
     {
-        $trimmed = trim($username);
-        if ('' === $trimmed) {
-            if ($allowEmpty) {
-                return '';
-            }
-            throw new InvalidInput('Username cannot be empty.');
-        }
-
-        if (1 !== preg_match('/^[a-zA-Z0-9._-]{1,64}$/', $trimmed)) {
-            throw new InvalidInput('Invalid username: only letters, numbers, dots, hyphens, and underscores are allowed.');
-        }
-
-        return User::normalizeUsername($trimmed);
+        return TerminalFormHandler::validateUsername($username, $allowEmpty);
     }
 
     public static function validateHost(string $host): string
     {
-        $trimmed = trim($host);
-        if ('' === $trimmed || 1 !== preg_match('/^[a-zA-Z0-9._:-]{1,253}$/', $trimmed)) {
-            throw new InvalidInput('Invalid SSH host configuration.');
-        }
-
-        return $trimmed;
+        return TerminalFormHandler::validateHost($host);
     }
 
     public static function validateKeyPath(?string $keyPath): ?string
     {
-        if (null === $keyPath || '' === trim($keyPath)) {
-            return null;
-        }
-
-        $trimmed = trim($keyPath);
-        if (str_starts_with($trimmed, '-') || 1 !== preg_match('/^[a-zA-Z0-9_.\/~:\\\\-]{1,256}$/', $trimmed)) {
-            throw new InvalidInput('Invalid --key-path: contains forbidden characters.');
-        }
-
-        return $trimmed;
+        return TerminalFormHandler::validatePath($keyPath, 256);
     }
 
     private static function validateKeyData(string $keyData): string
     {
-        $trimmed = trim($keyData);
-        if ('' === $trimmed) {
-            return '';
-        }
-
-        if (1 !== preg_match('/^[A-Za-z0-9+\/=]{1,16384}$/', $trimmed)) {
-            throw new InvalidInput('Invalid SSH public key data.');
-        }
-
-        return $trimmed;
+        return TerminalFormHandler::validateKeyData($keyData);
     }
 
     private static function validateFingerprint(?string $fingerprint): string
     {
-        if (null === $fingerprint || '' === trim($fingerprint)) {
-            return '';
-        }
-
-        $trimmed = trim($fingerprint);
-        if (1 !== preg_match('/^(?:SHA256:[A-Za-z0-9+\/=]+|MD5:[0-9a-fA-F:]+)$/', $trimmed)) {
-            throw new InvalidInput('Invalid SSH public key fingerprint.');
-        }
-
-        return $trimmed;
-    }
-
-    /**
-     * @param array<string, string> $replacements
-     */
-    private function renderScript(string $templatePath, array $replacements): string
-    {
-        $content = file_get_contents($templatePath);
-        if (false === $content) {
-            throw new \RuntimeException(sprintf('Failed to load setup template file: %s', $templatePath));
-        }
-
-        return strtr($content, $replacements);
+        return TerminalFormHandler::validateFingerprint($fingerprint);
     }
 }
