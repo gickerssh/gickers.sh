@@ -119,7 +119,7 @@ if (-not [string]::IsNullOrEmpty($installDir)) { $candidatePaths.Add($installDir
 $candidatePaths.Add((Get-Location).Path)
 $candidatePaths.Add((Join-Path $HOME "gickers.sh"))
 $candidatePaths.Add("C:\gickers")
-$candidatePaths.Add("C:\codes.sh")
+$candidatePaths.Add("C:\gickers.sh")
 
 # Détection Docker Compose via labels de conteneurs et images officielles
 if ($dockerInstalled -eq 1) {

@@ -3474,7 +3474,6 @@ EOF
             if [ ! -x bin/gickers-ssh ]; then
                 ( cd cmd/gickers-ssh && go build -o ../../bin/gickers-ssh . >> "$deploy_log" 2>&1 )
             fi
-            ln -sf gickers-ssh bin/codes-ssh 2>/dev/null || true
         ) < /dev/null &
         if ! gum_spin $! "Compilation du gateway gickers-ssh et installation Composer..."; then
             printf "
