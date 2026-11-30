@@ -717,6 +717,16 @@ if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace(($dockerVerOut | 
     $dockerInstalled = 1
 }
 
+# Auto-detect Windows Package Manager (winget, choco, scoop)
+$winPkgMgr = "unknown"
+if (Get-Command winget -ErrorAction SilentlyContinue) {
+    $winPkgMgr = "winget"
+} elseif (Get-Command choco -ErrorAction SilentlyContinue) {
+    $winPkgMgr = "choco"
+} elseif (Get-Command scoop -ErrorAction SilentlyContinue) {
+    $winPkgMgr = "scoop"
+}
+
 # Auto-detect existing Admin SSH key
 if ([string]::IsNullOrEmpty($adminSshKey)) {
     $edKey = Join-Path $HOME ".ssh\id_ed25519.pub"
@@ -939,15 +949,37 @@ if (-not $nonInteractive) {
     if ($dockerInstalled -eq 1) {
         Write-Host "  $escGreen✔$escReset $escBold${escWhite}Docker Desktop / Engine déjà installé et actif.$escReset"
     } else {
+        $installAutoLabel = switch ($winPkgMgr) {
+            "winget" { "[Auto-Install] Installer Docker Desktop via winget (Recommandé)" }
+            "choco"  { "[Auto-Install] Installer Docker Desktop via Chocolatey (Recommandé)" }
+            "scoop"  { "[Auto-Install] Installer Docker Desktop via Scoop (Recommandé)" }
+            default  { "[Auto-Install] Télécharger et installer Docker Desktop" }
+        }
         $dockerOpts = @(
-            "[Afficher les commandes] Télécharger et installer Docker Desktop pour Windows",
+            $installAutoLabel,
+            "[Afficher les commandes] Voir les commandes d'installation (winget, choco, scoop)",
             "[Ignorer cette étape] J'installerai Docker plus tard manuellement"
         )
         $dockerChoice = Gum-Choose -Title "Docker non détecté sur cette machine" -Options $dockerOpts
         if ($dockerChoice -eq 0) {
-            Write-Host "`n  $escBold${escCyan}Installation manuelle recommandée de Docker Desktop :$escReset"
-            Write-Host "    $escGold winget install -e --id Docker.DockerDesktop $escReset"
-            Write-Host "    ou téléchargez l'installateur depuis : https://www.docker.com/products/docker-desktop/`n"
+            Run-LoggedStep -StepLabel "Installation automatique de Docker Desktop" -LogFile (Join-Path $env:TEMP "gickers_win_docker.log") -WorkDir $installDir -CommandBlock {
+                if ($winPkgMgr -eq "winget") {
+                    winget install -e --id Docker.DockerDesktop --accept-package-agreements --accept-source-agreements --silent
+                } elseif ($winPkgMgr -eq "choco") {
+                    choco install -y docker-desktop
+                } elseif ($winPkgMgr -eq "scoop") {
+                    scoop bucket add extras 2>$null
+                    scoop install docker-desktop
+                } else {
+                    Write-Host "Aucun gestionnaire (winget/choco/scoop) détecté. Veuillez installer Docker Desktop manuellement."
+                }
+            }
+        } elseif ($dockerChoice -eq 1) {
+            Write-Host "`n  $escBold${escCyan}Commandes d'installation selon votre gestionnaire préféré :$escReset"
+            Write-Host "    $escGold• winget :  winget install -e --id Docker.DockerDesktop$escReset"
+            Write-Host "    $escGold• choco  :  choco install -y docker-desktop$escReset"
+            Write-Host "    $escGold• scoop  :  scoop bucket add extras && scoop install docker-desktop$escReset"
+            Write-Host "    ou téléchargez l'installateur officiel : https://www.docker.com/products/docker-desktop/`n"
         }
     }
 
@@ -1100,7 +1132,18 @@ if (Test-Path ".git") {
 } elseif (-not (Test-Path "compose.yaml")) {
     Run-LoggedStep -StepLabel "Téléchargement du projet gickers.sh" -LogFile $deployLog -WorkDir $installDir -CommandBlock {
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-            throw "Git n'est pas installé ou introuvable dans le PATH système."
+            Write-Host "  $escPink!$escReset ${escBold}Git n'est pas installé. Tentative d'installation automatique...$escReset"
+            if ($winPkgMgr -eq "winget") {
+                winget install -e --id Git.Git --accept-package-agreements --accept-source-agreements --silent
+            } elseif ($winPkgMgr -eq "choco") {
+                choco install -y git
+            } elseif ($winPkgMgr -eq "scoop") {
+                scoop install git
+            }
+            $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+            if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+                throw "Git n'est pas installé ou introuvable dans le PATH système. Installez Git via winget, choco ou scoop."
+            }
         }
         git config --global --add safe.directory $installDir
         if (Test-Path ".git") {

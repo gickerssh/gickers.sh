@@ -1305,8 +1305,22 @@ elif command -v apk >/dev/null 2>&1; then
     PKG_MGR="apk"
 elif command -v dnf >/dev/null 2>&1; then
     PKG_MGR="dnf"
+elif command -v yum >/dev/null 2>&1; then
+    PKG_MGR="yum"
 elif command -v pacman >/dev/null 2>&1; then
     PKG_MGR="pacman"
+elif command -v zypper >/dev/null 2>&1; then
+    PKG_MGR="zypper"
+elif command -v brew >/dev/null 2>&1; then
+    PKG_MGR="brew"
+elif [ "$(uname -s 2>/dev/null)" = "Darwin" ]; then
+    if [ -x /opt/homebrew/bin/brew ]; then
+        eval "$(/opt/homebrew/bin/brew shellenv)"
+        PKG_MGR="brew"
+    elif [ -x /usr/local/bin/brew ]; then
+        eval "$(/usr/local/bin/brew shellenv)"
+        PKG_MGR="brew"
+    fi
 fi
 
 INIT_SYSTEM="unknown"
@@ -1314,6 +1328,8 @@ if [ -d /run/systemd/system ] || command -v systemctl >/dev/null 2>&1; then
     INIT_SYSTEM="systemd"
 elif [ -f /sbin/openrc-run ] || command -v rc-service >/dev/null 2>&1; then
     INIT_SYSTEM="openrc"
+elif [ "$(uname -s 2>/dev/null)" = "Darwin" ]; then
+    INIT_SYSTEM="launchd"
 fi
 
 # Package Name Resolver per Package Manager
@@ -1335,7 +1351,7 @@ pkg_resolve() {
                 *)               echo "$generic_pkg" ;;
             esac
             ;;
-        dnf)
+        dnf|yum)
             case "$generic_pkg" in
                 docker)          echo "docker-ce docker-ce-cli containerd.io docker-compose-plugin" ;;
                 base-prereqs)    echo "ca-certificates curl gnupg2 git git-lfs jq" ;;
@@ -1346,6 +1362,26 @@ pkg_resolve() {
             case "$generic_pkg" in
                 docker)          echo "docker docker-compose" ;;
                 base-prereqs)    echo "ca-certificates curl gnupg git git-lfs jq ufw" ;;
+                *)               echo "$generic_pkg" ;;
+            esac
+            ;;
+        zypper)
+            case "$generic_pkg" in
+                docker)          echo "docker docker-compose" ;;
+                base-prereqs)    echo "ca-certificates curl gpg2 git git-lfs jq" ;;
+                *)               echo "$generic_pkg" ;;
+            esac
+            ;;
+        brew)
+            case "$generic_pkg" in
+                docker)
+                    if [ "$OS_NAME" = "darwin" ]; then
+                        echo "--cask docker"
+                    else
+                        echo "docker docker-compose"
+                    fi
+                    ;;
+                base-prereqs)    echo "git git-lfs jq curl openssl" ;;
                 *)               echo "$generic_pkg" ;;
             esac
             ;;
@@ -1360,7 +1396,10 @@ pkg_update_cmd() {
         apt)    echo "apt-get update -y" ;;
         apk)    echo "apk update" ;;
         dnf)    echo "dnf check-update -y" ;;
+        yum)    echo "yum check-update -y" ;;
         pacman) echo "pacman -Sy" ;;
+        zypper) echo "zypper refresh -y" ;;
+        brew)   echo "brew update" ;;
         *)      echo "true" ;;
     esac
 }
@@ -1375,7 +1414,10 @@ pkg_install_cmd() {
         apt)    echo "apt-get install -y --no-install-recommends ${resolved[*]}" ;;
         apk)    echo "apk add --no-cache ${resolved[*]}" ;;
         dnf)    echo "dnf install -y ${resolved[*]}" ;;
+        yum)    echo "yum install -y ${resolved[*]}" ;;
         pacman) echo "pacman -S --noconfirm ${resolved[*]}" ;;
+        zypper) echo "zypper install -y ${resolved[*]}" ;;
+        brew)   echo "brew install ${resolved[*]}" ;;
         *)      echo "true" ;;
     esac
 }
@@ -1510,8 +1552,10 @@ run_system_only() {
 if id -u "$SYSTEM_USER" >/dev/null 2>&1; then
     if [ "$PKG_MGR" = "apk" ]; then
         $EXEC_SUDO addgroup "$SYSTEM_USER" docker 2>/dev/null || true
-    else
+    elif command -v usermod >/dev/null 2>&1; then
         $EXEC_SUDO usermod -aG docker "$SYSTEM_USER" 2>/dev/null || true
+    elif [ "$OS_NAME" = "darwin" ]; then
+        $EXEC_SUDO dseditgroup -o edit -a "$SYSTEM_USER" -t user docker 2>/dev/null || true
     fi
 fi
 
@@ -1533,9 +1577,32 @@ if ! command -v docker >/dev/null 2>&1; then
                     $EXEC_SUDO dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin git git-lfs jq curl ca-certificates
                     $EXEC_SUDO systemctl enable --now docker
                     ;;
+                yum)
+                    $EXEC_SUDO yum install -y yum-utils
+                    $EXEC_SUDO yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo || true
+                    $EXEC_SUDO yum install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin git git-lfs jq curl ca-certificates
+                    $EXEC_SUDO systemctl enable --now docker
+                    ;;
                 pacman)
                     $EXEC_SUDO pacman -Sy --noconfirm docker docker-compose git git-lfs curl jq ufw
                     $EXEC_SUDO systemctl enable --now docker
+                    ;;
+                zypper)
+                    $EXEC_SUDO zypper refresh -y || true
+                    $EXEC_SUDO zypper install -y ca-certificates curl gpg2 git git-lfs jq docker docker-compose
+                    $EXEC_SUDO systemctl enable --now docker
+                    ;;
+                brew)
+                    brew update || true
+                    brew install git git-lfs jq curl openssl || true
+                    if ! command -v docker >/dev/null 2>&1; then
+                        if [ '$OS_NAME' = 'darwin' ]; then
+                            brew install --cask docker || brew install colima docker docker-compose
+                            open -a Docker 2>/dev/null || true
+                        else
+                            brew install docker docker-compose
+                        fi
+                    fi
                     ;;
                 *)
                     if [ -d /etc/apt ]; then
@@ -2270,11 +2337,38 @@ usermod -aG docker $USER
 EOF
 )
             ;;
+        yum)
+            CMDS_DOCKER=$(cat << 'EOF'
+yum install -y yum-utils
+yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+yum install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin git git-lfs jq curl ca-certificates
+systemctl enable --now docker
+usermod -aG docker $USER
+EOF
+)
+            ;;
         pacman)
             CMDS_DOCKER=$(cat << 'EOF'
 pacman -Sy --noconfirm docker docker-compose git git-lfs curl jq ufw
 systemctl enable --now docker
 usermod -aG docker $USER
+EOF
+)
+            ;;
+        zypper)
+            CMDS_DOCKER=$(cat << 'EOF'
+zypper refresh -y
+zypper install -y ca-certificates curl gpg2 git git-lfs jq docker docker-compose
+systemctl enable --now docker
+usermod -aG docker $USER
+EOF
+)
+            ;;
+        brew)
+            CMDS_DOCKER=$(cat << 'EOF'
+brew update
+brew install git git-lfs jq curl openssl
+brew install --cask docker || brew install colima docker docker-compose
 EOF
 )
             ;;
@@ -2908,9 +3002,32 @@ if [ "$STEP_DOCKER" = "auto" ] && [ -n "$EXEC_SUDO" -o "$IS_ROOT" -eq 1 ]; then
                     $EXEC_SUDO dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin git git-lfs jq curl ca-certificates
                     $EXEC_SUDO systemctl enable --now docker
                     ;;
+                yum)
+                    $EXEC_SUDO yum install -y yum-utils
+                    $EXEC_SUDO yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo || true
+                    $EXEC_SUDO yum install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin git git-lfs jq curl ca-certificates
+                    $EXEC_SUDO systemctl enable --now docker
+                    ;;
                 pacman)
                     $EXEC_SUDO pacman -Sy --noconfirm docker docker-compose git git-lfs curl jq ufw
                     $EXEC_SUDO systemctl enable --now docker
+                    ;;
+                zypper)
+                    $EXEC_SUDO zypper refresh -y || true
+                    $EXEC_SUDO zypper install -y ca-certificates curl gpg2 git git-lfs jq docker docker-compose
+                    $EXEC_SUDO systemctl enable --now docker
+                    ;;
+                brew)
+                    brew update || true
+                    brew install git git-lfs jq curl openssl || true
+                    if ! command -v docker >/dev/null 2>&1; then
+                        if [ '$OS_NAME' = 'darwin' ]; then
+                            brew install --cask docker || brew install colima docker docker-compose
+                            open -a Docker 2>/dev/null || true
+                        else
+                            brew install docker docker-compose
+                        fi
+                    fi
                     ;;
                 *)
                     if command -v apt-get >/dev/null 2>&1; then
@@ -2943,8 +3060,10 @@ if [ "$STEP_DOCKER" = "auto" ] && [ -n "$EXEC_SUDO" -o "$IS_ROOT" -eq 1 ]; then
     if [ "$SYSTEM_USER" != "root" ] && id -u "$SYSTEM_USER" >/dev/null 2>&1; then
         if [ "$PKG_MGR" = "apk" ]; then
             $EXEC_SUDO addgroup "$SYSTEM_USER" docker 2>/dev/null || true
-        else
+        elif command -v usermod >/dev/null 2>&1; then
             $EXEC_SUDO usermod -aG docker "$SYSTEM_USER" 2>/dev/null || true
+        elif [ "$OS_NAME" = "darwin" ]; then
+            $EXEC_SUDO dseditgroup -o edit -a "$SYSTEM_USER" -t user docker 2>/dev/null || true
         fi
     fi
     if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
