@@ -29,18 +29,18 @@ import (
 
 func init() {
 	extraAllowedBaseEnv = map[string]bool{
-		"GO_CODES_SSH_TEST_HELPER": true,
-		"HELPER_MODE":              true,
-		"HELPER_MARKER":            true,
-		"HELPER_STDERR":            true,
-		"HELPER_EXIT_CODE":         true,
+		"GO_GICKERS_SSH_TEST_HELPER": true,
+		"HELPER_MODE":                true,
+		"HELPER_MARKER":              true,
+		"HELPER_STDERR":              true,
+		"HELPER_EXIT_CODE":           true,
 	}
 }
 
 // TestMain lets the test binary double as a fast mock `php` executable when
-// GO_CODES_SSH_TEST_HELPER=1, avoiding slow external shells or PHP boots in Go unit tests.
+// GO_GICKERS_SSH_TEST_HELPER=1, avoiding slow external shells or PHP boots in Go unit tests.
 func TestMain(m *testing.M) {
-	if os.Getenv("GO_CODES_SSH_TEST_HELPER") == "1" {
+	if os.Getenv("GO_GICKERS_SSH_TEST_HELPER") == "1" {
 		runHelperProcess()
 		return
 	}
@@ -113,9 +113,9 @@ func runHelperProcess() {
 		if stderrMsg := os.Getenv("HELPER_STDERR"); stderrMsg != "" {
 			fmt.Fprint(os.Stderr, stderrMsg)
 		}
-		if codeStr := os.Getenv("HELPER_EXIT_CODE"); codeStr != "" {
+		if exitCodeStr := os.Getenv("HELPER_EXIT_CODE"); exitCodeStr != "" {
 			var code int
-			_, _ = fmt.Sscanf(codeStr, "%d", &code)
+			_, _ = fmt.Sscanf(exitCodeStr, "%d", &code)
 			os.Exit(code)
 		}
 		os.Exit(0)
@@ -162,7 +162,7 @@ func startTestServer(t *testing.T, extraEnv ...string) (string, ssh.PublicKey, c
 		t.Fatalf("os.Executable: %v", err)
 	}
 
-	t.Setenv("GO_CODES_SSH_TEST_HELPER", "1")
+	t.Setenv("GO_GICKERS_SSH_TEST_HELPER", "1")
 	for _, kv := range extraEnv {
 		k, v, _ := strings.Cut(kv, "=")
 		t.Setenv(k, v)
@@ -688,7 +688,7 @@ func TestSessionConcurrencyLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("os.Executable: %v", err)
 	}
-	t.Setenv("GO_CODES_SSH_TEST_HELPER", "1")
+	t.Setenv("GO_GICKERS_SSH_TEST_HELPER", "1")
 	t.Setenv("HELPER_MODE", "sleep")
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -773,7 +773,6 @@ func TestBuildChildEnvAllowlistAndStripsSensitiveVars(t *testing.T) {
 		"PATH=/usr/bin",
 		"APP_ENV=prod",
 		"SOFT_SERVE_DATA_PATH=/app/.data",
-		"CODES_TOKEN=ss_leaked_token",
 		"GICKERS_TOKEN=ss_leaked_token",
 		"SSH_TOKEN=ss_leaked_ssh_token",
 		"SSH_PIPED=1",
@@ -786,7 +785,7 @@ func TestBuildChildEnvAllowlistAndStripsSensitiveVars(t *testing.T) {
 	sessionEnv := map[string]string{
 		"TERM":           "xterm-256color",
 		"LC_CUSTOM_EVIL": "bad",
-		"CODES_TOKEN":    "ss_from_client",
+		"GICKERS_TOKEN":  "ss_from_client",
 	}
 	remoteAddr, _ := net.ResolveTCPAddr("tcp", "10.0.0.1:54321")
 	localAddr, _ := net.ResolveTCPAddr("tcp", "10.0.0.2:2223")
@@ -800,7 +799,7 @@ func TestBuildChildEnvAllowlistAndStripsSensitiveVars(t *testing.T) {
 		}
 	}
 
-	for _, forbidden := range []string{"CODES_TOKEN", "GICKERS_TOKEN", "SSH_TOKEN", "SSH_PIPED", "SSH_CLIENT_OS", "SSH_CLIENT_COLORTERM", "AWS_SECRET_ACCESS_KEY", "RANDOM_HOST_SECRET", "LC_CUSTOM_EVIL"} {
+	for _, forbidden := range []string{"GICKERS_TOKEN", "SSH_TOKEN", "SSH_PIPED", "SSH_CLIENT_OS", "SSH_CLIENT_COLORTERM", "AWS_SECRET_ACCESS_KEY", "RANDOM_HOST_SECRET", "LC_CUSTOM_EVIL"} {
 		if v, exists := envMap[forbidden]; exists {
 			t.Errorf("expected %s to be stripped, got %q", forbidden, v)
 		}

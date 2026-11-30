@@ -19,7 +19,7 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * Handles web logout via click: invalidates the user's web session on the server
  * (bumping web_token_version, identical to `web logout`), clears the
- * `codes_session` cookie, and redirects to the home page.
+ * `gickers_session` cookie, and redirects to the home page.
  */
 final readonly class WebLogoutController
 {

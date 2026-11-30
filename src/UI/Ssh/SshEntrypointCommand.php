@@ -380,7 +380,7 @@ final class SshEntrypointCommand extends Command
 
         $sshCommand = Help\HelpRenderer::sshCommandFromPublicUrl($this->serverSettings->sshPublicUrl, $targetUsername);
 
-        return $this->helpRenderer->render($node, $sshCommand, $decorated, $this->serverSettings->httpPublicUrl);
+        return $this->helpRenderer->render($node, $sshCommand, $decorated, $this->serverSettings->httpPublicUrl, $targetUsername);
     }
 
     /**
@@ -734,7 +734,7 @@ final class SshEntrypointCommand extends Command
             return [$commandLine, trim($tokenOpt)];
         }
 
-        $envToken = getenv('GICKERS_TOKEN') ?: ($_SERVER['GICKERS_TOKEN'] ?? (getenv('CODES_TOKEN') ?: ($_SERVER['CODES_TOKEN'] ?? (getenv('SSH_TOKEN') ?: ($_SERVER['SSH_TOKEN'] ?? '')))));
+        $envToken = getenv('GICKERS_TOKEN') ?: ($_SERVER['GICKERS_TOKEN'] ?? (getenv('SSH_TOKEN') ?: ($_SERVER['SSH_TOKEN'] ?? '')));
         if (is_string($envToken) && '' !== trim($envToken)) {
             return [$commandLine, trim($envToken)];
         }
@@ -773,14 +773,14 @@ final class SshEntrypointCommand extends Command
         $userOpt = $input->getOption('user');
         if (is_string($userOpt) && '' !== trim($userOpt)) {
             $u = trim($userOpt);
-            if (!in_array($u, ['git', 'gickers', 'codes'], true)) {
+            if (!in_array($u, ['git', 'gickers'], true)) {
                 return $u;
             }
         }
         $envUser = getenv('SSH_USER') ?: ($_SERVER['SSH_USER'] ?? '');
         if (is_string($envUser) && '' !== trim($envUser)) {
             $u = trim($envUser);
-            if (!in_array($u, ['git', 'gickers', 'codes'], true)) {
+            if (!in_array($u, ['git', 'gickers'], true)) {
                 return $u;
             }
         }

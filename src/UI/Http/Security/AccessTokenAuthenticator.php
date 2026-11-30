@@ -236,13 +236,13 @@ final class AccessTokenAuthenticator extends AbstractAuthenticator
     }
 
     /**
-     * Authenticate the `codes_session` cookie minted by the `web login` flow,
+     * Authenticate the `gickers_session` cookie minted by the `web login` flow,
      * rejecting it when the user's web_token_version has since been bumped
      * (i.e. after `web logout`).
      */
     private function authenticateSessionCookie(Request $request): Passport
     {
-        $cookie = $request->cookies->get(WebSessionTokens::COOKIE_NAME) ?? $request->cookies->get('codes_session');
+        $cookie = $request->cookies->get(WebSessionTokens::COOKIE_NAME);
         $session = \is_string($cookie) && '' !== $cookie ? $this->webSessionTokens->verifySession($cookie) : null;
 
         if (null !== $session) {

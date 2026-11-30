@@ -15,7 +15,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * `web logout`: revokes every outstanding browser session by bumping the caller's
- * web_token_version, which invalidates all previously issued `codes_session` cookies.
+ * web_token_version, which invalidates all previously issued `gickers_session` cookies.
  */
 final class WebLogoutCommand extends AbstractSshCommand
 {

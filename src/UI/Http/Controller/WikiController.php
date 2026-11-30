@@ -89,7 +89,7 @@ final readonly class WikiController
             }
         }
 
-        $interpolatedContent = null !== $activePage ? $this->interpolator->interpolate($activePage->content(), $host, $sshPrefix, $port) : null;
+        $interpolatedContent = null !== $activePage ? $this->interpolator->interpolate($activePage->content(), $host, $sshPrefix, $port, $user?->username()) : null;
         $renderedHtml = null !== $interpolatedContent ? $this->readmeRenderer->render($interpolatedContent) : null;
 
         return $this->htmlResponse($this->twig->render('wiki/index.html.twig', [
@@ -264,7 +264,7 @@ final readonly class WikiController
         $allPages = $this->wikiQuery->all();
         $grouped = $this->wikiQuery->groupedByCategory();
 
-        $interpolatedContent = $this->interpolator->interpolate($page->content(), $host, $sshPrefix, $port);
+        $interpolatedContent = $this->interpolator->interpolate($page->content(), $host, $sshPrefix, $port, $user?->username());
         $renderedHtml = $this->readmeRenderer->render($interpolatedContent);
 
         $prevPage = null;
@@ -306,7 +306,7 @@ final readonly class WikiController
 
     private function csrfToken(User $user, Request $request): string
     {
-        $material = (string) ($request->cookies->get('gickers_session') ?? $request->cookies->get('codes_session', (string) $request->headers->get('Authorization', '')));
+        $material = (string) ($request->cookies->get('gickers_session') ?? (string) $request->headers->get('Authorization', ''));
 
         return hash_hmac('sha256', 'wiki-admin:'.$user->id().':'.$user->webTokenVersion().':'.$material, $this->appSecret);
     }

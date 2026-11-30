@@ -20,7 +20,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * The SSH key already authenticated the user, so no password is involved: we sign
  * a single-purpose login ticket and print the URL to open. Visiting it sets the
- * long-lived `codes_session` cookie, after which repository pages expose the full
+ * long-lived `gickers_session` cookie, after which repository pages expose the full
  * command palette the user is authorized for.
  */
 final class WebLoginCommand extends AbstractSshCommand

@@ -74,7 +74,7 @@ final readonly class WebSessionTokens
     }
 
     /**
-     * Mint the long-lived session token stored in the `codes_session` cookie.
+     * Mint the long-lived session token stored in the `gickers_session` cookie.
      */
     public function issueSession(User $user): string
     {

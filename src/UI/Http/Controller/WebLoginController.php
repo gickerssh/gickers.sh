@@ -14,7 +14,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * Redeems the magic link printed by `web login`: validates the single-purpose
- * login ticket, issues the long-lived `codes_session` cookie, and redirects to
+ * login ticket, issues the long-lived `gickers_session` cookie, and redirects to
  * the "My Repositories" dashboard. The browser is now authenticated for every
  * page view without ever changing a repository URL.
  */

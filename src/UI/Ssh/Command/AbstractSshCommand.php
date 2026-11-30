@@ -200,7 +200,7 @@ abstract class AbstractSshCommand extends Command
             }
         }
 
-        // 1. Explicit COLUMNS environment variable (set by codes-ssh when PTY is allocated or by client via SendEnv)
+        // 1. Explicit COLUMNS environment variable (set by gickers-ssh when PTY is allocated or by client via SendEnv)
         $envColsRaw = getenv('COLUMNS') ?: ($_SERVER['COLUMNS'] ?? ($_ENV['COLUMNS'] ?? null));
         $envCols = is_numeric($envColsRaw) ? (int) $envColsRaw : 0;
         if ($envCols > 0) {
