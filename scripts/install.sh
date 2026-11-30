@@ -1527,8 +1527,8 @@ if ! command -v docker >/dev/null 2>&1; then
                     ;;
                 *)
                     if [ -d /etc/apt ]; then
-                        if [ -f /etc/apt/sources.list.d/docker.list ] && [ ! -f /etc/apt/keyrings/docker.gpg ]; then
-                            $EXEC_SUDO rm -f /etc/apt/sources.list.d/docker.list
+                        if [ ! -f /etc/apt/keyrings/docker.gpg ]; then
+                            $EXEC_SUDO rm -f /etc/apt/sources.list.d/docker.list /etc/apt/sources.list.d/docker.sources 2>/dev/null || true
                         fi
                         $EXEC_SUDO apt-get update -y
                         $EXEC_SUDO apt-get install -y --no-install-recommends ca-certificates curl gnupg git git-lfs jq ufw
@@ -2889,8 +2889,8 @@ if [ "$STEP_DOCKER" = "auto" ] && [ -n "$EXEC_SUDO" -o "$IS_ROOT" -eq 1 ]; then
                     ;;
                 *)
                     if command -v apt-get >/dev/null 2>&1; then
-                        if [ -f /etc/apt/sources.list.d/docker.list ] && [ ! -f /etc/apt/keyrings/docker.gpg ]; then
-                            $EXEC_SUDO rm -f /etc/apt/sources.list.d/docker.list
+                        if [ ! -f /etc/apt/keyrings/docker.gpg ]; then
+                            $EXEC_SUDO rm -f /etc/apt/sources.list.d/docker.list /etc/apt/sources.list.d/docker.sources 2>/dev/null || true
                         fi
                         $EXEC_SUDO apt-get update -y
                         $EXEC_SUDO apt-get install -y --no-install-recommends \
