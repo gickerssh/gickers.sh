@@ -1,0 +1,28 @@
+<div class="terminal-window" id="terminal-window">
+    <div class="terminal-header">
+        <div class="terminal-dots">
+            <div class="dot dot-red"></div>
+            <div class="dot dot-yellow"></div>
+            <div class="dot dot-green"></div>
+        </div>
+        <div class="terminal-title" id="terminal-title">{{ default_title|default('ssh gickers.sh — (80×24)') }}</div>
+        {% if show_inspect|default(false) %}
+            <div class="terminal-header-tools">
+                <button class="btn-tool" id="btn-inspect-toggle" onclick="toggleInspectMode()" title="Click on any cell in the terminal to inspect the underlying TUI widget">
+                    <span>🔍</span> <span id="inspect-btn-text">Inspect</span>
+                </button>
+                <div class="terminal-size-badge" id="terminal-size" style="font-family: monospace; font-size: 11px; color: var(--muted);">80 × 24</div>
+            </div>
+        {% else %}
+            <div class="terminal-size-badge" id="terminal-size">80 × 24</div>
+        {% endif %}
+    </div>
+    <div class="terminal-viewport" id="viewport-wrap">
+        <div id="terminal"></div>
+        {% if show_inspect|default(false) %}
+            <div id="inspect-overlay">
+                <div id="inspect-badge">Widget</div>
+            </div>
+        {% endif %}
+    </div>
+</div>

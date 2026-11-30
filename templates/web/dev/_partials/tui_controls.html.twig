@@ -1,0 +1,89 @@
+<div class="sidebar-section">
+    <div class="sidebar-title">Terminal Size (Columns × Rows)</div>
+    <div class="btn-group">
+        <button class="btn active" onclick="setSize(80, 24)">80 × 24</button>
+        <button class="btn" onclick="setSize(100, 30)">100 × 30</button>
+        <button class="btn" onclick="setSize(120, 35)">120 × 35</button>
+    </div>
+</div>
+
+<div class="sidebar-section">
+    <div class="sidebar-title">Actor / Session User</div>
+    <select class="form-control" id="user-select" onchange="{{ user_onchange|default('restartSession()') }}">
+        {% if is_console|default(false) %}
+            {% for user in users %}
+                <option value="{{ user.username }}" {% if current_user and current_user.username == user.username %}selected{% elseif not current_user and user.isAdmin %}selected{% endif %}>@{{ user.username }}{{ user.isAdmin ? ' [Admin]' : '' }}</option>
+            {% endfor %}
+            <option value="">(Anonymous session)</option>
+        {% else %}
+            <option value="">(Anonymous session)</option>
+            {% for user in users %}
+                <option value="{{ user.username }}">@{{ user.username }}{{ user.isAdmin ? ' [Admin]' : '' }}</option>
+            {% endfor %}
+        {% endif %}
+    </select>
+</div>
+
+<div class="sidebar-section"{% if is_console|default(false) %} id="section-nav-group"{% endif %}>
+    <div class="sidebar-title">{{ section_label|default('TUI View / Section') }}</div>
+    <select class="form-control" id="page-select" onchange="switchSection(this.value)">
+        <optgroup label="Global Selection">
+            <option value="selection:0">📄 About</option>
+            <option value="selection:1">⚡ Feed</option>
+            <option value="selection:2">📦 My Repositories</option>
+            <option value="selection:3">👤 Profile</option>
+            <option value="selection:4">📖 Wiki</option>
+        </optgroup>
+        {% if repos is defined and repos|length > 0 %}
+            {% for r in repos %}
+                <optgroup label="Repo: {{ r.name }}">
+                    <option value="repo:{{ r.name }}:0">📄 {{ r.name }} — Readme</option>
+                    <option value="repo:{{ r.name }}:1">📁 {{ r.name }} — Files</option>
+                    <option value="repo:{{ r.name }}:2">📜 {{ r.name }} — Commits</option>
+                    <option value="repo:{{ r.name }}:5">🚀 {{ r.name }} — Deployments</option>
+                </optgroup>
+            {% endfor %}
+        {% endif %}
+    </select>
+</div>
+
+<div class="sidebar-section">
+    <div class="sidebar-title">Virtual Keypad</div>
+    <div class="key-grid">
+        <button class="btn btn-key" onclick="sendKey('\t')">Tab</button>
+        <button class="btn btn-key" onclick="sendKey('\r')">Enter</button>
+        <button class="btn btn-key" onclick="sendKey('\x1b')">Esc</button>
+        <button class="btn btn-key" onclick="sendKey('q')">q</button>
+        <button class="btn btn-key" onclick="sendKey('\x1b[A')">↑</button>
+        <button class="btn btn-key" onclick="sendKey('\x1b[B')">↓</button>
+        <button class="btn btn-key" onclick="sendKey('\x1b[D')">←</button>
+        <button class="btn btn-key" onclick="sendKey('\x1b[C')">→</button>
+        <button class="btn btn-key" onclick="sendKey('/')">/</button>
+        <button class="btn btn-key" onclick="sendKey('?')">?</button>
+        <button class="btn btn-key" onclick="sendKey('r')">r</button>
+        <button class="btn btn-key" onclick="sendKey(' ')">Space</button>
+    </div>
+</div>
+
+<div class="sidebar-section">
+    <div class="sidebar-title">Session Management</div>
+    <button class="btn" style="width: 100%;" onclick="restartSession()">{{ reset_label|default('🔄 Reset Terminal Session') }}</button>
+</div>
+
+<div class="sidebar-section">
+    <div class="sidebar-title">Connection Info</div>
+    <div class="info-card">
+        {% if is_console|default(false) %}
+            <div>Mode: <span id="conn-mode" style="color: var(--blue);">SSH CLI</span></div>
+            <div>Status: <span id="conn-status" style="color: var(--green);">Ready</span></div>
+            <div>Session: <span id="session-id-display">{{ session_id }}</span></div>
+            <div>Engine: Authentic SSH Dispatcher</div>
+            <div>Palette: TokyoNight 24-bit</div>
+        {% else %}
+            <div>Status: <span id="conn-status" style="color: var(--green);">Connecting...</span></div>
+            <div>Session: <span id="session-id-display">{{ session_id }}</span></div>
+            <div>Palette: TokyoNight 24-bit</div>
+            <div>Buffer: VirtualTerminal + Termstrap</div>
+        {% endif %}
+    </div>
+</div>

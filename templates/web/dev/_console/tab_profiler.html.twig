@@ -1,0 +1,29 @@
+<div class="tab-panel" id="tab-profiler">
+    <div class="sidebar-section">
+        <div class="sidebar-title">Environment Simulation</div>
+        <div style="display: flex; gap: 8px;">
+            <select class="form-control" id="sim-term-select" style="flex: 2;">
+                <option value="xterm-256color" selected>TERM=xterm-256color</option>
+                <option value="xterm">TERM=xterm</option>
+                <option value="vt100">TERM=vt100</option>
+                <option value="dumb">TERM=dumb</option>
+            </select>
+            <label class="btn" style="flex: 1; font-size: 11px; cursor: pointer;">
+                <input type="checkbox" id="sim-nocolor-toggle"> NO_COLOR
+            </label>
+        </div>
+    </div>
+
+    <div class="sidebar-section">
+        <div class="sidebar-title">Last Command Execution Profile</div>
+        <div class="info-card" id="cli-profile-card">
+            <div>Command: <span id="prof-cmd" style="color: var(--blue);">-</span></div>
+            <div>Actor: <span id="prof-actor" style="color: var(--green);">-</span></div>
+            <div>Duration: <span id="prof-duration" style="color: var(--yellow);">-</span></div>
+            <div>Peak Memory: <span id="prof-ram" style="color: var(--purple);">-</span></div>
+            <div>Memory Delta: <span id="prof-ram-delta">-</span></div>
+            <div>TERM / NO_COLOR: <span id="prof-env">-</span></div>
+            <div>Exit Code: <span id="prof-exit" style="color: var(--green);">-</span></div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,21 @@
+<div class="tab-panel" id="tab-events">
+    <div class="sidebar-section">
+        <div class="sidebar-title">
+            <span>Event Log Stream</span>
+            <button class="btn-tool" onclick="clearEventLog()">Clear</button>
+        </div>
+        <div class="event-log-list" id="event-log-container">
+            <div style="color: var(--muted); font-size: 11px;">Listening for keystrokes, resizes, and ticks...</div>
+        </div>
+    </div>
+
+    <div class="sidebar-section">
+        <div class="sidebar-title">Frame Performance Metrics</div>
+        <div class="info-card" id="frame-metrics-card">
+            <div>Total frames: <span id="metrics-frames-count" style="color: var(--blue);">0</span></div>
+            <div>Last frame duration: <span id="metrics-frame-duration" style="color: var(--green);">0 ms</span></div>
+            <div>Last payload size: <span id="metrics-frame-bytes" style="color: var(--yellow);">0 bytes</span></div>
+            <div>Last render origin: <span id="metrics-frame-origin" style="color: var(--purple);">-</span></div>
+        </div>
+    </div>
+</div>

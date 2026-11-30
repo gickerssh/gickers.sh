@@ -1,0 +1,25 @@
+<div class="tab-panel" id="tab-ansi">
+    <div class="sidebar-section">
+        <div class="sidebar-title">
+            <span>Extracted TokyoNight Palette</span>
+            <button class="btn-tool" onclick="extractPaletteFromBuffer()">Scan Buffer</button>
+        </div>
+        <div class="palette-grid" id="palette-grid">
+            <div style="grid-column: span 3; color: var(--muted); font-size: 11px;">Click 'Scan Buffer' to analyze terminal colors.</div>
+        </div>
+    </div>
+
+    <div class="sidebar-section">
+        <div class="sidebar-title">WCAG 2.1 Contrast Ratios</div>
+        <div class="info-card">
+            <div>Target Background: <span style="color: #7aa2f7;">#1a1b26 (TokyoNight)</span></div>
+            <div>WCAG AA Compliance: <span style="color: var(--green);">Ratio ≥ 4.5:1</span></div>
+            <div>WCAG AAA Compliance: <span style="color: var(--cyan);">Ratio ≥ 7.0:1</span></div>
+        </div>
+    </div>
+
+    <div class="sidebar-section">
+        <div class="sidebar-title">Raw ANSI Escapes (Last Frame)</div>
+        <div class="props-inspector" id="raw-ansi-viewer" style="color: var(--fg-dim);">No output captured yet.</div>
+    </div>
+</div>

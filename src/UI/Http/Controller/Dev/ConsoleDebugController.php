@@ -9,6 +9,7 @@ use App\Identity\Domain\UserStore;
 use App\Identity\Infrastructure\Security\SecurityUser;
 use App\Repo\Domain\RepoStore;
 use App\Shared\Infrastructure\Config\ServerSettings;
+use App\UI\Ssh\SshCommandLineHelper;
 use App\UI\Tui\TuiAppFactory;
 use App\UI\Tui\View\Repo\RepoView;
 use App\UI\Tui\View\Selection\SelectionView;
@@ -91,23 +92,11 @@ final class ConsoleDebugController extends AbstractController
 
         $rawCmd = isset($payload['command']) && is_string($payload['command']) ? trim($payload['command']) : '';
 
-        // Check if command is piped, e.g. `signup | bash`, `ssh duck@gickers.sh setup | bash`
-        $isPiped = false;
-        if (preg_match('/^(.*?)\s*\|\s*(?:bash|sh|zsh|iex|powershell|cat)(?:\s+.*)?$/i', $rawCmd, $pipeMatch)) {
-            $isPiped = true;
-            $rawCmd = trim($pipeMatch[1]);
-        }
-
-        // Extract SSH wrapper if present: e.g. `ssh console@gickers.sh signup` or `ssh duck@gickers.sh:2223 repo list`
-        $cmdTargetUser = null;
-        if (preg_match('/^ssh(?:\s+-[a-zA-Z0-9]+(?:\s+[^\s]+)?)*\s+(?:([a-zA-Z0-9_.-]+)@)?[a-zA-Z0-9_.-]+(?::\d+)?(?:\s+(.*))?$/s', $rawCmd, $m)) {
-            if (!empty($m[1])) {
-                $cmdTargetUser = trim($m[1]);
-            }
-            $cmd = isset($m[2]) ? trim($m[2]) : '';
-        } else {
-            $cmd = $rawCmd;
-        }
+        $pipe = SshCommandLineHelper::stripShellPipe($rawCmd, ['bash', 'sh', 'zsh', 'iex', 'powershell', 'cat']);
+        $isPiped = null !== $pipe['pipeTarget'];
+        $unwrapped = SshCommandLineHelper::unwrapSshCommand($pipe['command']);
+        $cmdTargetUser = $unwrapped['targetUser'];
+        $cmd = $unwrapped['command'];
 
         if ('' === $cmd) {
             return new JsonResponse([

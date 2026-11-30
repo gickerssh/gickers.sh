@@ -1,0 +1,35 @@
+<div class="tab-panel" id="tab-tree">
+    <div class="sidebar-section">
+        <div class="sidebar-title">
+            <span>TUI Component Hierarchy</span>
+            <button class="btn-tool" onclick="refreshComponentTree()">Refresh ⟳</button>
+        </div>
+        <div class="tree-container" id="component-tree-wrap">
+            <div style="color: var(--muted); font-size: 11px;">Loading component tree...</div>
+        </div>
+    </div>
+
+    <div class="sidebar-section">
+        <div class="sidebar-title">Selected Component Details</div>
+        <div class="info-card" id="selected-component-summary">
+            <div style="color: var(--muted);">Click a component in the tree or use the 🔍 Inspect tool on the terminal canvas.</div>
+        </div>
+    </div>
+
+    <div class="sidebar-section">
+        <div class="sidebar-title">📍 Component Stacktrace & View Hierarchy</div>
+        <div class="info-card" id="component-stacktrace-wrap" style="max-height: 160px; overflow-y: auto;">
+            <div style="color: var(--muted);">No component selected.</div>
+        </div>
+    </div>
+
+    <div class="sidebar-section">
+        <div class="sidebar-title">🎨 Matched CSS (theme.css & Termstrap Bootstrap)</div>
+        <div class="props-inspector" id="matched-css-inspector" style="color: var(--fg); font-size: 11px; max-height: 220px;">No CSS rules loaded yet.</div>
+    </div>
+
+    <div class="sidebar-section">
+        <div class="sidebar-title">Internal State & Props</div>
+        <div class="props-inspector" id="props-inspector">{}</div>
+    </div>
+</div>

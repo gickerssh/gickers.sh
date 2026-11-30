@@ -1,0 +1,28 @@
+<header class="studio-navbar">
+    <div class="studio-title">
+        {% if is_console|default(false) %}
+            <span>💻 {{ server_name }} Developer Console</span>
+            <span class="badge-admin">Admin Only</span>
+            <span class="badge-live" id="live-indicator"><span class="badge-dot"></span> <span id="mode-indicator-text">CLI Mode</span></span>
+        {% else %}
+            <span style="color: var(--purple); font-weight: bold; font-family: monospace;">{{ server_name|default('gickers.sh') }}</span>
+            <span>{{ subtitle|default('TUI Studio & Debugger') }}</span>
+            {% if show_live|default(false) %}
+                <span class="badge-live"><span class="badge-dot"></span> Live Stream</span>
+            {% endif %}
+        {% endif %}
+    </div>
+
+    {% if is_console|default(false) %}
+        <div class="mode-toggle-group">
+            <button class="mode-btn active" id="mode-btn-cli" onclick="setMode('cli')">🖥️ SSH CLI Terminal</button>
+            <button class="mode-btn" id="mode-btn-tui" onclick="setMode('tui')">📺 Live TUI App</button>
+        </div>
+    {% endif %}
+
+    <div class="studio-links">
+        <a href="{{ path(terminal_route) }}"{% if active_nav == 'terminal' %} class="active"{% endif %}>{{ terminal_label }}</a>
+        <a href="{{ path(components_route) }}"{% if active_nav == 'components' %} class="active"{% endif %}>{{ components_label }}</a>
+        <a href="/" target="_blank">Web App ↗</a>
+    </div>
+</header>
