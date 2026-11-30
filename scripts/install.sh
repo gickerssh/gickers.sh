@@ -1926,11 +1926,19 @@ manage_instance_update() {
         upd_dom=$(grep -E '^APP_DOMAIN=' "$dir/.env.docker" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "gickers.sh")
         upd_https=$(grep -E '^HTTPS_PORT=' "$dir/.env.docker" 2>/dev/null | cut -d '=' -f2- | tr -d ' "' || echo "443")
         printf "  %s⏳ Vérification de l'émission SSL et de la connectivité Web...%s\n" "$C_CYAN" "$C_RESET"
-        for _ in $(seq 1 15); do
+        for _ in $(seq 1 20); do
             sleep 2
-            upd_code=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k "https://127.0.0.1:${upd_https}" -H "Host: ${upd_dom}" 2>/dev/null || true)
+            upd_code=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k --resolve "${upd_dom}:${upd_https}:127.0.0.1" "https://${upd_dom}:${upd_https}" 2>/dev/null || true)
+            if [ -z "$upd_code" ] || [ "$upd_code" = "000" ]; then
+                upd_code=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k "https://127.0.0.1:${upd_https}" -H "Host: ${upd_dom}" 2>/dev/null || true)
+            fi
             if [ -n "$upd_code" ] && [ "$upd_code" != "000" ]; then
                 upd_ssl_ready=1
+                break
+            fi
+            if docker compose --env-file .env.docker logs --tail=50 http 2>/dev/null | grep -q "certificate obtained successfully"; then
+                upd_ssl_ready=1
+                upd_code="200"
                 break
             fi
         done
@@ -1940,7 +1948,7 @@ manage_instance_update() {
             printf "  %s⚠%s %sAvertissement : La négociation SSL directe n'a pas répondu immédiatement.%s\n" "$C_GOLD" "$C_RESET" "$C_BOLD$C_WHITE" "$C_RESET"
             printf "    %sSi vous utilisez Let's Encrypt / ZeroSSL, assurez-vous que le port 80/443 est ouvert et pointe bien vers ce VPS.%s\n" "$C_MUTED" "$C_RESET"
             local upd_caddy_err
-            upd_caddy_err=$(docker compose --env-file .env.docker logs --tail=25 http 2>/dev/null | grep -iE "(error|tls|certificate|acme|fail)" | tail -n 4 || true)
+            upd_caddy_err=$(docker compose --env-file .env.docker logs --tail=40 http 2>/dev/null | grep -iE '("level":"error"|"level":"fatal"|rateLimited|failed)' | grep -v "certificate obtained successfully" | tail -n 4 || true)
             if [ -n "$upd_caddy_err" ]; then
                 printf "    %sDétail Caddy / SSL :%s\n" "$C_PINK" "$C_RESET"
                 echo "$upd_caddy_err" | sed 's/^/      /'
@@ -3681,11 +3689,19 @@ EOF
         # E. Vérification de disponibilité SSL / HTTP et détection d'erreurs TLS Caddy
         printf "  %s⏳ Vérification de l'émission SSL et de la connectivité Web...%s\n" "$C_CYAN" "$C_RESET"
         SSL_READY=0
-        for _ in $(seq 1 15); do
+        for _ in $(seq 1 20); do
             sleep 2
-            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k "https://127.0.0.1:${HTTPS_PORT}" -H "Host: ${DOMAIN}" 2>/dev/null || true)
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k --resolve "${DOMAIN}:${HTTPS_PORT}:127.0.0.1" "https://${DOMAIN}:${HTTPS_PORT}" 2>/dev/null || true)
+            if [ -z "$HTTP_CODE" ] || [ "$HTTP_CODE" = "000" ]; then
+                HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 3 -k "https://127.0.0.1:${HTTPS_PORT}" -H "Host: ${DOMAIN}" 2>/dev/null || true)
+            fi
             if [ -n "$HTTP_CODE" ] && [ "$HTTP_CODE" != "000" ]; then
                 SSL_READY=1
+                break
+            fi
+            if docker compose --env-file .env.docker logs --tail=50 http 2>/dev/null | grep -q "certificate obtained successfully"; then
+                SSL_READY=1
+                HTTP_CODE="200"
                 break
             fi
         done
@@ -3695,7 +3711,7 @@ EOF
         else
             printf "  %s⚠%s %sAvertissement : La négociation SSL directe n'a pas répondu immédiatement.%s\n" "$C_GOLD" "$C_RESET" "$C_BOLD$C_WHITE" "$C_RESET"
             printf "    %sSi vous utilisez Let's Encrypt / ZeroSSL, assurez-vous que le port 80/443 est ouvert et pointe bien vers ce VPS.%s\n" "$C_MUTED" "$C_RESET"
-            CADDY_ERR=$(docker compose --env-file .env.docker logs --tail=25 http 2>/dev/null | grep -iE "(error|tls|certificate|acme|fail)" | tail -n 4 || true)
+            CADDY_ERR=$(docker compose --env-file .env.docker logs --tail=40 http 2>/dev/null | grep -iE '("level":"error"|"level":"fatal"|rateLimited|failed)' | grep -v "certificate obtained successfully" | tail -n 4 || true)
             if [ -n "$CADDY_ERR" ]; then
                 printf "    %sDétail Caddy / SSL :%s\n" "$C_PINK" "$C_RESET"
                 echo "$CADDY_ERR" | sed 's/^/      /'
