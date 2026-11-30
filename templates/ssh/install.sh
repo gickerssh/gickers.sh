@@ -702,7 +702,7 @@ manage_instance_update() {
             printf "  %s⚠%s %sAvertissement : La négociation SSL directe n'a pas répondu immédiatement.%s\n" "$C_GOLD" "$C_RESET" "$C_BOLD$C_WHITE" "$C_RESET"
             printf "    %sSi vous utilisez Let's Encrypt / ZeroSSL, assurez-vous que le port 80/443 est ouvert et pointe bien vers ce VPS.%s\n" "$C_MUTED" "$C_RESET"
             local upd_caddy_err
-            upd_caddy_err=$(docker compose --env-file .env.docker logs --tail=40 http 2>/dev/null | grep -iE '("level":"error"|"level":"fatal"|rateLimited|failed)' | grep -v "certificate obtained successfully" | tail -n 4 || true)
+            upd_caddy_err=$(docker compose --env-file .env.docker logs --tail=60 http 2>/dev/null | grep -iE '("level":"error"|"level":"fatal"|rateLimited|failed)' | grep -v "certificate obtained successfully" | tail -n 4 || true)
             if [ -n "$upd_caddy_err" ]; then
                 printf "    %sDétail Caddy / SSL :%s\n" "$C_PINK" "$C_RESET"
                 echo "$upd_caddy_err" | sed 's/^/      /'
@@ -2465,7 +2465,7 @@ EOF
         else
             printf "  %s⚠%s %sAvertissement : La négociation SSL directe n'a pas répondu immédiatement.%s\n" "$C_GOLD" "$C_RESET" "$C_BOLD$C_WHITE" "$C_RESET"
             printf "    %sSi vous utilisez Let's Encrypt / ZeroSSL, assurez-vous que le port 80/443 est ouvert et pointe bien vers ce VPS.%s\n" "$C_MUTED" "$C_RESET"
-            CADDY_ERR=$(docker compose --env-file .env.docker logs --tail=40 http 2>/dev/null | grep -iE '("level":"error"|"level":"fatal"|rateLimited|failed)' | grep -v "certificate obtained successfully" | tail -n 4 || true)
+            CADDY_ERR=$(docker compose --env-file .env.docker logs --tail=60 http 2>/dev/null | grep -iE '("level":"error"|"level":"fatal"|rateLimited|failed)' | grep -v "certificate obtained successfully" | tail -n 4 || true)
             if [ -n "$CADDY_ERR" ]; then
                 printf "    %sDétail Caddy / SSL :%s\n" "$C_PINK" "$C_RESET"
                 echo "$CADDY_ERR" | sed 's/^/      /'
