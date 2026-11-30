@@ -10,7 +10,7 @@ use Termstrap\Bridge\Symfony\CssToTuiStyleSheet;
 /**
  * The single TUI stylesheet, compiled from the TokyoNight CSS stylesheet.
  */
-final class CodesStyleSheet
+final class GickersStyleSheet
 {
     private static ?StyleSheet $cached = null;
 

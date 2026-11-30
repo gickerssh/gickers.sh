@@ -181,11 +181,11 @@
           grid.classList.remove('cli-view-list');
         }
       });
-      try { localStorage.setItem('codes_cli_view', mode); } catch (_) {}
+      try { localStorage.setItem('gickers_cli_view', mode); } catch (_) {}
     };
 
     const saved = (() => {
-      try { return localStorage.getItem('codes_cli_view'); } catch (_) { return null; }
+      try { return localStorage.getItem('gickers_cli_view'); } catch (_) { return null; }
     })();
     if (saved === 'list') setView('list');
 

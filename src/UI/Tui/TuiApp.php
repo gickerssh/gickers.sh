@@ -38,7 +38,7 @@ final class TuiApp
         \Closure $viewsFactory,
         ?LoggerInterface $logger = null,
     ) {
-        $this->renderer = new Renderer(CodesStyleSheet::create());
+        $this->renderer = new Renderer(GickersStyleSheet::create());
         $keybindings = new Keybindings([
             'focus_next' => [Key::TAB, Key::F6],
             'focus_previous' => ['shift+tab', 'shift+f6'],
