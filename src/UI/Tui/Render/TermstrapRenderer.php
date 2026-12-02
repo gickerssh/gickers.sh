@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\Render;
 
+use App\Shared\Infrastructure\Process\MinimalProcessEnv;
 use App\Shared\Infrastructure\Process\PhpBinary;
 use Symfony\Component\Process\Process;
 use Termstrap\Termstrap;
@@ -15,7 +16,7 @@ h1 { margin-top: 0 !important; margin-bottom: 1em !important; padding: 0 !import
 h2 { margin-top: 1em !important; margin-bottom: 1em !important; padding: 0 !important; }
 h3 { margin-top: 1em !important; margin-bottom: 0 !important; padding: 0 !important; }
 h4, h5, h6 { margin-top: 0 !important; margin-bottom: 0 !important; padding: 0 !important; }
-pre { margin-top: 0 !important; margin-bottom: 1em !important; padding: 1em 2em !important; border-left: 3px solid !important; border-left-color: #7aa2f7 !important; white-space: pre-wrap !important; }
+pre { margin-top: 0 !important; margin-bottom: 1em !important; padding: 1em 2em !important; border-left: 3px solid !important; border-style: background !important; border-left-color: #7aa2f7 !important; white-space: pre-wrap !important; }
 code { white-space: pre-wrap !important; }
 CSS;
 
@@ -43,6 +44,8 @@ CSS;
         if ($width <= 0) {
             $width = 80;
         }
+
+        MinimalProcessEnv::applyTerminalImageProtocolHint();
 
         $ext = $this->normalizeExt($filename);
         $isMarkdown = false;
@@ -211,6 +214,8 @@ CSS;
         if ($width <= 0) {
             $width = 80;
         }
+
+        MinimalProcessEnv::applyTerminalImageProtocolHint();
 
         if (!$this->termstrapAvailable) {
             return $leadIndent . $this->fallbackRender($input, $width);
