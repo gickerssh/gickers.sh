@@ -1,4 +1,4 @@
-{# Default About Page: Bootstrap + TokyoNight theme (rendered when no `.soft-serve` README.md exists) #}
+{# Default About Page: Termstrap + Tokyo Night theme (rendered when no `.soft-serve` README.md exists) #}
 {% set name = server_name|default('gickers.sh') %}
 {% set ssh_cmd = ssh_prefix|default('ssh ' ~ host|default('gickers.sh')) %}
 {% set clone_example = sample_clone_url|default('ssh://' ~ host|default('gickers.sh') ~ '/' ~ username|default('alice') ~ '/my-app.git') %}
@@ -7,50 +7,132 @@
     <div class="text-center mb-1">
         <img src="{{ asset('logo - text.png') }}" width="{{ logo_width }}" alt="{{ name }} Logo"/>
     </div>
+
     <div class="text-center mb-1">
-        <div class="mb-1">
-            <strong class="text-info">&gt;_ {{ name }}</strong>
-            <span class="badge bg-primary">Git Forge</span>
-            {% if username is defined and username %}
-                <span class="badge bg-success">{{ username }}</span>
-                {% if is_admin|default(false) %}
-                    <span class="badge bg-warning">ADMIN</span>
-                {% endif %}
+        <span class="badge bg-primary">Git Forge</span>
+        <span class="badge bg-info text-dark">SSH-First</span>
+        <span class="badge bg-success text-dark">Container PaaS</span>
+        {% if username is defined and username %}
+            <span class="badge bg-warning text-dark">{{ username }}</span>
+            {% if is_admin|default(false) %}
+                <span class="badge bg-danger">ADMIN</span>
             {% endif %}
-        </div>
-        <div class="text-body">{{ description|default('Manage, browse, collaborate on Git repositories, and deploy containers straight from your terminal. Zero passwords, pure SSH.') }}</div>
+        {% endif %}
     </div>
 
-    <div class="card d-block mb-1">
-        <div class="card-header px-1 text-primary fw-bold">Quick Start</div>
-        <div class="card-body px-1">
-            {% if allow_signup|default(true) and not (username is defined and username) %}
-            <div><span class="text-muted">Sign up (Linux/macOS):</span> <span class="text-info fw-bold">{{ ssh_cmd }} signup | bash</span></div>
-            <div class="mb-1"><span class="text-muted">Sign up (PowerShell):</span> <span class="text-info">{{ ssh_cmd }} signup | iex</span></div>
-            {% endif %}
-            <div><span class="text-muted">Interactive TUI:</span> <span class="text-primary fw-bold">{{ ssh_cmd }}</span></div>
-            <div><span class="text-muted">Push-to-create repo:</span> <span class="text-warning">git push {{ clone_example }} main</span></div>
-            <div><span class="text-muted">Passwordless Web UI:</span> <span class="text-info">{{ ssh_cmd }} web login</span>{% if http_url is defined and http_url %} <span class="text-muted">({{ http_url }})</span>{% endif %}</div>
-            <div><span class="text-muted">CLI help &amp; Wiki:</span> <span class="text-info">{{ ssh_cmd }} help</span> <span class="text-muted">·</span> <span class="text-info">{{ ssh_cmd }} wiki list</span></div>
+    <blockquote>
+        {{ description|default('Manage, browse, collaborate on Git repositories, and deploy containers straight from your terminal. Zero passwords, pure SSH.') }}
+    </blockquote>
+
+    <p class="text-body mb-1">
+        <strong class="text-primary">{{ name }}</strong> is a self-hostable, terminal-native Git forge and lightweight deployment platform built around <strong class="text-info">SSH</strong> as a single control plane for identity, source code, and operations.
+    </p>
+
+    <p class="text-body mb-1">
+        <strong class="text-success">Zero passwords, zero context-switching.</strong> Your existing SSH key is your account — spin up repositories on the fly with <code>git push</code>, inspect file trees, diffs, commits, and syntax-highlighted blobs straight from your shell or the interactive TUI, and manage collaborators, branch protection, webhooks, and Personal Access Tokens without ever leaving the terminal.
+    </p>
+
+    <p class="text-body mb-1">
+        <strong class="text-warning">From first commit to live HTTPS service.</strong> Beyond Git hosting and Git LFS, <strong class="text-primary">{{ name }}</strong> ships automated Docker Compose deployments triggered from your branches with automatic Caddy HTTPS, a searchable server Wiki for team guides and runbooks, and a passwordless companion Web UI unlocked via signed magic links.
+    </p>
+
+    <div class="tui-divider"></div>
+
+    <h2>Quick Start</h2>
+
+    {% if allow_signup|default(true) %}
+    <h4 class="text-info mb-0">Sign Up &amp; Connect</h4>
+    <pre class="code-cyan"><code class="language-bash"># Sign up &amp; configure your client (Linux / macOS)
+{{ ssh_cmd }} signup | bash
+
+# Sign up (Windows PowerShell)
+{{ ssh_cmd }} signup | iex
+
+# Open the interactive TUI
+{{ ssh_cmd }}</code></pre>
+    {% else %}
+    <h4 class="text-info mb-0">Connect</h4>
+    <pre class="code-cyan"><code class="language-bash"># Open the interactive TUI
+{{ ssh_cmd }}</code></pre>
+    {% endif %}
+
+    <h4 class="text-success mb-0">Repositories &amp; Git</h4>
+    <pre class="code-green"><code class="language-bash"># Push-to-create a new repository
+git push {{ clone_example }} main
+
+# List repositories &amp; inspect code from your shell
+{{ ssh_cmd }} repo list
+{{ ssh_cmd }} repo tree &lt;repo&gt;</code></pre>
+
+    <h4 class="text-primary mb-0">Web UI, Wiki &amp; CLI</h4>
+    <pre class="code-purple"><code class="language-bash"># Open the passwordless Web UI{% if http_url is defined and http_url %} ({{ http_url }}){% endif %}{{ "\n" }}{{ ssh_cmd }} web login
+
+# Browse the server Wiki &amp; full SSH command catalog
+{{ ssh_cmd }} wiki list
+{{ ssh_cmd }} help</code></pre>
+
+    <div class="tui-divider"></div>
+
+    <h2>Features</h2>
+
+    <div class="row" style="gap: 1;">
+        <div class="col-md-6 mb-1">
+            <div class="border rounded p-1" style="border-color: #3d59a1;">
+                <div class="mb-1"><span class="badge bg-primary">GIT</span> <strong class="text-primary">Git Forge</strong></div>
+                <div class="text-body mb-1">Push-to-create, forks, mirrors, imports, Git LFS (SSH &amp; HTTP), branch protection, signed commits &amp; webhooks.</div>
+                <div><a href="/wiki/repo-management">Repo Management</a> · <a href="/wiki/branch-governance">Branch Governance</a></div>
+            </div>
+        </div>
+        <div class="col-md-6 mb-1">
+            <div class="border rounded p-1" style="border-color: #485e30;">
+                <div class="mb-1"><span class="badge bg-success text-dark">OPS</span> <strong class="text-success">Container Deploys</strong></div>
+                <div class="text-body mb-1">Automated Docker Compose deployments from Git branches with isolated builds, logs &amp; automatic Caddy HTTPS.</div>
+                <div><a href="/wiki/deploy-guide">Deploy Guide</a> · <a href="/wiki/workflows-pipes">Workflows &amp; Pipes</a></div>
+            </div>
+        </div>
+    </div>
+    <div class="row" style="gap: 1;">
+        <div class="col-md-6 mb-1">
+            <div class="border rounded p-1" style="border-color: #59492b;">
+                <div class="mb-1"><span class="badge bg-warning text-dark">SSH</span> <strong class="text-warning">SSH-First Identity</strong></div>
+                <div class="text-body mb-1">Cryptographic SSH keys, self-service signup, account recovery, Personal Access Tokens &amp; collaborator ACLs.</div>
+                <div><a href="/wiki/ssh-keys">SSH Keys</a> · <a href="/wiki/web-login">Web Login</a> · <a href="/wiki/signup">Sign Up</a></div>
+            </div>
+        </div>
+        <div class="col-md-6 mb-1">
+            <div class="border rounded p-1" style="border-color: #385973;">
+                <div class="mb-1"><span class="badge bg-info text-dark">TUI</span> <strong class="text-info">Interactive TUI &amp; CLI</strong></div>
+                <div class="text-body mb-1">Keyboard-driven terminal browser with syntax highlighting, plus scriptable SSH commands for trees, blobs, diffs &amp; grep.</div>
+                <div><a href="/wiki/home">Wiki Home</a> · <a href="/wiki/collaboration">Collaboration</a> · <a href="tui://tab/profile">Profile</a></div>
+            </div>
+        </div>
+    </div>
+    <div class="row mb-1" style="gap: 1;">
+        <div class="col-md-6 mb-1">
+            <div class="border rounded p-1" style="border-color: #5b4b8a;">
+                <div class="mb-1"><span class="badge bg-primary">WEB</span> <strong class="text-primary">Companion Web UI</strong></div>
+                <div class="text-body">Passwordless browser sessions via signed magic links to explore repositories, deployments, docs &amp; settings.</div>
+            </div>
+        </div>
+        <div class="col-md-6 mb-1">
+            <div class="border rounded p-1" style="border-color: #385973;">
+                <div class="mb-1"><span class="badge bg-info text-dark">WIKI</span> <strong class="text-info">Built-in Knowledge Base</strong></div>
+                <div class="text-body">Searchable server Wiki for architecture notes, guides &amp; runbooks across the TUI, SSH CLI &amp; Web UI.</div>
+            </div>
         </div>
     </div>
 
-    <div class="card d-block mb-1">
-        <div class="card-header px-1 text-primary fw-bold">Features</div>
-        <div class="card-body px-1">
-            <ul class="mb-0">
-                <li><strong class="text-success">Git Forge</strong> — Push-to-create, forks, mirrors, Git LFS, branch protection, signed commits &amp; webhooks.</li>
-                <li><strong class="text-success">Container Deploys</strong> — Automated Docker Compose deployments from Git branches with automatic Caddy HTTPS.</li>
-                <li><strong class="text-success">SSH-First Identity</strong> — Cryptographic SSH keys, Personal Access Tokens, and magic-link web sessions.</li>
-                <li><strong class="text-success">Built-in TUI &amp; Wiki</strong> — Keyboard-driven terminal browser and searchable server knowledge base.</li>
-            </ul>
-        </div>
+    {% if show_tui_hints|default(true) %}
+    <div class="alert alert-info mb-1">
+        <strong class="text-info">Navigation</strong> —
+        <span class="badge bg-warning text-dark">Tab</span> switch sections ·
+        <span class="badge bg-warning text-dark">w</span> Wiki ·
+        <span class="badge bg-warning text-dark">r</span> refresh ·
+        <span class="badge bg-warning text-dark">?</span> help
     </div>
+    {% endif %}
 
     <div class="alert alert-secondary mb-0">
-        {% if show_tui_hints|default(true) %}
-        <div>Press <span class="badge bg-warning">Tab</span> switch sections · <span class="badge bg-warning">w</span> Wiki · <span class="badge bg-warning">r</span> refresh · <span class="badge bg-warning">?</span> help</div>
-        {% endif %}
-        <div class="text-muted">Default About page — create a <code>.soft-serve</code> repository with a <code>README.md</code> file to customize it.</div>
+        <span class="text-muted">Default About page — create a <code>.soft-serve</code> repository with a <code>README.md</code> file to customize it.</span>
     </div>
 </div>
