@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\View\Selection;
 
+use App\Identity\Domain\Model\PublicKey;
 use App\Identity\Domain\Model\User;
 use App\UI\Tui\Format\Chrome;
 use App\UI\Tui\Render\Theme as RenderTheme;
@@ -24,7 +25,17 @@ final class ProfilePane extends View
 
             if (null !== $this->twigTui) {
                 return $this->twigTui->renderLines('@tui/pages/user/profile/index.html.twig', [
-                    'user' => $this->actor,
+                    'user' => [
+                        'username' => $this->actor->username(),
+                        'isAdmin' => $this->actor->isAdmin(),
+                        'publicKeys' => array_map(
+                            static fn(PublicKey $key): array => [
+                                'fingerprint' => $key->fingerprint(),
+                                'algorithm' => $key->algorithm(),
+                            ],
+                            $this->actor->publicKeys(),
+                        ),
+                    ],
                     'repo_count' => 0,
                 ], $cols);
             }

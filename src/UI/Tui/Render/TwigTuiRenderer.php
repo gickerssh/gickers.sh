@@ -51,8 +51,8 @@ final class TwigTuiRenderer
         $context['terminal_width'] = $width;
 
         $protocolHint = MinimalProcessEnv::applyTerminalImageProtocolHint();
-        $cacheKey = $template . '|' . $width . '|' . $protocolHint . '|' . md5(serialize([$context, $options]));
-        if (isset($this->renderCache[$cacheKey])) {
+        $cacheKey = $this->buildCacheKey($template, $width, $protocolHint, $context, $options);
+        if (null !== $cacheKey && isset($this->renderCache[$cacheKey])) {
             return $this->renderCache[$cacheKey];
         }
 
@@ -74,12 +74,27 @@ final class TwigTuiRenderer
             $lines[] = \App\UI\Tui\Format\Ansi::fit($line, $width);
         }
 
-        if (\count($this->renderCache) >= self::CACHE_LIMIT) {
-            $this->renderCache = \array_slice($this->renderCache, intdiv(self::CACHE_LIMIT, 2), null, true);
+        if (null !== $cacheKey) {
+            if (\count($this->renderCache) >= self::CACHE_LIMIT) {
+                $this->renderCache = \array_slice($this->renderCache, intdiv(self::CACHE_LIMIT, 2), null, true);
+            }
+            $this->renderCache[$cacheKey] = $lines;
         }
-        $this->renderCache[$cacheKey] = $lines;
 
         return $lines;
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $options
+     */
+    private function buildCacheKey(string $template, int $width, string $protocolHint, array $context, array $options): ?string
+    {
+        try {
+            return $template . '|' . $width . '|' . $protocolHint . '|' . md5(serialize([$context, $options]));
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

@@ -56,6 +56,11 @@ class PublicKey
         return $this->fingerprint;
     }
 
+    public function algorithm(): string
+    {
+        return $this->algorithm;
+    }
+
     public function sshKey(): SshKey
     {
         return SshKey::parse($this->authorizedKey());

@@ -11,8 +11,10 @@ use App\Deploy\Domain\Model\DeployDomain;
 use App\Deploy\Domain\Model\DeployEnvironment;
 use App\Deploy\Domain\Model\DeployEnvVar;
 use App\Deploy\Domain\Model\DeployRelease;
+use App\Identity\Domain\Model\SshKey;
 use App\Identity\Domain\Model\User;
 use App\Identity\Domain\UserStore;
+use Doctrine\ORM\EntityManagerInterface;
 use App\Repo\Application\CreateRepo;
 use App\Repo\Domain\RepoDirectory;
 use App\Repo\Infrastructure\Git\GitRepositoryReader;
@@ -836,6 +838,44 @@ final class TuiFunctionalTest extends KernelTestCase
         $this->tickUntilSettled($tui, $vt);
         $top = $app->navigator()->top();
         $this->assertInstanceOf(\App\UI\Tui\View\Selection\WikiPageView::class, $top);
+
+        $tui->stop();
+    }
+
+    public function testProfileTabRendersHydratedUserWithPublicKeys(): void
+    {
+        $sshKey = SshKey::parse('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPqZ18s+8t/W3i3k1q629g9Yh7A5s9X55mDqj17e7q81 profile-test@gickers.sh');
+        $username = 'tui-profile-' . bin2hex(random_bytes(3));
+        $user = new User($username, true, new \DateTimeImmutable());
+        $user->addPublicKey($sshKey, new \DateTimeImmutable());
+        $this->userStore->save($user);
+
+        // Clear EntityManager and reload so Doctrine hydrates a real PersistentCollection.
+        static::getContainer()->get(EntityManagerInterface::class)->clear();
+        $hydrated = $this->userStore->byUsername($username);
+        $this->assertNotNull($hydrated);
+
+        $vt = new VirtualTerminal(100, 24);
+        $app = $this->apps->create($vt, $hydrated, true);
+        $app->start($app->views()->selection());
+        $tui = $app->tui();
+
+        $tui->start();
+        $this->tickUntilSettled($tui, $vt);
+
+        // Tab: About -> Feed -> My Repositories -> Profile
+        $vt->simulateInput("\t");
+        $this->tickUntilSettled($tui, $vt);
+        $vt->simulateInput("\t");
+        $this->tickUntilSettled($tui, $vt);
+        $vt->simulateInput("\t");
+        $output = $this->tickUntilSettled($tui, $vt);
+        $plain = preg_replace('/\e\[[0-9;?]*[ -\/]*[@-~]/', '', $output) ?? $output;
+
+        $this->assertStringContainsString($username, $plain);
+        $this->assertStringContainsString('administrator', $plain);
+        $this->assertStringContainsString($sshKey->fingerprint, $plain);
+        $this->assertStringContainsString('ssh-ed25519', $plain);
 
         $tui->stop();
     }

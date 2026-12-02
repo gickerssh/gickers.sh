@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\View\Repo\Profile;
 
+use App\Identity\Domain\Model\PublicKey;
 use App\UI\Tui\Format\Ansi;
 use App\UI\Tui\Format\Chrome;
 use App\UI\Tui\Format\Size;
@@ -28,7 +29,17 @@ final class ProfilePane extends RepoScreen
             $owner = $db->owner();
             if (null !== $this->repo->views->twigTui) {
                 return $this->repo->views->twigTui->renderLines('@tui/pages/user/profile/index.html.twig', [
-                    'user' => $owner,
+                    'user' => [
+                        'username' => $owner->username(),
+                        'isAdmin' => $owner->isAdmin(),
+                        'publicKeys' => array_map(
+                            static fn(PublicKey $key): array => [
+                                'fingerprint' => $key->fingerprint(),
+                                'algorithm' => $key->algorithm(),
+                            ],
+                            $owner->publicKeys(),
+                        ),
+                    ],
                     'repo_count' => 1,
                 ], $cols);
             }
