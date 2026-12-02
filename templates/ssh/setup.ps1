@@ -248,7 +248,7 @@ $optKeys = @("IdentitiesOnly", "RequestTTY", "SendEnv", "ServerAliveInterval", "
 $optLines = @(
     "    IdentitiesOnly yes",
     "    RequestTTY auto",
-    "    SendEnv COLUMNS LINES TERM COLORTERM",
+    "    SendEnv COLUMNS LINES TERM COLORTERM TERM_PROGRAM LC_TERMINAL TERMSTRAP_IMAGE_PROTOCOL",
     "    ServerAliveInterval 30",
     "    ServerAliveCountMax 3"
 )
@@ -272,7 +272,7 @@ foreach ($line in $configLines) {
         }
         foreach ($k in $optKeys) {
             if ($k -eq "SendEnv") {
-                if ($line -match '^\s*SendEnv\s+.*COLUMNS' -and $line -match 'TERM' -and $line -match 'COLORTERM') {
+                if ($line -match '^\s*SendEnv\s+.*COLUMNS' -and $line -match 'TERM' -and $line -match 'COLORTERM' -and $line -match 'TERM_PROGRAM' -and $line -match 'LC_TERMINAL' -and $line -match 'TERMSTRAP_IMAGE_PROTOCOL') {
                     $foundKeys.Add($k)
                 }
             } elseif ($line -match "^\s*$k\s+") {
@@ -290,7 +290,7 @@ Host $hostName
     HostName $hostName
 $portLine    IdentitiesOnly yes
     RequestTTY auto
-    SendEnv COLUMNS LINES TERM COLORTERM
+    SendEnv COLUMNS LINES TERM COLORTERM TERM_PROGRAM LC_TERMINAL TERMSTRAP_IMAGE_PROTOCOL
     ServerAliveInterval 30
     ServerAliveCountMax 3
 "@

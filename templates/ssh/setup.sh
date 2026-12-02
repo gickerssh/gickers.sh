@@ -309,7 +309,7 @@ if [ "$IS_PROD" = "1" ]; then
     OPT_LINES=(
         "    IdentitiesOnly yes"
         "    RequestTTY auto"
-        "    SendEnv COLUMNS LINES TERM COLORTERM"
+        "    SendEnv COLUMNS LINES TERM COLORTERM TERM_PROGRAM LC_TERMINAL TERMSTRAP_IMAGE_PROTOCOL"
         "    ControlMaster auto"
         "    ControlPath ~/.ssh/cm-%r@%h:%p"
         "    ControlPersist 10m"
@@ -321,7 +321,7 @@ else
     OPT_LINES=(
         "    IdentitiesOnly yes"
         "    RequestTTY auto"
-        "    SendEnv COLUMNS LINES TERM COLORTERM"
+        "    SendEnv COLUMNS LINES TERM COLORTERM TERM_PROGRAM LC_TERMINAL TERMSTRAP_IMAGE_PROTOCOL"
         "    ServerAliveInterval 30"
         "    ServerAliveCountMax 3"
     )
@@ -350,12 +350,13 @@ while IFS= read -r line || [ -n "$line" ]; do
         if [[ "$line" =~ ^[[:space:]]*(ControlMaster|ControlPath|ControlPersist)[[:space:]]+ ]]; then
             FOUND_CONTROL_LINES=1
         fi
-        if [[ "$line" =~ ^[[:space:]]*SendEnv[[:space:]]+.*COLUMNS ]] && [[ ! "$line" =~ COLORTERM ]]; then
+        if [[ "$line" =~ ^[[:space:]]*SendEnv[[:space:]]+.*COLUMNS ]] && { [[ ! "$line" =~ COLORTERM ]] || [[ ! "$line" =~ TERM_PROGRAM ]] || [[ ! "$line" =~ LC_TERMINAL ]] || [[ ! "$line" =~ TERMSTRAP_IMAGE_PROTOCOL ]]; }; then
             SENDENV_NEEDS_UPDATE=1
+            FOUND_KEYS+=("SendEnv")
         fi
         for k in "${OPT_KEYS[@]}"; do
             if [ "$k" = "SendEnv" ]; then
-                if [[ "$line" =~ ^[[:space:]]*SendEnv[[:space:]]+.*COLUMNS ]] && [[ "$line" =~ TERM ]] && [[ "$line" =~ COLORTERM ]]; then
+                if [[ "$line" =~ ^[[:space:]]*SendEnv[[:space:]]+.*COLUMNS ]] && [[ "$line" =~ TERM ]] && [[ "$line" =~ COLORTERM ]] && [[ "$line" =~ TERM_PROGRAM ]] && [[ "$line" =~ LC_TERMINAL ]] && [[ "$line" =~ TERMSTRAP_IMAGE_PROTOCOL ]]; then
                     FOUND_KEYS+=("$k")
                 fi
             elif [[ "$line" =~ ^[[:space:]]*${k}[[:space:]]+ ]]; then
@@ -374,7 +375,7 @@ Host __HOST__
     HostName __HOST__
 __PORT_LINE__    IdentitiesOnly yes
     RequestTTY auto
-    SendEnv COLUMNS LINES TERM COLORTERM
+    SendEnv COLUMNS LINES TERM COLORTERM TERM_PROGRAM LC_TERMINAL TERMSTRAP_IMAGE_PROTOCOL
     ControlMaster auto
     ControlPath ~/.ssh/cm-%r@%h:%p
     ControlPersist 10m
@@ -389,7 +390,7 @@ Host __HOST__
     HostName __HOST__
 __PORT_LINE__    IdentitiesOnly yes
     RequestTTY auto
-    SendEnv COLUMNS LINES TERM COLORTERM
+    SendEnv COLUMNS LINES TERM COLORTERM TERM_PROGRAM LC_TERMINAL TERMSTRAP_IMAGE_PROTOCOL
     ServerAliveInterval 30
     ServerAliveCountMax 3
 EOF
@@ -436,8 +437,8 @@ else
                 fi
             fi
 
-            if [ "$IN_TARGET" -eq 1 ] && [[ "$line" =~ ^[[:space:]]*SendEnv[[:space:]]+.*COLUMNS ]] && [[ ! "$line" =~ COLORTERM ]]; then
-                line="    SendEnv COLUMNS LINES TERM COLORTERM"
+            if [ "$IN_TARGET" -eq 1 ] && [[ "$line" =~ ^[[:space:]]*SendEnv[[:space:]]+.*COLUMNS ]] && { [[ ! "$line" =~ COLORTERM ]] || [[ ! "$line" =~ TERM_PROGRAM ]] || [[ ! "$line" =~ LC_TERMINAL ]] || [[ ! "$line" =~ TERMSTRAP_IMAGE_PROTOCOL ]]; }; then
+                line="    SendEnv COLUMNS LINES TERM COLORTERM TERM_PROGRAM LC_TERMINAL TERMSTRAP_IMAGE_PROTOCOL"
             fi
 
             printf "%s\n" "$line" >> "$TMP_FILE"
