@@ -12,6 +12,7 @@ use App\Shared\Infrastructure\Config\ServerSettings;
 use App\UI\Ssh\Command\AbstractSshCommand;
 use App\UI\Ssh\Help\HelpRenderer;
 use App\UI\Ssh\SshSession;
+use App\UI\Tui\Render\TerminalEnhancer;
 use App\UI\Tui\Render\TermstrapRenderer;
 use App\Wiki\Application\Query\WikiQuery;
 use App\Wiki\Application\WikiContentInterpolator;
@@ -84,7 +85,7 @@ final class WikiShowCommand extends AbstractSshCommand
         $width = $this->resolveTerminalWidth($input, $output, 100);
 
         $rendered = $this->renderer->renderDocument($page->slugString().'.md', $content, $width);
-        $this->writeRaw($output, $rendered.(str_ends_with($rendered, "\n") ? '' : "\n"));
+        $this->writeRaw($output, TerminalEnhancer::wrapSyncOutput($rendered.(str_ends_with($rendered, "\n") ? '' : "\n")));
 
         return Command::SUCCESS;
     }

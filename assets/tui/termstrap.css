@@ -1,0 +1,77 @@
+/* ==========================================================================
+   gickers.sh Termstrap-only Stylesheet (Tokyo Night Document & Page Theme)
+   Loaded by TermstrapRenderer (Markdown/Wiki/README) and TwigTuiRenderer
+   (TUI HTML pages). Kept separate from assets/tui/theme.css because
+   Symfony\Component\Tui (GickersStyleSheet) only parses theme.css.
+   ========================================================================== */
+
+h1 {
+    margin-top: 0 !important;
+    margin-bottom: 1 !important;
+    padding: 0 !important;
+}
+
+h2 {
+    margin-top: 1 !important;
+    margin-bottom: 1 !important;
+    padding: 0 !important;
+}
+
+h3 {
+    margin-top: 1 !important;
+    margin-bottom: 0 !important;
+    padding: 0 !important;
+}
+
+h4, h5, h6 {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    padding: 0 !important;
+}
+
+blockquote {
+    border-left: 1px solid !important;
+    border-style: solid !important;
+    border-left-color: #7dcfff !important;
+    color: #a9b1d6 !important;
+    padding: 0 2 !important;
+    margin-top: 1 !important;
+    margin-bottom: 1 !important;
+}
+
+pre {
+    margin-top: 0 !important;
+    margin-bottom: 1 !important;
+    padding: 0.5 2 !important;
+    border-left: 3px solid !important;
+    border-style: background !important;
+    border-left-color: #7aa2f7 !important;
+    background-color: #1a1b26 !important;
+    white-space: pre-wrap !important;
+}
+
+pre.code-cyan {
+    border-left-color: #7dcfff !important;
+}
+
+pre.code-green {
+    border-left-color: #9ece6a !important;
+}
+
+pre.code-purple {
+    border-left-color: #bb9af7 !important;
+}
+
+pre.code-warning {
+    border-left-color: #e0af68 !important;
+}
+
+code {
+    white-space: pre-wrap !important;
+}
+
+.tui-divider {
+    border-bottom: 1px solid #3b4261;
+    margin-top: 1;
+    margin-bottom: 1;
+}

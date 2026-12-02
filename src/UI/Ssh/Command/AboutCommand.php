@@ -12,6 +12,7 @@ use App\Shared\Domain\Exception\AccessDenied;
 use App\Shared\Infrastructure\Config\HostResolver;
 use App\Shared\Infrastructure\Config\ServerSettings;
 use App\UI\Ssh\SshSession;
+use App\UI\Tui\Render\TerminalEnhancer;
 use App\UI\Tui\Render\TermstrapRenderer;
 use App\UI\Tui\Render\Theme;
 use App\UI\Tui\Render\TwigTuiRenderer;
@@ -71,7 +72,7 @@ final class AboutCommand extends AbstractSshCommand
 
         if (null !== $readme && '' !== trim($readme['content'])) {
             $rendered = $this->renderer->renderDocument($readme['path'], $readme['content'], $width);
-            $this->writeRaw($output, $rendered.(str_ends_with($rendered, "\n") ? '' : "\n"));
+            $this->writeRaw($output, TerminalEnhancer::wrapSyncOutput($rendered.(str_ends_with($rendered, "\n") ? '' : "\n")));
         } elseif (null !== $this->twigTui) {
             $resolver = $this->hostResolver ?? (null !== $this->serverSettings ? new HostResolver($this->serverSettings) : null);
             $host = $resolver?->resolveHost() ?? 'gickers.sh';
@@ -93,7 +94,7 @@ final class AboutCommand extends AbstractSshCommand
                 'show_tui_hints' => false,
             ], $width, ['theme' => 'tokyonight']);
 
-            $this->writeRaw($output, $rendered.(str_ends_with($rendered, "\n") ? '' : "\n"));
+            $this->writeRaw($output, TerminalEnhancer::wrapSyncOutput($rendered.(str_ends_with($rendered, "\n") ? '' : "\n")));
         } else {
             $lines = [
                 '',

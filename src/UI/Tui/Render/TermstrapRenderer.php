@@ -12,13 +12,22 @@ use Termstrap\Termstrap;
 final class TermstrapRenderer implements MarkdownRenderer
 {
     public const THEME_OVERRIDE_CSS = <<<'CSS'
-h1 { margin-top: 0 !important; margin-bottom: 1em !important; padding: 0 !important; }
-h2 { margin-top: 1em !important; margin-bottom: 1em !important; padding: 0 !important; }
-h3 { margin-top: 1em !important; margin-bottom: 0 !important; padding: 0 !important; }
+h1 { margin-top: 0 !important; margin-bottom: 1 !important; padding: 0 !important; }
+h2 { margin-top: 1 !important; margin-bottom: 1 !important; padding: 0 !important; }
+h3 { margin-top: 1 !important; margin-bottom: 0 !important; padding: 0 !important; }
 h4, h5, h6 { margin-top: 0 !important; margin-bottom: 0 !important; padding: 0 !important; }
-pre { margin-top: 0 !important; margin-bottom: 1em !important; padding: 1em 2em !important; border-left: 3px solid !important; border-style: background !important; border-left-color: #7aa2f7 !important; white-space: pre-wrap !important; }
+blockquote { border-left: 1px solid !important; border-style: solid !important; border-left-color: #7dcfff !important; color: #a9b1d6 !important; padding: 0 2 !important; margin-top: 1 !important; margin-bottom: 1 !important; }
+pre { margin-top: 0 !important; margin-bottom: 1 !important; padding: 0.5 2 !important; border-left: 3px solid !important; border-style: background !important; border-left-color: #7aa2f7 !important; background-color: #1a1b26 !important; white-space: pre-wrap !important; }
 code { white-space: pre-wrap !important; }
 CSS;
+
+    private static function loadOverrideCss(): string
+    {
+        $path = \dirname(__DIR__, 4) . '/assets/tui/termstrap.css';
+        $contents = is_file($path) ? @file_get_contents($path) : false;
+
+        return false !== $contents && '' !== trim($contents) ? $contents : self::THEME_OVERRIDE_CSS;
+    }
 
     private Termstrap $termstrap;
     private bool $termstrapAvailable = true;
@@ -82,9 +91,10 @@ CSS;
             'image_mode' => $options['image_mode'] ?? 'smart',
             'disable_animated_images' => true,
             'syntax_theme' => $options['syntax_theme'] ?? 'monokai',
-            'stylesheets' => [self::THEME_OVERRIDE_CSS],
+            'stylesheets' => [self::loadOverrideCss()],
             'markdown' => $isMarkdown,
             'wrap_code' => true,
+            'text_sizing' => $options['text_sizing'] ?? (TerminalCapabilities::detect()->kittyTextSizing ? 'kitty' : 'none'),
         ];
 
         if (isset($options['step'])) {
@@ -102,7 +112,9 @@ CSS;
         }
 
         try {
-            return $this->termstrap->render($input, $termstrapOptions);
+            $rendered = $this->termstrap->render($input, $termstrapOptions);
+
+            return TerminalEnhancer::enhance($rendered, allowTextSizing: 'none' !== ($termstrapOptions['text_sizing'] ?? null));
         } catch (\Throwable) {
             return $this->fallbackRender($input, $width);
         }
@@ -227,9 +239,10 @@ CSS;
             'link_mode' => 'osc8',
             'image_mode' => 'smart',
             'disable_animated_images' => true,
-            'stylesheets' => [self::THEME_OVERRIDE_CSS],
+            'stylesheets' => [self::loadOverrideCss()],
             'markdown' => $isMarkdown,
             'wrap_code' => true,
+            'text_sizing' => $options['text_sizing'] ?? (TerminalCapabilities::detect()->kittyTextSizing ? 'kitty' : 'none'),
         ];
 
         try {

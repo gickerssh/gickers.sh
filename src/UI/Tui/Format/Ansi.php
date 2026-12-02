@@ -20,13 +20,31 @@ final class Ansi
     public const MARGIN = 2;
 
     /**
-     * Visible (printable) width of a string, ignoring ANSI escape sequences.
+     * Visible (printable) width of a string, ignoring ANSI escape sequences
+     * (and accounting for Kitty OSC 66 text-sizing sequences).
      */
     public static function width(string $s): int
     {
+        $extra = 0;
+        if (str_contains($s, "\e]66;")) {
+            $s = (string) preg_replace_callback(
+                '/\e\]66;([^;\a\e]*);([^\a\e]*)(?:\a|\e\\\\)/',
+                static function (array $m) use (&$extra): string {
+                    $scale = 1;
+                    if (1 === preg_match('/(?:^|:)s=(\d+)/', $m[1], $sm)) {
+                        $scale = max(1, (int) $sm[1]);
+                    }
+                    $extra += $scale * mb_strwidth($m[2], 'UTF-8');
+
+                    return '';
+                },
+                $s
+            );
+        }
+
         $plain = preg_replace(self::ANSI_RE, '', $s) ?? $s;
 
-        return max(0, mb_strwidth($plain, 'UTF-8'));
+        return max(0, mb_strwidth($plain, 'UTF-8') + $extra);
     }
 
     /**

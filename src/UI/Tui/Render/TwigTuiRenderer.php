@@ -50,8 +50,17 @@ final class TwigTuiRenderer
         $context['width'] = $width;
         $context['terminal_width'] = $width;
 
+        $caps = TerminalCapabilities::detect();
         $protocolHint = MinimalProcessEnv::applyTerminalImageProtocolHint();
-        $cacheKey = $this->buildCacheKey($template, $width, $protocolHint, $context, $options);
+        $capsKey = \sprintf(
+            '%s:%d%d%d%d',
+            $protocolHint,
+            (int) $caps->kittyGraphics,
+            (int) $caps->styledUnderlines,
+            (int) $caps->kittyTextSizing,
+            (int) $caps->synchronizedOutput,
+        );
+        $cacheKey = $this->buildCacheKey($template, $width, $capsKey, $context, $options);
         if (null !== $cacheKey && isset($this->renderCache[$cacheKey])) {
             return $this->renderCache[$cacheKey];
         }
@@ -108,23 +117,31 @@ final class TwigTuiRenderer
         $projectDir = \dirname(__DIR__, 4);
         $html = $this->resolveLocalAssetImages($html, $projectDir);
 
+        $stylesheets = [
+            (string) file_get_contents($projectDir . '/assets/tui/theme.css'),
+        ];
+        $termstrapCssPath = $projectDir . '/assets/tui/termstrap.css';
+        if (is_file($termstrapCssPath)) {
+            $stylesheets[] = (string) file_get_contents($termstrapCssPath);
+        }
+
         $mergedOptions = array_merge([
             'width' => $width,
             'theme' => 'none',
+            'link_mode' => 'osc8',
             'image_mode' => 'smart',
             'root_path' => $projectDir . '/assets',
             'wrap_code' => true,
-            'stylesheets' => [
-                (string) file_get_contents($projectDir . '/assets/tui/theme.css'),
-            ],
+            'text_sizing' => TerminalCapabilities::detect()->kittyTextSizing ? 'kitty' : 'none',
+            'stylesheets' => $stylesheets,
         ], $options);
 
         [$rendered, $overlays] = (new Termstrap())->renderWithOverlays($html, $mergedOptions);
-        if ([] === $overlays) {
-            return $rendered;
+        if ([] !== $overlays) {
+            $rendered = $this->compositeImageOverlays($rendered, $overlays, $width, str_contains($html, 'text-center'));
         }
 
-        return $this->compositeImageOverlays($rendered, $overlays, $width, str_contains($html, 'text-center'));
+        return TerminalEnhancer::enhance($rendered, allowTextSizing: 'none' !== ($mergedOptions['text_sizing'] ?? null));
     }
 
     /**
