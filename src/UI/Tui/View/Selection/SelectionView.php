@@ -42,11 +42,12 @@ final class SelectionView extends View
             $this->chrome->refresh();
         };
 
+        $aboutPane = new AboutPane($this->views);
         $this->feedPane = new RepoListPane($this->views, false, $onTab, $onFlash);
         $this->ownedPane = new RepoListPane($this->views, true, $onTab, $onFlash);
         $this->wikiPane = new WikiPane($this->views, $onTab, $onFlash);
         $this->panes = [
-            new AboutPane($this->views),
+            $aboutPane,
             $this->feedPane,
             $this->ownedPane,
             new ProfilePane($this->views->session()->actor, $this->views->twigTui),
@@ -54,6 +55,7 @@ final class SelectionView extends View
         ];
 
         $this->chrome = new ChromeWidget($this->tabBar, $this->panes[0]);
+        $aboutPane->onStatusChange(fn() => $this->chrome->refresh());
         $this->chrome->setHeader(fn(int $cols): array => [
             ' ' . Chrome::serverBadge('' !== $this->views->settings->name ? $this->views->settings->name : 'Soft Serve'),
             '',
@@ -64,7 +66,18 @@ final class SelectionView extends View
                 return ["\e[7m" . Ansi::fit(' ' . trim($this->flash), $cols) . "\e[0m"];
             }
 
-            return [Chrome::helpLine($this->panes[$this->activeTab]->keyHints(), $cols)];
+            $activePane = $this->panes[$this->activeTab];
+            $left = Chrome::helpLine($activePane->keyHints(), $cols);
+            if ($activePane instanceof AboutPane && null !== ($right = $activePane->scrollIndicator())) {
+                $rightW = Ansi::width($right);
+                $leftMax = max(1, $cols - $rightW - 2);
+                $leftTrimmed = Ansi::truncate($left, $leftMax);
+                $gap = max(1, $cols - Ansi::width($leftTrimmed) - $rightW - 1);
+
+                return [$leftTrimmed . str_repeat(' ', $gap) . $right];
+            }
+
+            return [$left];
         });
 
         $this->add($this->chrome);
@@ -153,7 +166,7 @@ final class SelectionView extends View
         }
 
         $currentPane = $this->panes[$this->activeTab];
-        if ($currentPane instanceof RepoListPane || $currentPane instanceof WikiPane) {
+        if ($currentPane instanceof AboutPane || $currentPane instanceof RepoListPane || $currentPane instanceof WikiPane) {
             $currentPane->leave();
         }
 

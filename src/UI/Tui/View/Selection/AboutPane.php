@@ -12,14 +12,19 @@ use App\UI\Tui\Views;
 use App\UI\Tui\Widget\DocumentWidget;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Tui\Input\Key;
-use Symfony\Component\Tui\Render\RenderContext;
-use Symfony\Component\Tui\Widget\AbstractWidget;
 
 final class AboutPane extends View
 {
+    private const KITTY_CLEAR_SEQUENCE = "\x1b_Ga=d,q=2\x1b\\";
+
     private readonly DocumentWidget $doc;
-    private readonly AbstractWidget $indicator;
     private bool $loaded = false;
+    private bool $showingDefault = false;
+    private bool $hasKittyGraphics = false;
+    private int $lastDefaultWidth = 0;
+
+    /** @var (\Closure(): void)|null */
+    private ?\Closure $onStatusChange = null;
 
     public function __construct(private readonly Views $views)
     {
@@ -28,43 +33,41 @@ final class AboutPane extends View
         $this->doc = new DocumentWidget($this->views->renderer, $this->views->async());
         $this->doc->expandVertically(true);
 
-        $this->indicator = new class($this->doc) extends AbstractWidget {
-            public function __construct(private readonly DocumentWidget $doc) {}
-
-            public function render(RenderContext $context): array
-            {
-                if ($this->doc->isLoading()) {
-                    return [''];
-                }
-
-                $scrollWidget = $this->doc->scrollWidget();
-                $lineCount = \count($scrollWidget->lines());
-                if (0 === $lineCount) {
-                    return [''];
-                }
-
-                $cols = max(1, $context->getColumns());
-                $rows = max(1, $context->getRows());
-                $scroll = $scrollWidget->scroll();
-                $maxScroll = max(0, $lineCount - max(1, $rows - 1));
-                $pct = $maxScroll > 0 ? (int) round(($scroll / $maxScroll) * 100) : 100;
-                $pct = min(100, max(0, $pct));
-
-                $text = Theme::style(\sprintf('☰ %d%%', $pct), Theme::MUTED);
-                $width = Ansi::width($text);
-                $pad = max(0, $cols - $width - 1);
-
-                return [str_repeat(' ', $pad) . $text];
-            }
-        };
-
         $this->add($this->doc);
-        $this->add($this->indicator);
+    }
+
+    /**
+     * @param \Closure(): void $fn
+     */
+    public function onStatusChange(\Closure $fn): void
+    {
+        $this->onStatusChange = $fn;
     }
 
     public function title(): string
     {
         return 'About';
+    }
+
+    public function scrollIndicator(): ?string
+    {
+        if ($this->doc->isLoading()) {
+            return null;
+        }
+
+        $scrollWidget = $this->doc->scrollWidget();
+        $lineCount = \count($scrollWidget->lines());
+        if (0 === $lineCount) {
+            return null;
+        }
+
+        $rows = max(1, $scrollWidget->rows());
+        $scroll = $scrollWidget->scroll();
+        $maxScroll = max(0, $lineCount - max(1, $rows));
+        $pct = $maxScroll > 0 ? (int) round(($scroll / $maxScroll) * 100) : 100;
+        $pct = min(100, max(0, $pct));
+
+        return Theme::style(\sprintf('☰ %d%%', $pct), Theme::MUTED);
     }
 
     public function shortcuts(): array
@@ -89,6 +92,7 @@ final class AboutPane extends View
         }
 
         $scroll = $this->doc->scrollWidget();
+        $prevScroll = $scroll->scroll();
         $rows = max(1, $scroll->rows());
 
         $handled = match ($action) {
@@ -105,7 +109,12 @@ final class AboutPane extends View
         };
 
         if (null !== $handled) {
-            $this->indicator->invalidate();
+            if ($this->hasKittyGraphics && $scroll->scroll() !== $prevScroll) {
+                $this->clearKittyGraphics();
+            }
+            if (null !== $this->onStatusChange) {
+                ($this->onStatusChange)();
+            }
 
             return true;
         }
@@ -126,15 +135,35 @@ final class AboutPane extends View
 
     public function refresh(): bool
     {
+        $this->clearKittyGraphics();
         $this->loaded = false;
+        $this->showingDefault = false;
+        $this->lastDefaultWidth = 0;
         $this->loadAbout();
 
         return true;
     }
 
+    public function leave(): void
+    {
+        $this->clearKittyGraphics();
+    }
+
+    public function deactivate(): void
+    {
+        $this->clearKittyGraphics();
+        parent::deactivate();
+    }
+
     public function beforeRender(): void
     {
-        $this->indicator->invalidate();
+        if ($this->showingDefault) {
+            $width = $this->resolveBodyWidth();
+            if ($width !== $this->lastDefaultWidth) {
+                $this->clearKittyGraphics();
+                $this->showNone();
+            }
+        }
     }
 
     protected function onActivate(): void
@@ -143,11 +172,16 @@ final class AboutPane extends View
             $this->loadAbout();
         }
         $this->focus($this->doc->scrollWidget());
+        if (null !== $this->onStatusChange) {
+            ($this->onStatusChange)();
+        }
     }
 
     private function loadAbout(): void
     {
         $this->loaded = true;
+        $this->showingDefault = false;
+        $this->hasKittyGraphics = false;
         $this->doc->showLoading('Loading README...');
 
         try {
@@ -180,6 +214,9 @@ final class AboutPane extends View
                             return;
                         }
                         $this->doc->setDocument($readmeEntry->path, $bp->getOutput());
+                        if (null !== $this->onStatusChange) {
+                            ($this->onStatusChange)();
+                        }
                     });
                 } catch (\Throwable) {
                     $this->showNone();
@@ -192,12 +229,15 @@ final class AboutPane extends View
 
     private function showNone(): void
     {
+        $this->showingDefault = true;
+
         if (null !== $this->views->twigTui) {
             $resolver = new HostResolver($this->views->settings);
             $actor = $this->views->session()->actor;
             $host = $resolver->resolveHost();
             $sampleOwner = null !== $actor ? $actor->username() : 'alice';
-            $width = max(40, ($this->getContext()?->getTerminalColumns() ?? 84) - 4);
+            $width = $this->resolveBodyWidth();
+            $this->lastDefaultWidth = $width;
 
             $lines = $this->views->twigTui->renderLines('@tui/pages/about/index.html.twig', [
                 'server_name' => '' !== $this->views->settings->name ? $this->views->settings->name : $host,
@@ -211,7 +251,19 @@ final class AboutPane extends View
                 'allow_signup' => $this->views->serverPolicy->allowSignup(),
                 'show_tui_hints' => true,
             ], $width, ['theme' => 'tokyonight']);
+
+            $this->hasKittyGraphics = false;
+            foreach ($lines as $line) {
+                if (str_contains($line, "\x1b_G")) {
+                    $this->hasKittyGraphics = true;
+                    break;
+                }
+            }
+
             $this->doc->setLines($lines);
+            if (null !== $this->onStatusChange) {
+                ($this->onStatusChange)();
+            }
 
             return;
         }
@@ -222,5 +274,27 @@ final class AboutPane extends View
             '',
             Theme::style('Create a `.soft-serve` repository and add a README.md file to display readme.', Theme::MUTED),
         ]);
+        if (null !== $this->onStatusChange) {
+            ($this->onStatusChange)();
+        }
+    }
+
+    private function resolveBodyWidth(): int
+    {
+        $termCols = $this->views->app->tui()->getTerminal()->getColumns();
+        if ($termCols <= 0) {
+            $termCols = $this->getContext()?->getTerminalColumns() ?? 84;
+        }
+
+        return max(40, $termCols - (2 * Ansi::MARGIN));
+    }
+
+    private function clearKittyGraphics(): void
+    {
+        if (!$this->hasKittyGraphics) {
+            return;
+        }
+
+        $this->views->app->tui()->getTerminal()->write(self::KITTY_CLEAR_SEQUENCE);
     }
 }

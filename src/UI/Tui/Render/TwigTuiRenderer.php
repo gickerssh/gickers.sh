@@ -130,15 +130,23 @@ final class TwigTuiRenderer
             $rows = max(1, $overlay->height);
 
             // Kitty Graphics Protocol: inject explicit cell grid dimensions (c=cols,r=rows)
-            // so terminals (CMUX, Ghostty, Kitty, WezTerm) scale the image cleanly.
+            // and C=1 (do not move cursor) so ScreenWriter differential rendering stays
+            // in sync and terminals (CMUX, Ghostty, Kitty, WezTerm) scale the image cleanly.
             if (str_starts_with($escape, "\x1b_G") && 1 === preg_match('/s=(\d+),v=(\d+)/', $escape, $dims)) {
                 $pxW = max(1, (int) $dims[1]);
                 $pxH = max(1, (int) $dims[2]);
                 $rows = max(1, (int) ceil($cols * ($pxH / $pxW) / 2.0));
+                $extraParams = '';
                 if (!str_contains($escape, ',c=')) {
+                    $extraParams .= ',c=' . $cols . ',r=' . $rows;
+                }
+                if (!str_contains($escape, ',C=')) {
+                    $extraParams .= ',C=1';
+                }
+                if ('' !== $extraParams) {
                     $escape = (string) preg_replace(
                         '/(\x1b_G[^\x1b;]*s=\d+,v=\d+)/',
-                        '$1,c=' . $cols . ',r=' . $rows,
+                        '$1' . $extraParams,
                         $escape,
                         1
                     );
