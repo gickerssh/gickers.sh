@@ -165,6 +165,7 @@ final class WikiPageView extends View
     {
         if ('back' === $action) {
             if ($this->doc->hasKittyGraphics()) {
+                $this->doc->scrollWidget()->resetImageState();
                 $this->views->app->tui()->getTerminal()->write(TerminalEnhancer::KITTY_CLEAR);
             }
             $this->views->navigator()->pop();
@@ -177,7 +178,6 @@ final class WikiPageView extends View
         }
 
         $scroll = $this->doc->scrollWidget();
-        $prevScroll = $scroll->scroll();
         $rows = max(1, $scroll->rows());
 
         $handled = match ($action) {
@@ -194,9 +194,6 @@ final class WikiPageView extends View
         };
 
         if (null !== $handled) {
-            if ($this->doc->hasKittyGraphics() && $scroll->scroll() !== $prevScroll) {
-                $this->views->app->tui()->getTerminal()->write(TerminalEnhancer::KITTY_CLEAR);
-            }
             $this->indicator->invalidate();
 
             return true;

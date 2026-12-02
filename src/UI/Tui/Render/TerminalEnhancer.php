@@ -18,6 +18,8 @@ final class TerminalEnhancer
     public const SYNC_BEGIN = "\x1b[?2026h";
     public const SYNC_END = "\x1b[?2026l";
     public const KITTY_CLEAR = "\x1b_Ga=d,q=2\x1b\\";
+    /** IDs reserved for the per-cell code-block border images. */
+    public const KITTY_BORDER_CLEAR = "\x1b_Ga=d,d=r,x=500000,y=500999,q=2\x1b\\";
 
     /** @var array<string, string> cache key "r,g,b|bgR,bgG,bgB" => base64 PNG */
     private static array $borderPngCache = [];
@@ -35,6 +37,9 @@ final class TerminalEnhancer
 
         if ($allowTextSizing && $caps->kittyTextSizing) {
             $ansi = self::applyKittyTextSizing($ansi);
+        }
+        if (str_contains($ansi, "\x1b]66;")) {
+            $ansi = self::clampOsc66LinePadding($ansi);
         }
 
         if ($caps->kittyGraphics) {
@@ -134,6 +139,50 @@ final class TerminalEnhancer
     }
 
     /**
+     * Trim excess trailing spaces appended by Termstrap when padding lines that
+     * contain Kitty OSC 66 sequences (whose cell advance equals `s * len(text)`
+     * rather than 0), preventing line-wrap and vertical scroll drift in Kitty.
+     */
+    private static function clampOsc66LinePadding(string $ansi): string
+    {
+        $lines = preg_split('/\r\n|\r|\n/', $ansi);
+        if (false === $lines) {
+            return $ansi;
+        }
+
+        $count = \count($lines);
+        for ($i = 0; $i < $count; ++$i) {
+            $line = $lines[$i];
+            if (!str_contains($line, "\x1b]66;")) {
+                continue;
+            }
+            $maxScale = 1;
+            if (preg_match_all('/\x1b\]66;([^;\x07\x1b]*);([^\x07\x1b]*)(?:\x07|\x1b\\\\)/', $line, $matches, \PREG_SET_ORDER)) {
+                foreach ($matches as $m) {
+                    if (1 === preg_match('/(?:^|:)s=(\d+)/', $m[1], $sm)) {
+                        $maxScale = max($maxScale, (int) $sm[1]);
+                    }
+                }
+            }
+            // Strip trailing padding spaces after OSC 66 so the line never exceeds terminal width
+            if (1 === preg_match('/^(.*?)( +)((?:\x1b\[[0-9;:]*m)*)$/', $line, $pm)) {
+                $line = $pm[1] . $pm[3];
+            }
+            $lines[$i] = $line;
+
+            // Keep reserved companion rows below multi-row OSC 66 (s=2, s=3) completely empty:
+            // writing spaces over row 2 of an s=2 multicell glyph erases the glyph in Kitty!
+            for ($r = 1; $r < $maxScale && ($i + $r) < $count; ++$r) {
+                if ('' === trim(preg_replace('/\x1b\[[0-9;:]*m/', '', $lines[$i + $r]) ?? '')) {
+                    $lines[$i + $r] = '';
+                }
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
      * Replace Termstrap's 1-cell `border-style: background` code-block left border
      * with a crisp 3px Kitty Graphics PNG overlay on top of a plain space cell.
      *
@@ -148,10 +197,17 @@ final class TerminalEnhancer
             return $ansi;
         }
 
+        // Keep image IDs in a dedicated range. Kitty graphics are independent
+        // from the text screen, so erasing a row while scrolling does not erase
+        // an inline image that used to occupy that row. The TUI clears this
+        // range before a viewport scroll, without touching document images or
+        // animated hover images.
+        $nextImageId = 500000;
+
         // Full-height code-block left border cells
         $ansi = (string) preg_replace_callback(
             '/\x1b\[48;2;(\d+);(\d+);(\d+)m \x1b\[m(?=\x1b\[48;2;(\d+);(\d+);(\d+)m)/',
-            static function (array $m): string {
+            static function (array $m) use (&$nextImageId): string {
                 $r = (int) $m[1];
                 $g = (int) $m[2];
                 $b = (int) $m[3];
@@ -159,7 +215,10 @@ final class TerminalEnhancer
                 $bgG = (int) $m[5];
                 $bgB = (int) $m[6];
 
-                // Only enhance borders adjacent to a dark code-block surface (#1a1b26 / #1f2335 / #24283b)
+                // Only enhance borders adjacent to a code-block surface. The
+                // elevated TUI surface (#24283b) is deliberately excluded: it
+                // is used by section panels and would create fake vertical
+                // code borders across the whole document.
                 if ($bgR > 60 || $bgG > 65 || $bgB > 85) {
                     return $m[0];
                 }
@@ -170,7 +229,8 @@ final class TerminalEnhancer
                 }
 
                 return \sprintf(
-                    "\x1b_Ga=T,f=100,q=2,s=12,v=24,c=1,r=1,C=1;%s\x1b\\\x1b[48;2;%d;%d;%dm \x1b[m",
+                    "\x1b_Ga=T,f=100,q=2,s=12,v=24,c=1,r=1,C=1,i=%d;%s\x1b\\\x1b[48;2;%d;%d;%dm \x1b[m",
+                    $nextImageId++,
                     $b64,
                     $bgR,
                     $bgG,
@@ -183,7 +243,7 @@ final class TerminalEnhancer
         // Half-line vertical padding cap borders (`▄` top cap / `▀` bottom cap)
         return (string) preg_replace_callback(
             '/\x1b\[38;2;(\d+);(\d+);(\d+)m([▄▀])\x1b\[m(?=\x1b\[38;2;(\d+);(\d+);(\d+)m\4)/u',
-            static function (array $m): string {
+            static function (array $m) use (&$nextImageId): string {
                 $r = (int) $m[1];
                 $g = (int) $m[2];
                 $b = (int) $m[3];
@@ -203,7 +263,8 @@ final class TerminalEnhancer
                 }
 
                 return \sprintf(
-                    "\x1b_Ga=T,f=100,q=2,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ",
+                    "\x1b_Ga=T,f=100,q=2,s=12,v=24,c=1,r=1,C=1,i=%d;%s\x1b\\ ",
+                    $nextImageId++,
                     $b64,
                 );
             },
@@ -282,10 +343,10 @@ final class TerminalEnhancer
 
     public static function isCodeBlockLine(string $line): bool
     {
-        // Matches Tokyo Night code block background (#1a1b26 = 26;27;38, #1f2335 = 31;35;53, #24283b = 36;40;59)
+        // Matches code-block backgrounds only. #24283b is the shared elevated
+        // surface for panels/sections, not a code block.
         return str_contains($line, "\x1b[48;2;26;27;38m")
-            || str_contains($line, "\x1b[48;2;31;35;53m")
-            || str_contains($line, "\x1b[48;2;36;40;59m");
+            || str_contains($line, "\x1b[48;2;31;35;53m");
     }
 
     private static function cleanCodeLine(string $line): string
@@ -318,16 +379,16 @@ final class TerminalEnhancer
         if ('full' !== $verticalHalf) {
             imagealphablending($img, false);
             imagesavealpha($img, true);
-            $transparent = imagecolorallocatealpha($img, 0, 0, 0, 127);
+            $cr = max(0, min(255, $r));
+            $cg = max(0, min(255, $g));
+            $cb = max(0, min(255, $b));
+            $transparent = imagecolorallocatealpha($img, $cr, $cg, $cb, 127);
+            if (false !== $transparent) {
+                imagefilledrectangle($img, 0, 0, 11, 23, $transparent);
+            }
             if ('bottom' === $verticalHalf) {
-                if (false !== $transparent) {
-                    imagefilledrectangle($img, 0, 0, 11, 11, $transparent);
-                }
                 $startY = 12;
             } else {
-                if (false !== $transparent) {
-                    imagefilledrectangle($img, 0, 12, 11, 23, $transparent);
-                }
                 $endY = 11;
             }
         }

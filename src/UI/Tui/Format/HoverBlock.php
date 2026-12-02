@@ -1,0 +1,775 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\UI\Tui\Format;
+
+use App\UI\Tui\Render\TerminalEnhancer;
+use Symfony\Component\Tui\Ansi\AnsiUtils;
+
+/**
+ * Detects hovered code blocks and bordered Feature cards in rendered
+ * {@see ScrollWidget} lines and renders an animated perimeter border using
+ * their accent color.
+ *
+ * All transformations happen at paint time on the visible slice, leaving the
+ * underlying document lines untouched so copy-paste and link extraction stay
+ * 100% clean.
+ */
+final class HoverBlock
+{
+    public const TYPE_CODE = 'code';
+    public const TYPE_CARD = 'card';
+
+    public const KITTY_ID_TOP_CORNER = 9001;
+    public const KITTY_ID_TOP_BAR = 9002;
+    public const KITTY_ID_BOT_CORNER = 9003;
+    public const KITTY_ID_BOT_BAR = 9004;
+    public const KITTY_ID_RIGHT_BAR = 9005;
+    public const KITTY_ID_RIGHT_TOP_CORNER = 9006;
+    public const KITTY_ID_RIGHT_BOT_CORNER = 9007;
+
+    public const KITTY_ID_RIGHT_BAR_BASE = 9100;
+    public const KITTY_ID_RIGHT_BAR_MAX = 9199;
+
+    /** @var array<string, string> cache key => base64 PNG */
+    private static array $cornerPngCache = [];
+
+    public static function kittyClearSequence(): string
+    {
+        return \sprintf("\x1b_Ga=d,d=r,x=%d,y=%d,q=2\x1b\\", self::KITTY_ID_TOP_CORNER, self::KITTY_ID_RIGHT_BAR_MAX);
+    }
+
+    /**
+     * Detect a code block or bordered card covering ($lineIndex, $col).
+     *
+     * @param list<string> $lines
+     *
+     * @return array{
+     *     type: string,
+     *     startLine: int,
+     *     endLine: int,
+     *     leftCol: int,
+     *     rightCol: int,
+     *     color: array{0: int, 1: int, 2: int},
+     *     bgColor: array{0: int, 1: int, 2: int},
+     *     hasTopCap: bool,
+     *     hasBottomCap: bool,
+     * }|null
+     */
+    public static function detectAt(array $lines, int $lineIndex, int $col): ?array
+    {
+        if (!isset($lines[$lineIndex])) {
+            return null;
+        }
+
+        $code = self::detectCodeBlock($lines, $lineIndex, $col);
+        if (null !== $code) {
+            return $code;
+        }
+
+        return self::detectCard($lines, $lineIndex, $col);
+    }
+
+    /**
+     * Paint the animated hover border onto a single rendered line.
+     *
+     * @param array{
+     *     type: string,
+     *     startLine: int,
+     *     endLine: int,
+     *     leftCol: int,
+     *     rightCol: int,
+     *     color: array{0: int, 1: int, 2: int},
+     *     bgColor: array{0: int, 1: int, 2: int},
+     *     hasTopCap: bool,
+     *     hasBottomCap: bool,
+     * } $block
+     */
+    public static function applyToLine(string $line, int $lineIndex, array $block, float $progress): string
+    {
+        if ($lineIndex < $block['startLine'] || $lineIndex > $block['endLine']) {
+            return $line;
+        }
+
+        $progress = max(0.0, min(1.0, $progress));
+        if ($progress <= 0.0) {
+            return $line;
+        }
+
+        if (self::TYPE_CODE === $block['type']) {
+            return self::applyToCodeLine($line, $lineIndex, $block, $progress);
+        }
+
+        return self::applyToCardLine($line, $lineIndex, $block, $progress);
+    }
+
+    /**
+     * @param list<string> $lines
+     *
+     * @return array{
+     *     type: string,
+     *     startLine: int,
+     *     endLine: int,
+     *     leftCol: int,
+     *     rightCol: int,
+     *     color: array{0: int, 1: int, 2: int},
+     *     bgColor: array{0: int, 1: int, 2: int},
+     *     hasTopCap: bool,
+     *     hasBottomCap: bool,
+     * }|null
+     */
+    private static function detectCodeBlock(array $lines, int $lineIndex, int $col): ?array
+    {
+        $isBody = TerminalEnhancer::isCodeBlockLine($lines[$lineIndex]);
+        $isTopCap = !$isBody && self::isTopCapLine($lines[$lineIndex]) && isset($lines[$lineIndex + 1]) && TerminalEnhancer::isCodeBlockLine($lines[$lineIndex + 1]);
+        $isBottomCap = !$isBody && self::isBottomCapLine($lines[$lineIndex]) && $lineIndex > 0 && TerminalEnhancer::isCodeBlockLine($lines[$lineIndex - 1]);
+
+        if (!$isBody && !$isTopCap && !$isBottomCap) {
+            return null;
+        }
+
+        $bodyStart = $isTopCap ? $lineIndex + 1 : $lineIndex;
+        while ($bodyStart > 0 && TerminalEnhancer::isCodeBlockLine($lines[$bodyStart - 1])) {
+            --$bodyStart;
+        }
+
+        $bodyEnd = $isBottomCap ? $lineIndex - 1 : $lineIndex;
+        $max = \count($lines) - 1;
+        while ($bodyEnd < $max && TerminalEnhancer::isCodeBlockLine($lines[$bodyEnd + 1])) {
+            ++$bodyEnd;
+        }
+
+        $hasTopCap = $bodyStart > 0 && self::isTopCapLine($lines[$bodyStart - 1]);
+        $hasBottomCap = $bodyEnd < $max && self::isBottomCapLine($lines[$bodyEnd + 1]);
+        $startLine = $hasTopCap ? $bodyStart - 1 : $bodyStart;
+        $endLine = $hasBottomCap ? $bodyEnd + 1 : $bodyEnd;
+
+        $leftCol = 1 === preg_match('/^( *)/', $lines[$bodyStart], $lm) ? \strlen($lm[1]) : 0;
+        // Body rows are often padded to the viewport width by Termstrap, while
+        // the half-block cap contains the real code-block width. Using the body
+        // row here makes the animated top edge overshoot the cap (and leaves a
+        // detached right corner). Prefer a cap whenever one is present.
+        $edgeLine = $hasTopCap ? $startLine : ($hasBottomCap ? $endLine : $bodyStart);
+        $rightCol = AnsiUtils::visibleWidth(rtrim($lines[$edgeLine], ' ')) - 1;
+        if ($col < $leftCol || $col > $rightCol) {
+            return null;
+        }
+
+        $color = [122, 162, 247]; // TokyoNight blue fallback
+        $bgColor = [26, 27, 38];  // #1a1b26 fallback
+
+        // Extract border color & background (check Kitty PNG first because its fallback cell carries bgColor)
+        if (1 === preg_match('/\x1b_Ga=T,[^;]*;([A-Za-z0-9+\/=]+)\x1b\\\\/', $lines[$bodyStart], $m)) {
+            $extracted = self::colorsFromKittyBorderPng($m[1]);
+            if (null !== $extracted) {
+                [$color, $bgColor] = $extracted;
+            }
+        } elseif (1 === preg_match('/\x1b\[48;2;(\d+);(\d+);(\d+)m \x1b\[m\x1b\[48;2;(\d+);(\d+);(\d+)m/', $lines[$bodyStart], $m)) {
+            $color = [(int) $m[1], (int) $m[2], (int) $m[3]];
+            $bgColor = [(int) $m[4], (int) $m[5], (int) $m[6]];
+        } elseif ($hasTopCap && 1 === preg_match('/\x1b\[38;2;(\d+);(\d+);(\d+)m▄\x1b\[m\x1b\[38;2;(\d+);(\d+);(\d+)m▄/', $lines[$startLine], $m)) {
+            $color = [(int) $m[1], (int) $m[2], (int) $m[3]];
+            $bgColor = [(int) $m[4], (int) $m[5], (int) $m[6]];
+        } elseif (1 === preg_match('/\x1b\[48;2;(26;27;38|31;35;53)m/', $lines[$bodyStart], $m)) {
+            $parts = explode(';', $m[1]);
+            $bgColor = [(int) $parts[0], (int) $parts[1], (int) $parts[2]];
+        }
+
+        return [
+            'type' => self::TYPE_CODE,
+            'startLine' => $startLine,
+            'endLine' => $endLine,
+            'leftCol' => $leftCol,
+            'rightCol' => $rightCol,
+            'color' => $color,
+            'bgColor' => $bgColor,
+            'hasTopCap' => $hasTopCap,
+            'hasBottomCap' => $hasBottomCap,
+        ];
+    }
+
+    /**
+     * @param list<string> $lines
+     *
+     * @return array{
+     *     type: string,
+     *     startLine: int,
+     *     endLine: int,
+     *     leftCol: int,
+     *     rightCol: int,
+     *     color: array{0: int, 1: int, 2: int},
+     *     bgColor: array{0: int, 1: int, 2: int},
+     *     hasTopCap: bool,
+     *     hasBottomCap: bool,
+     * }|null
+     */
+    private static function detectCard(array $lines, int $lineIndex, int $col): ?array
+    {
+        $max = \count($lines) - 1;
+
+        // Scan upward (up to 16 rows) for a `╭...╮` top border spanning $col
+        $topLine = null;
+        $leftCol = 0;
+        $rightCol = 0;
+
+        for ($r = $lineIndex; $r >= max(0, $lineIndex - 16); --$r) {
+            $plain = AnsiUtils::stripAnsiCodes($lines[$r]);
+            if (!str_contains($plain, '╭')) {
+                continue;
+            }
+            $boxes = self::findBoxTopSpans($plain);
+            foreach ($boxes as [$l, $rr]) {
+                if ($col >= $l && $col <= $rr) {
+                    $topLine = $r;
+                    $leftCol = $l;
+                    $rightCol = $rr;
+                    break 2;
+                }
+            }
+        }
+
+        if (null === $topLine) {
+            return null;
+        }
+
+        // Scan downward from $topLine + 1 to find the matching `╰...╯` at [$leftCol, $rightCol]
+        $bottomLine = null;
+        for ($r = $topLine + 1; $r <= min($max, $topLine + 20); ++$r) {
+            $plain = AnsiUtils::stripAnsiCodes($lines[$r]);
+            $leftChar = self::charAtCol($plain, $leftCol);
+            $rightChar = self::charAtCol($plain, $rightCol);
+            if ('╰' === $leftChar && '╯' === $rightChar) {
+                $bottomLine = $r;
+                break;
+            }
+            if ('│' !== $leftChar || '│' !== $rightChar) {
+                return null;
+            }
+        }
+
+        if (null === $bottomLine || $lineIndex > $bottomLine) {
+            return null;
+        }
+
+        // Pick accent color from the first colored badge/heading inside the card
+        $color = self::extractCardAccentColor($lines, $topLine, $bottomLine, $leftCol, $rightCol);
+
+        return [
+            'type' => self::TYPE_CARD,
+            'startLine' => $topLine,
+            'endLine' => $bottomLine,
+            'leftCol' => $leftCol,
+            'rightCol' => $rightCol,
+            'color' => $color,
+            'bgColor' => [36, 40, 59],
+            'hasTopCap' => false,
+            'hasBottomCap' => false,
+        ];
+    }
+
+    /**
+     * @param array{
+     *     type: string,
+     *     startLine: int,
+     *     endLine: int,
+     *     leftCol: int,
+     *     rightCol: int,
+     *     color: array{0: int, 1: int, 2: int},
+     *     bgColor: array{0: int, 1: int, 2: int},
+     *     hasTopCap: bool,
+     *     hasBottomCap: bool,
+     * } $block
+     */
+    private static function applyToCodeLine(string $line, int $lineIndex, array $block, float $progress): string
+    {
+        [$r, $g, $b] = $block['color'];
+        [$bgR, $bgG, $bgB] = $block['bgColor'];
+        $leftCol = $block['leftCol'];
+        $rightCol = $block['rightCol'];
+        $innerWidth = max(1, $rightCol - $leftCol);
+
+        $total = AnsiUtils::visibleWidth($line);
+        $trailingCount = max(0, $total - ($rightCol + 1));
+        $trailing = $trailingCount > 0 ? str_repeat(' ', $trailingCount) : '';
+        $hasKitty = str_contains($line, "\x1b_G");
+
+        // Smooth ease-out curve
+        $eased = 1.0 - ((1.0 - $progress) * (1.0 - $progress));
+
+        // Top half-block cap -> sweep 3px border at y=12..14px with code bg #1a1b26 below it
+        if ($block['hasTopCap'] && $lineIndex === $block['startLine']) {
+            $litCols = (int) round(min(1.0, $eased * 1.2) * $innerWidth);
+            if ($litCols <= 0) {
+                return $line;
+            }
+            $indent = str_repeat(' ', $leftCol);
+            if ($hasKitty) {
+                $cornerB64 = self::buildCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true);
+                $leftCell = null !== $cornerB64
+                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_TOP_CORNER, $cornerB64)
+                    : AnsiUtils::sliceByColumn($line, 0, $leftCol + 1);
+                $hasCorner = $litCols >= $innerWidth;
+                $barCols = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
+                $barB64 = $barCols > 0 ? self::buildHorizontalBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true) : null;
+                $lit = null !== $barB64
+                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=%d,r=1,C=1;%s\x1b\\", self::KITTY_ID_TOP_BAR, $barCols, $barB64) . str_repeat(' ', $barCols)
+                    : \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, str_repeat('━', $barCols));
+                if ($hasCorner) {
+                    $rcB64 = self::buildRightCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true);
+                    $lit .= null !== $rcB64
+                        ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_RIGHT_TOP_CORNER, $rcB64)
+                        : \sprintf("\x1b[38;2;%d;%d;%dm┓\x1b[m", $r, $g, $b);
+                }
+                $restCount = max(0, $innerWidth - $litCols);
+                $rest = $restCount > 0 ? \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $bgR, $bgG, $bgB, str_repeat('▄', $restCount)) : '';
+
+                return $indent . $leftCell . $lit . $rest . $trailing;
+            }
+
+            $prefix = $indent . \sprintf("\x1b[38;2;%d;%d;%dm┏\x1b[m", $r, $g, $b);
+            $hasCorner = $litCols >= $innerWidth;
+            $barCount = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
+            $litText = str_repeat('━', $barCount) . ($hasCorner ? '┓' : '');
+            $lit = \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, $litText);
+            $restCount = max(0, $innerWidth - $litCols);
+            $rest = $restCount > 0 ? \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $bgR, $bgG, $bgB, str_repeat('▄', $restCount)) : '';
+
+            return $prefix . $lit . $rest . $trailing;
+        }
+
+        // Bottom half-block cap -> sweep 3px border at y=9..11px with code bg #1a1b26 above it
+        if ($block['hasBottomCap'] && $lineIndex === $block['endLine']) {
+            $litCols = (int) round(min(1.0, $eased * 1.2) * $innerWidth);
+            if ($litCols <= 0) {
+                return $line;
+            }
+            $indent = str_repeat(' ', $leftCol);
+            if ($hasKitty) {
+                $cornerB64 = self::buildCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false);
+                $leftCell = null !== $cornerB64
+                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_BOT_CORNER, $cornerB64)
+                    : AnsiUtils::sliceByColumn($line, 0, $leftCol + 1);
+                $hasCorner = $litCols >= $innerWidth;
+                $barCols = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
+                $barB64 = $barCols > 0 ? self::buildHorizontalBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false) : null;
+                $lit = null !== $barB64
+                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=%d,r=1,C=1;%s\x1b\\", self::KITTY_ID_BOT_BAR, $barCols, $barB64) . str_repeat(' ', $barCols)
+                    : \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, str_repeat('━', $barCols));
+                if ($hasCorner) {
+                    $rcB64 = self::buildRightCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false);
+                    $lit .= null !== $rcB64
+                        ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_RIGHT_BOT_CORNER, $rcB64)
+                        : \sprintf("\x1b[38;2;%d;%d;%dm┛\x1b[m", $r, $g, $b);
+                }
+                $restCount = max(0, $innerWidth - $litCols);
+                $rest = $restCount > 0 ? \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $bgR, $bgG, $bgB, str_repeat('▀', $restCount)) : '';
+
+                return $indent . $leftCell . $lit . $rest . $trailing;
+            }
+
+            $prefix = $indent . \sprintf("\x1b[38;2;%d;%d;%dm┗\x1b[m", $r, $g, $b);
+            $hasCorner = $litCols >= $innerWidth;
+            $barCount = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
+            $litText = str_repeat('━', $barCount) . ($hasCorner ? '┛' : '');
+            $lit = \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, $litText);
+            $restCount = max(0, $innerWidth - $litCols);
+            $rest = $restCount > 0 ? \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $bgR, $bgG, $bgB, str_repeat('▀', $restCount)) : '';
+
+            return $prefix . $lit . $rest . $trailing;
+        }
+
+        // Code body lines -> animate 3px right border top-to-bottom once horizontal sweep reaches >35%
+        if ($eased < 0.35) {
+            return $line;
+        }
+        $bodyStart = $block['hasTopCap'] ? $block['startLine'] + 1 : $block['startLine'];
+        $bodyEnd = $block['hasBottomCap'] ? $block['endLine'] - 1 : $block['endLine'];
+        $bodyRows = max(1, $bodyEnd - $bodyStart + 1);
+        $vProgress = min(1.0, ($eased - 0.35) / 0.65);
+        $litRows = (int) ceil($vProgress * $bodyRows);
+        if (($lineIndex - $bodyStart + 1) > $litRows) {
+            return $line;
+        }
+
+        if ($total <= $leftCol + 1) {
+            return $line;
+        }
+        $beforeRight = AnsiUtils::sliceByColumn($line, 0, $rightCol);
+        if ($hasKitty) {
+            $rbB64 = self::buildRightBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB);
+            if (null !== $rbB64) {
+                $rowId = min(self::KITTY_ID_RIGHT_BAR_MAX, self::KITTY_ID_RIGHT_BAR_BASE + ($lineIndex - $bodyStart));
+                $rightEdge = \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=1,r=1,C=1;%s\x1b\\\x1b[48;2;%d;%d;%dm \x1b[m", $rowId, $rbB64, $bgR, $bgG, $bgB);
+
+                return $beforeRight . $rightEdge . $trailing;
+            }
+        }
+        $rightEdge = \sprintf("\x1b[38;2;%d;%d;%dm\x1b[48;2;%d;%d;%dm┃\x1b[m", $r, $g, $b, $bgR, $bgG, $bgB);
+
+        return $beforeRight . $rightEdge . $trailing;
+    }
+
+    /**
+     * @param array{
+     *     type: string,
+     *     startLine: int,
+     *     endLine: int,
+     *     leftCol: int,
+     *     rightCol: int,
+     *     color: array{0: int, 1: int, 2: int},
+     *     bgColor: array{0: int, 1: int, 2: int},
+     *     hasTopCap: bool,
+     *     hasBottomCap: bool,
+     * } $block
+     */
+    private static function applyToCardLine(string $line, int $lineIndex, array $block, float $progress): string
+    {
+        [$r, $g, $b] = $block['color'];
+        $fg = \sprintf("\x1b[38;2;%d;%d;%dm", $r, $g, $b);
+        $leftCol = $block['leftCol'];
+        $rightCol = $block['rightCol'];
+        $boxWidth = $rightCol - $leftCol + 1;
+        $total = AnsiUtils::visibleWidth($line);
+
+        // Top border (`╭───...───╮`): sweeps left -> right
+        if ($lineIndex === $block['startLine']) {
+            $litWidth = (int) round(min(1.0, $progress * 1.35) * $boxWidth);
+            if ($litWidth <= 0) {
+                return $line;
+            }
+            $litEnd = min($rightCol + 1, $leftCol + $litWidth);
+            $before = 0 === $leftCol ? '' : AnsiUtils::sliceByColumn($line, 0, $leftCol);
+            $litPlain = AnsiUtils::stripAnsiCodes(AnsiUtils::sliceByColumn($line, $leftCol, $litEnd - $leftCol));
+            $afterLit = $litEnd >= $total ? '' : AnsiUtils::sliceByColumn($line, $litEnd, $total - $litEnd);
+
+            return $before . $fg . $litPlain . "\x1b[39m" . $afterLit;
+        }
+
+        // Bottom border (`╰───...───╯`): sweeps left -> right slightly delayed
+        if ($lineIndex === $block['endLine']) {
+            $bProgress = max(0.0, ($progress - 0.2) / 0.8);
+            $litWidth = (int) round($bProgress * $boxWidth);
+            if ($litWidth <= 0) {
+                return $line;
+            }
+            $litEnd = min($rightCol + 1, $leftCol + $litWidth);
+            $before = 0 === $leftCol ? '' : AnsiUtils::sliceByColumn($line, 0, $leftCol);
+            $litPlain = AnsiUtils::stripAnsiCodes(AnsiUtils::sliceByColumn($line, $leftCol, $litEnd - $leftCol));
+            $afterLit = $litEnd >= $total ? '' : AnsiUtils::sliceByColumn($line, $litEnd, $total - $litEnd);
+
+            return $before . $fg . $litPlain . "\x1b[39m" . $afterLit;
+        }
+
+        // Middle rows (`│ ... │`): left edge lights up early, right edge sweeps down later
+        $midRows = max(1, $block['endLine'] - $block['startLine'] - 1);
+        $rowPos = $lineIndex - $block['startLine'];
+        $lightLeft = $rowPos <= (int) ceil(min(1.0, $progress / 0.6) * $midRows);
+        $lightRight = $progress >= 0.4 && $rowPos <= (int) ceil((($progress - 0.4) / 0.6) * $midRows);
+
+        if (!$lightLeft && !$lightRight) {
+            return $line;
+        }
+
+        $before = 0 === $leftCol ? '' : AnsiUtils::sliceByColumn($line, 0, $leftCol);
+        $leftEdge = $lightLeft ? ($fg . "│\x1b[39m") : AnsiUtils::sliceByColumn($line, $leftCol, 1);
+        $inner = ($rightCol - $leftCol - 1) > 0
+            ? AnsiUtils::sliceByColumn($line, $leftCol + 1, $rightCol - $leftCol - 1)
+            : '';
+        $rightEdge = $lightRight ? ($fg . "│\x1b[39m") : AnsiUtils::sliceByColumn($line, $rightCol, 1);
+        $after = ($rightCol + 1) < $total ? AnsiUtils::sliceByColumn($line, $rightCol + 1, $total - ($rightCol + 1)) : '';
+
+        return $before . $leftEdge . $inner . $rightEdge . $after;
+    }
+
+    private static function isTopCapLine(string $line): bool
+    {
+        return str_contains($line, '▄▄▄');
+    }
+
+    private static function isBottomCapLine(string $line): bool
+    {
+        return str_contains($line, '▀▀▀');
+    }
+
+    /**
+     * @return array{0: array{0: int, 1: int, 2: int}, 1: array{0: int, 1: int, 2: int}}|null
+     */
+    private static function colorsFromKittyBorderPng(string $b64): ?array
+    {
+        if (!\function_exists('imagecreatefromstring')) {
+            return null;
+        }
+        $raw = base64_decode($b64, true);
+        if (false === $raw) {
+            return null;
+        }
+        $img = @imagecreatefromstring($raw);
+        if (false === $img) {
+            return null;
+        }
+
+        $b = imagecolorat($img, 0, 18);
+        $bg = imagecolorat($img, 6, 18);
+        if (false === $b || false === $bg) {
+            return null;
+        }
+
+        return [
+            [($b >> 16) & 0xFF, ($b >> 8) & 0xFF, $b & 0xFF],
+            [($bg >> 16) & 0xFF, ($bg >> 8) & 0xFF, $bg & 0xFF],
+        ];
+    }
+
+    /**
+     * Build an opaque 12x24 Kitty PNG corner connecting the 3px left border (`x=0..2`)
+     * seamlessly into the 3px horizontal arm (`y=12..14` top / `y=9..11` bottom),
+     * using the terminal canvas outside the cap and the code-block background
+     * inside it. Keeping these cells opaque is important: a transparent corner
+     * would reveal the old static border underneath while the hover perimeter
+     * is being animated, producing a split colour.
+     */
+    private static function buildCornerPngBase64(int $r, int $g, int $b, int $bgR, int $bgG, int $bgB, bool $isTop): ?string
+    {
+        $key = \sprintf('%d,%d,%d|%d,%d,%d|%d', $r, $g, $b, $bgR, $bgG, $bgB, $isTop ? 1 : 0);
+        if (isset(self::$cornerPngCache[$key])) {
+            return self::$cornerPngCache[$key];
+        }
+
+        if (!\function_exists('imagecreatetruecolor') || !\function_exists('imagepng')) {
+            return null;
+        }
+
+        $img = @imagecreatetruecolor(12, 24);
+        if (false === $img) {
+            return null;
+        }
+
+        $cr = max(0, min(255, $r));
+        $cg = max(0, min(255, $g));
+        $cb = max(0, min(255, $b));
+        $border = imagecolorallocate($img, $cr, $cg, $cb);
+        $bg = imagecolorallocate($img, max(0, min(255, $bgR)), max(0, min(255, $bgG)), max(0, min(255, $bgB)));
+        $canvas = imagecolorallocate($img, 36, 40, 59); // #24283b
+        if (false === $border || false === $bg || false === $canvas) {
+            return null;
+        }
+
+        // Keep the outside half on the terminal canvas while filling only the
+        // inside half with the code background. This prevents the cap's
+        // background from protruding above/below the perimeter.
+        imagefilledrectangle($img, 0, 0, 11, 23, $canvas);
+
+        if ($isTop) {
+            imagefilledrectangle($img, 3, 15, 11, 23, $bg);
+            imagefilledrectangle($img, 0, 12, 2, 23, $border);
+            imagefilledrectangle($img, 0, 12, 11, 14, $border);
+        } else {
+            imagefilledrectangle($img, 3, 0, 11, 8, $bg);
+            imagefilledrectangle($img, 0, 0, 2, 11, $border);
+            imagefilledrectangle($img, 0, 9, 11, 11, $border);
+        }
+
+        ob_start();
+        $ok = @imagepng($img, null, 9);
+        $png = ob_get_clean();
+
+        if (!$ok || !\is_string($png) || '' === $png) {
+            return null;
+        }
+
+        return self::$cornerPngCache[$key] = base64_encode($png);
+    }
+
+    private static function buildHorizontalBarPngBase64(int $r, int $g, int $b, int $bgR, int $bgG, int $bgB, bool $isTop): ?string
+    {
+        $key = \sprintf('hbar12|%d,%d,%d|%d,%d,%d|%d', $r, $g, $b, $bgR, $bgG, $bgB, $isTop ? 1 : 0);
+        if (isset(self::$cornerPngCache[$key])) {
+            return self::$cornerPngCache[$key];
+        }
+        if (!\function_exists('imagecreatetruecolor') || !\function_exists('imagepng')) {
+            return null;
+        }
+
+        $img = @imagecreatetruecolor(12, 24);
+        if (false === $img) {
+            return null;
+        }
+
+        $cr = max(0, min(255, $r));
+        $cg = max(0, min(255, $g));
+        $cb = max(0, min(255, $b));
+        $border = imagecolorallocate($img, $cr, $cg, $cb);
+        $bg = imagecolorallocate($img, max(0, min(255, $bgR)), max(0, min(255, $bgG)), max(0, min(255, $bgB)));
+        $canvas = imagecolorallocate($img, 36, 40, 59);
+        if (false === $border || false === $bg || false === $canvas) {
+            return null;
+        }
+
+        imagefilledrectangle($img, 0, 0, 11, 23, $canvas);
+        if ($isTop) {
+            imagefilledrectangle($img, 0, 15, 11, 23, $bg);
+            imagefilledrectangle($img, 0, 12, 11, 14, $border);
+        } else {
+            imagefilledrectangle($img, 0, 0, 11, 8, $bg);
+            imagefilledrectangle($img, 0, 9, 11, 11, $border);
+        }
+
+        ob_start();
+        $ok = @imagepng($img, null, 9);
+        $png = ob_get_clean();
+
+        if (!$ok || !\is_string($png) || '' === $png) {
+            return null;
+        }
+
+        return self::$cornerPngCache[$key] = base64_encode($png);
+    }
+
+    private static function buildRightCornerPngBase64(int $r, int $g, int $b, int $bgR, int $bgG, int $bgB, bool $isTop): ?string
+    {
+        $key = \sprintf('rcorner|%d,%d,%d|%d,%d,%d|%d', $r, $g, $b, $bgR, $bgG, $bgB, $isTop ? 1 : 0);
+        if (isset(self::$cornerPngCache[$key])) {
+            return self::$cornerPngCache[$key];
+        }
+        if (!\function_exists('imagecreatetruecolor') || !\function_exists('imagepng')) {
+            return null;
+        }
+
+        $img = @imagecreatetruecolor(12, 24);
+        if (false === $img) {
+            return null;
+        }
+
+        $cr = max(0, min(255, $r));
+        $cg = max(0, min(255, $g));
+        $cb = max(0, min(255, $b));
+        $border = imagecolorallocate($img, $cr, $cg, $cb);
+        $bg = imagecolorallocate($img, max(0, min(255, $bgR)), max(0, min(255, $bgG)), max(0, min(255, $bgB)));
+        $canvas = imagecolorallocate($img, 36, 40, 59);
+        if (false === $border || false === $bg || false === $canvas) {
+            return null;
+        }
+
+        imagefilledrectangle($img, 0, 0, 11, 23, $canvas);
+        if ($isTop) {
+            imagefilledrectangle($img, 0, 15, 8, 23, $bg);
+            imagefilledrectangle($img, 9, 12, 11, 23, $border);
+            imagefilledrectangle($img, 0, 12, 11, 14, $border);
+        } else {
+            imagefilledrectangle($img, 0, 0, 8, 8, $bg);
+            imagefilledrectangle($img, 9, 0, 11, 11, $border);
+            imagefilledrectangle($img, 0, 9, 11, 11, $border);
+        }
+
+        ob_start();
+        $ok = @imagepng($img, null, 9);
+        $png = ob_get_clean();
+
+        if (!$ok || !\is_string($png) || '' === $png) {
+            return null;
+        }
+
+        return self::$cornerPngCache[$key] = base64_encode($png);
+    }
+
+    private static function buildRightBarPngBase64(int $r, int $g, int $b, int $bgR, int $bgG, int $bgB): ?string
+    {
+        $key = \sprintf('rbar|%d,%d,%d|%d,%d,%d', $r, $g, $b, $bgR, $bgG, $bgB);
+        if (isset(self::$cornerPngCache[$key])) {
+            return self::$cornerPngCache[$key];
+        }
+        if (!\function_exists('imagecreatetruecolor') || !\function_exists('imagepng')) {
+            return null;
+        }
+
+        $img = @imagecreatetruecolor(12, 24);
+        if (false === $img) {
+            return null;
+        }
+
+        $border = imagecolorallocate($img, max(0, min(255, $r)), max(0, min(255, $g)), max(0, min(255, $b)));
+        $bg = imagecolorallocate($img, max(0, min(255, $bgR)), max(0, min(255, $bgG)), max(0, min(255, $bgB)));
+        if (false === $border || false === $bg) {
+            return null;
+        }
+
+        imagefilledrectangle($img, 0, 0, 8, 23, $bg);
+        imagefilledrectangle($img, 9, 0, 11, 23, $border);
+
+        ob_start();
+        $ok = @imagepng($img, null, 9);
+        $png = ob_get_clean();
+
+        if (!$ok || !\is_string($png) || '' === $png) {
+            return null;
+        }
+
+        return self::$cornerPngCache[$key] = base64_encode($png);
+    }
+
+    /**
+     * Find all `[leftCol, rightCol]` spans of `╭...╮` on a plain line.
+     *
+     * @return list<array{0: int, 1: int}>
+     */
+    private static function findBoxTopSpans(string $plain): array
+    {
+        $spans = [];
+        $chars = preg_split('//u', $plain, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $col = 0;
+        $openCol = null;
+
+        foreach ($chars as $ch) {
+            if ('╭' === $ch) {
+                $openCol = $col;
+            } elseif ('╮' === $ch && null !== $openCol) {
+                $spans[] = [$openCol, $col];
+                $openCol = null;
+            }
+            $col += max(0, mb_strwidth($ch, 'UTF-8'));
+        }
+
+        return $spans;
+    }
+
+    private static function charAtCol(string $plain, int $targetCol): string
+    {
+        $chars = preg_split('//u', $plain, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $col = 0;
+        foreach ($chars as $ch) {
+            if ($col === $targetCol) {
+                return $ch;
+            }
+            $col += max(0, mb_strwidth($ch, 'UTF-8'));
+            if ($col > $targetCol) {
+                break;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * @param list<string> $lines
+     *
+     * @return array{0: int, 1: int, 2: int}
+     */
+    private static function extractCardAccentColor(array $lines, int $topLine, int $bottomLine, int $leftCol, int $rightCol): array
+    {
+        for ($r = $topLine + 1; $r < $bottomLine; ++$r) {
+            $slice = AnsiUtils::sliceByColumn($lines[$r], $leftCol + 1, max(1, $rightCol - $leftCol - 1));
+            if (1 === preg_match('/\x1b\[(?:1;)?(?:38|48);2;(\d+);(\d+);(\d+)m/', $slice, $m)) {
+                $rgb = [(int) $m[1], (int) $m[2], (int) $m[3]];
+                // Skip dark background / neutral text / muted border grays
+                $isNeutral = abs($rgb[0] - $rgb[1]) < 15 && abs($rgb[1] - $rgb[2]) < 15;
+                $isDarkBg = $rgb[0] < 50 && $rgb[1] < 55 && $rgb[2] < 70;
+                if (!$isNeutral && !$isDarkBg) {
+                    return $rgb;
+                }
+            }
+        }
+
+        return [122, 162, 247]; // TokyoNight blue fallback
+    }
+}

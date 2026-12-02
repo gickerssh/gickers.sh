@@ -71,7 +71,7 @@ final class TerminalEnhancerTest extends TestCase
         $codeLine = " \x1b[48;2;125;207;255m \x1b[m\x1b[48;2;26;27;38m  ssh codes.sh signup | bash\x1b[m";
         $enhanced = TerminalEnhancer::applyKittyCodeBorders($codeLine);
 
-        self::assertStringContainsString("\x1b_Ga=T,f=100,q=2,s=12,v=24,c=1,r=1,C=1;", $enhanced);
+        self::assertMatchesRegularExpression('/\x1b_Ga=T,f=100,q=2,s=12,v=24,c=1,r=1,C=1,i=500000;/', $enhanced);
         self::assertStringContainsString("\x1b[48;2;26;27;38m \x1b[m\x1b[48;2;26;27;38m  ssh codes.sh signup | bash", $enhanced);
         // Copy-paste text has no unicode border glyph
         $plain = preg_replace('/\x1b_[^\x1b]*\x1b\\\\|\x1b\[[0-9;:?]*[A-Za-z]/', '', $enhanced) ?? '';
@@ -83,9 +83,14 @@ final class TerminalEnhancerTest extends TestCase
         $cap = " \x1b[38;2;125;207;255m▄\x1b[m\x1b[38;2;26;27;38m▄▄▄▄\x1b[m";
         $enhanced = TerminalEnhancer::applyKittyCodeBorders($cap);
 
-        self::assertStringContainsString("\x1b_Ga=T,f=100,q=2,s=12,v=24,c=1,r=1,C=1;", $enhanced);
+        self::assertMatchesRegularExpression('/\x1b_Ga=T,f=100,q=2,s=12,v=24,c=1,r=1,C=1,i=500000;/', $enhanced);
         self::assertStringNotContainsString("\x1b[38;2;125;207;255m▄", $enhanced);
         self::assertStringContainsString('▄▄▄▄', $enhanced);
+    }
+
+    public function testElevatedSurfaceIsNotMistakenForCodeBlock(): void
+    {
+        self::assertFalse(TerminalEnhancer::isCodeBlockLine("\x1b[48;2;36;40;59m panel \x1b[m"));
     }
 
     public function testExtractCodeBlockAtReturnsSingleCommandOrWholeBlock(): void

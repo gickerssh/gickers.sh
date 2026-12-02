@@ -6,6 +6,7 @@ namespace App\UI\Tui\Widget;
 
 use App\UI\Tui\Format\Ansi;
 use App\UI\Tui\Format\Chrome;
+use App\UI\Tui\Format\Hover;
 use Symfony\Component\Tui\Ansi\AnsiUtils;
 use Symfony\Component\Tui\Render\RenderContext;
 use Symfony\Component\Tui\Widget\AbstractWidget;
@@ -17,11 +18,12 @@ use Symfony\Component\Tui\Widget\AbstractWidget;
  * cyan underlined, {@see Chrome::tabBar()}) and {@see self::DOTS} (top-level
  * tabs: active prefixed with "• ", three-space gaps, {@see Chrome::tabBarDots()}).
  */
-final class TabBarWidget extends AbstractWidget implements Clickable
+final class TabBarWidget extends AbstractWidget implements Clickable, Hoverable
 {
     public const BAR = 'bar';
     public const DOTS = 'dots';
 
+    private ?int $hoverIndex = null;
     private int $active = 0;
     /** @var \Closure(int): void|null */
     private ?\Closure $onSelect = null;
@@ -105,6 +107,33 @@ final class TabBarWidget extends AbstractWidget implements Clickable
         return false;
     }
 
+    public function hover(int $row, int $col): bool
+    {
+        $found = null;
+        if (0 === $row) {
+            foreach ($this->hitRanges as $i => [$start, $end]) {
+                if ($col >= $start && $col < $end) {
+                    $found = $i;
+                    break;
+                }
+            }
+        }
+        if ($found !== $this->hoverIndex) {
+            $this->hoverIndex = $found;
+            $this->invalidate();
+        }
+
+        return null !== $found && $found !== $this->active;
+    }
+
+    public function hoverLeave(): void
+    {
+        if (null !== $this->hoverIndex) {
+            $this->hoverIndex = null;
+            $this->invalidate();
+        }
+    }
+
     public function render(RenderContext $context): array
     {
         $cols = max(1, $context->getColumns());
@@ -113,6 +142,10 @@ final class TabBarWidget extends AbstractWidget implements Clickable
             : Chrome::tabBar($this->labels, $this->active, $cols);
         $truncated = AnsiUtils::truncateToWidth($line, $cols, '');
         $this->hitRanges = $this->computeHitRanges($truncated);
+        if (null !== $this->hoverIndex && $this->hoverIndex !== $this->active && isset($this->hitRanges[$this->hoverIndex])) {
+            [$start, $end] = $this->hitRanges[$this->hoverIndex];
+            $truncated = Hover::range($truncated, $start, $end);
+        }
         $out = [$truncated];
         for ($i = 0; $i < $this->blankAfter; ++$i) {
             $out[] = '';

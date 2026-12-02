@@ -991,4 +991,149 @@ final class TuiFunctionalTest extends KernelTestCase
 
         $tui->stop();
     }
+
+    public function testMouseHoverHighlightsLinkAndTabAndTogglesPointerCursor(): void
+    {
+        $username = 'tui-hover-' . bin2hex(random_bytes(3));
+        $user = new User($username, false, new \DateTimeImmutable());
+        $this->userStore->save($user);
+
+        $vt = new VirtualTerminal(120, 40);
+        $app = $this->apps->create($vt, $user, false);
+        $selection = $app->views()->selection();
+        $app->start($selection);
+        $tui = $app->tui();
+
+        $tui->start();
+        $this->tickUntilSettled($tui, $vt);
+
+        $readScreen = static function () use ($tui): array {
+            $refTui = new \ReflectionClass($tui);
+            $writer = $refTui->getProperty('screenWriter')->getValue($tui);
+            $refWriter = new \ReflectionClass($writer);
+
+            return $refWriter->getProperty('previousLines')->getValue($writer);
+        };
+
+        // 1. Hover over "Profile" in the tab bar
+        $profileCell = null;
+        foreach ($readScreen() as $rowIdx => $line) {
+            $plain = \Symfony\Component\Tui\Ansi\AnsiUtils::stripAnsiCodes($line);
+            $pos = strpos($plain, 'Profile');
+            if (false !== $pos) {
+                $col = \App\UI\Tui\Format\Ansi::width(substr($plain, 0, $pos));
+                $profileCell = ['x' => $col + 2, 'y' => $rowIdx + 1, 'rowIdx' => $rowIdx];
+                break;
+            }
+        }
+        $this->assertNotNull($profileCell);
+
+        $vt->consumeOutput();
+        $vt->simulateInput(sprintf("\e[<35;%d;%dM", $profileCell['x'], $profileCell['y']));
+        $tui->tick();
+        $hoverTabOutput = $vt->consumeOutput();
+        $this->assertStringContainsString("\e]22;pointer\e\\", $hoverTabOutput);
+        $this->assertStringContainsString("\e[48;2;59;66;97m", $readScreen()[$profileCell['rowIdx']]);
+
+        // 2. Move off to an empty area -> resets cursor to default and clears tab hover
+        $vt->simulateInput("\e[<35;115;2M");
+        $tui->tick();
+        $leaveOutput = $vt->consumeOutput();
+        $this->assertStringContainsString("\e]22;default\e\\", $leaveOutput);
+        $this->assertStringNotContainsString("\e[48;2;59;66;97m", $readScreen()[$profileCell['rowIdx']]);
+
+        // 3. Scroll down to Features links and hover over "Deploy Guide"
+        $vt->simulateInput('G');
+        $this->tickUntilSettled($tui, $vt);
+
+        $linkCell = null;
+        foreach ($readScreen() as $rowIdx => $line) {
+            $plain = \Symfony\Component\Tui\Ansi\AnsiUtils::stripAnsiCodes($line);
+            $pos = strpos($plain, 'Deploy Guide');
+            if (false !== $pos) {
+                $col = \App\UI\Tui\Format\Ansi::width(substr($plain, 0, $pos));
+                $linkCell = ['x' => $col + 2, 'y' => $rowIdx + 1, 'rowIdx' => $rowIdx];
+                break;
+            }
+        }
+        $this->assertNotNull($linkCell);
+
+        $vt->consumeOutput();
+        $vt->simulateInput(sprintf("\e[<35;%d;%dM", $linkCell['x'], $linkCell['y']));
+        $tui->tick();
+        $hoverLinkOutput = $vt->consumeOutput();
+        $this->assertStringContainsString("\e]22;pointer\e\\", $hoverLinkOutput);
+        $this->assertStringContainsString("\e[48;2;59;66;97m", $readScreen()[$linkCell['rowIdx']]);
+
+        // Advance hover animation until card border finishes sweeping
+        for ($step = 0; $step < 8; ++$step) {
+            usleep(35000);
+            $tui->tick();
+        }
+        $screenAfterCardAnim = implode("\n", $readScreen());
+        $this->assertStringContainsString("\e[38;2;", $screenAfterCardAnim);
+
+        $tui->stop();
+    }
+
+    public function testMouseHoverCodeBlockAnimatesTopRightBottomBorders(): void
+    {
+        $username = 'tui-codehover-' . bin2hex(random_bytes(3));
+        $user = new User($username, false, new \DateTimeImmutable());
+        $this->userStore->save($user);
+
+        $vt = new VirtualTerminal(120, 45);
+        $app = $this->apps->create($vt, $user, false);
+        $app->start($app->views()->selection());
+        $tui = $app->tui();
+
+        $tui->start();
+        $this->tickUntilSettled($tui, $vt);
+
+        // Scroll down half a page so the Quick Start code block is in view
+        $vt->simulateInput('d');
+        $this->tickUntilSettled($tui, $vt);
+
+        $readScreen = static function () use ($tui): array {
+            $refTui = new \ReflectionClass($tui);
+            $writer = $refTui->getProperty('screenWriter')->getValue($tui);
+            $refWriter = new \ReflectionClass($writer);
+
+            return $refWriter->getProperty('previousLines')->getValue($writer);
+        };
+
+        $codeCell = null;
+        foreach ($readScreen() as $rowIdx => $line) {
+            $plain = \Symfony\Component\Tui\Ansi\AnsiUtils::stripAnsiCodes($line);
+            $pos = strpos($plain, 'signup | bash');
+            if (false !== $pos) {
+                $col = \App\UI\Tui\Format\Ansi::width(substr($plain, 0, $pos));
+                $codeCell = ['x' => $col + 2, 'y' => $rowIdx + 1, 'rowIdx' => $rowIdx];
+                break;
+            }
+        }
+        $this->assertNotNull($codeCell);
+
+        $vt->simulateInput(sprintf("\e[<35;%d;%dM", $codeCell['x'], $codeCell['y']));
+        $tui->tick();
+        for ($step = 0; $step < 16; ++$step) {
+            usleep(18000);
+            $tui->tick();
+        }
+
+        $screenText = implode("\n", $readScreen());
+        $this->assertStringContainsString('i=' . \App\UI\Tui\Format\HoverBlock::KITTY_ID_TOP_CORNER, $screenText, 'Hovered code block should draw Kitty top-left corner PNG');
+        $this->assertStringContainsString('i=' . \App\UI\Tui\Format\HoverBlock::KITTY_ID_TOP_BAR, $screenText, 'Hovered code block should draw Kitty 3px top bar PNG');
+        $this->assertStringContainsString('i=' . \App\UI\Tui\Format\HoverBlock::KITTY_ID_RIGHT_BAR_BASE, $screenText, 'Hovered code block should draw Kitty 3px right bar PNG');
+        $this->assertStringContainsString('i=' . \App\UI\Tui\Format\HoverBlock::KITTY_ID_BOT_BAR, $screenText, 'Hovered code block should draw Kitty 3px bottom bar PNG');
+
+        // Leaving code block must emit Kitty delete-range sequence for hover IDs
+        $vt->consumeOutput();
+        $vt->simulateInput("\e[<35;115;2M");
+        $tui->tick();
+        $leaveCodeOutput = $vt->consumeOutput();
+        $this->assertStringContainsString(\App\UI\Tui\Format\HoverBlock::kittyClearSequence(), $leaveCodeOutput);
+
+        $tui->stop();
+    }
 }

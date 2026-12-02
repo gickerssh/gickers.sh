@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\UI\Tui;
 
+use App\UI\Tui\Format\HoverBlock;
 use App\UI\Tui\Widget\Clickable;
+use App\UI\Tui\Widget\Hoverable;
 use Symfony\Component\Tui\Render\Renderer;
 use Symfony\Component\Tui\Tui;
 use Symfony\Component\Tui\Widget\AbstractWidget;
@@ -19,11 +21,110 @@ use Symfony\Component\Tui\Widget\WidgetContainerInterface;
  */
 final class HitTester
 {
+    private ?AbstractWidget $hovered = null;
+    private bool $pointer = false;
+    private ?int $lastRow = null;
+    private ?int $lastCol = null;
+
     public function __construct(
         private readonly Renderer $renderer,
         private readonly Navigator $navigator,
         private readonly Tui $tui,
+        private readonly ?AsyncLoader $async = null,
     ) {
+    }
+
+    /**
+     * Pointer moved to ($x, $y) (1-based): update hover state of the widget under
+     * it (clearing the previous one) and switch the mouse cursor shape (OSC 22)
+     * when entering/leaving an interactive target. Renders only on change.
+     */
+    public function hover(int $x, int $y): void
+    {
+        $row = $y - 1;
+        $col = $x - 1;
+        if ($row === $this->lastRow && $col === $this->lastCol) {
+            return;
+        }
+        $this->lastRow = $row;
+        $this->lastCol = $col;
+
+        $best = null;
+        $bestDepth = -1;
+        $bestRect = null;
+        $this->walk($this->navigator->top(), 0, function (AbstractWidget $w, int $depth) use ($row, $col, &$best, &$bestDepth, &$bestRect): void {
+            if (!$w instanceof Hoverable || $depth <= $bestDepth) {
+                return;
+            }
+            $rect = $this->renderer->getWidgetRect($w);
+            if (null !== $rect && $rect->contains($row, $col)) {
+                $best = $w;
+                $bestDepth = $depth;
+                $bestRect = $rect;
+            }
+        });
+
+        if ($this->hovered !== $best && $this->hovered instanceof Hoverable) {
+            $this->hovered->hoverLeave();
+            if (method_exists($this->hovered, 'consumeKittyHoverClear') && $this->hovered->consumeKittyHoverClear()) {
+                $this->tui->getTerminal()->write(HoverBlock::kittyClearSequence());
+            }
+            $this->tui->requestRender();
+        }
+        $this->hovered = $best;
+
+        $pointer = false;
+        if ($best instanceof Hoverable && null !== $bestRect) {
+            $rel = $bestRect->toRelative($row, $col);
+            $pointer = $best->hover($rel['row'], $rel['col']);
+            if (method_exists($best, 'consumeKittyHoverClear') && $best->consumeKittyHoverClear()) {
+                $this->tui->getTerminal()->write(HoverBlock::kittyClearSequence());
+            }
+            $this->tui->requestRender();
+
+            if (null !== $this->async && method_exists($best, 'stepHoverAnimation') && method_exists($best, 'isHoverAnimating') && $best->isHoverAnimating()) {
+                $widget = $best;
+                $lastStep = microtime(true);
+                $this->async->addTicker($this, function () use ($widget, &$lastStep): bool {
+                    if ($this->hovered !== $widget || !$widget->isHoverAnimating()) {
+                        return false;
+                    }
+                    $now = microtime(true);
+                    if (($now - $lastStep) >= 0.016) {
+                        $lastStep = $now;
+                        if ($widget->stepHoverAnimation()) {
+                            $this->tui->requestRender();
+                        }
+                    }
+
+                    return $widget->isHoverAnimating();
+                });
+            }
+        }
+
+        if ($pointer !== $this->pointer) {
+            $this->pointer = $pointer;
+            $this->tui->getTerminal()->write($pointer ? "\e]22;pointer\e\\" : "\e]22;default\e\\");
+        }
+    }
+
+    public function clearHover(): void
+    {
+        $this->lastRow = null;
+        $this->lastCol = null;
+        $this->async?->removeTicker($this);
+        if ($this->hovered instanceof Hoverable) {
+            $this->hovered->hoverLeave();
+            if (method_exists($this->hovered, 'consumeKittyHoverClear') && $this->hovered->consumeKittyHoverClear()) {
+                $this->tui->getTerminal()->write(HoverBlock::kittyClearSequence());
+            }
+            $this->tui->requestRender();
+        }
+        $this->hovered = null;
+        if ($this->pointer) {
+            $this->pointer = false;
+            $this->tui->getTerminal()->write("\e]22;default\e\\");
+        }
     }
 
     /**

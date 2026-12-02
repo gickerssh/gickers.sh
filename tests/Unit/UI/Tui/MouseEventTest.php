@@ -86,6 +86,13 @@ final class MouseEventTest extends TestCase
     {
         self::assertNull(MouseEvent::tryParse("\e[<35;3;4M")); // motion (bit 32) + button
         self::assertTrue(MouseEvent::isReport("\e[<35;3;4M"));
+        self::assertSame(['x' => 3, 'y' => 4], MouseEvent::tryParseMotion("\e[<35;3;4M"));
+        self::assertSame(['x' => 20, 'y' => 12], MouseEvent::tryParseMotion("\e[<35;20;12m"));
+        // Coalesced motion reports in a single read buffer -> uses the latest cell
+        self::assertSame(['x' => 25, 'y' => 14], MouseEvent::tryParseMotion("\e[<35;20;12M\e[<35;22;13M\e[<35;25;14M"));
+        self::assertTrue(MouseEvent::isReport("\e[<35;20;12M\e[<35;25;14M"));
+        self::assertNull(MouseEvent::tryParseMotion("\e[<0;3;4M"));  // plain click
+        self::assertNull(MouseEvent::tryParseMotion("\e[<64;3;4M")); // wheel
         self::assertNull(MouseEvent::tryParse("\e[A"));        // arrow key
         self::assertFalse(MouseEvent::isReport("\e[A"));
         self::assertNull(MouseEvent::tryParse('j'));           // plain key

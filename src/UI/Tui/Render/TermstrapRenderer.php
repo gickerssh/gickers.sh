@@ -112,7 +112,10 @@ CSS;
         }
 
         try {
-            $rendered = $this->termstrap->render($input, $termstrapOptions);
+            [$rendered, $overlays] = $this->termstrap->renderWithOverlays($input, $termstrapOptions);
+            if ([] !== $overlays) {
+                $rendered = ImageOverlayCompositor::composite($rendered, $overlays, $width, str_contains($input, 'text-center'));
+            }
 
             return TerminalEnhancer::enhance($rendered, allowTextSizing: 'none' !== ($termstrapOptions['text_sizing'] ?? null));
         } catch (\Throwable) {

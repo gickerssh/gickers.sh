@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui;
 
+use App\UI\Tui\Render\TerminalEnhancer;
 use App\UI\Tui\View\View;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Tui\Input\Key;
@@ -18,10 +19,10 @@ use Symfony\Component\Tui\Tui;
  */
 final class TuiApp
 {
-    private const ENTER_SEQUENCE = "\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1006h";
-    private const MOUSE_ENABLE_SEQUENCE = "\x1b[?1007l\x1b[?1000h\x1b[?1002h\x1b[?1006h";
-    private const MOUSE_DISABLE_SEQUENCE = "\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?1007h";
-    private const RESTORE_SEQUENCE = "\x1b[?1007l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?1049l";
+    private const ENTER_SEQUENCE = "\x1b[?1049h\x1b]11;#24283b\x1b\\\x1b[?1000h\x1b[?1003h\x1b[?1006h";
+    private const MOUSE_ENABLE_SEQUENCE = "\x1b[?1007l\x1b[?1000h\x1b[?1003h\x1b[?1006h";
+    private const MOUSE_DISABLE_SEQUENCE = "\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?1007h\x1b]22;default\x1b\\";
+    private const RESTORE_SEQUENCE = "\x1b[?1007l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b]111\x1b\\\x1b[?1049l\x1b]22;default\x1b\\";
 
     private readonly Tui $tui;
     private readonly Navigator $navigator;
@@ -51,7 +52,7 @@ final class TuiApp
         $this->navigator = new Navigator($this->tui, $this->async);
         $this->tui->onTick(fn (): bool => $this->async->poll());
         $this->views = $viewsFactory($this);
-        $this->hitTester = new HitTester($this->renderer, $this->navigator, $this->tui);
+        $this->hitTester = new HitTester($this->renderer, $this->navigator, $this->tui, $this->async);
         new InputRouter($this, $this->hitTester, $keybindings->getParser());
     }
 
@@ -88,6 +89,15 @@ final class TuiApp
     public function session(): Session
     {
         return $this->session;
+    }
+
+    /**
+     * Remove inline code-border graphics before text viewport navigation.
+     * Kitty graphics are not affected by ordinary ANSI row erases.
+     */
+    public function clearCodeBorderImages(): void
+    {
+        $this->tui->getTerminal()->write(TerminalEnhancer::KITTY_BORDER_CLEAR);
     }
 
     /**

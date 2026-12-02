@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\UI\Tui\Render;
 
 use App\Shared\Infrastructure\Process\MinimalProcessEnv;
-use Termstrap\Image\ImageOverlay;
 use Termstrap\Termstrap;
 use Twig\Environment;
 
@@ -138,71 +137,10 @@ final class TwigTuiRenderer
 
         [$rendered, $overlays] = (new Termstrap())->renderWithOverlays($html, $mergedOptions);
         if ([] !== $overlays) {
-            $rendered = $this->compositeImageOverlays($rendered, $overlays, $width, str_contains($html, 'text-center'));
+            $rendered = ImageOverlayCompositor::composite($rendered, $overlays, $width, str_contains($html, 'text-center'));
         }
 
         return TerminalEnhancer::enhance($rendered, allowTextSizing: 'none' !== ($mergedOptions['text_sizing'] ?? null));
-    }
-
-    /**
-     * Composites Termstrap graphic image overlays (Kitty APC / iTerm2 OSC / Sixel)
-     * inline into the rendered output, reserving enough vertical rows so text below
-     * never overlaps the image.
-     *
-     * @param list<ImageOverlay> $overlays
-     */
-    private function compositeImageOverlays(string $rendered, array $overlays, int $width, bool $centerFallback): string
-    {
-        $lines = preg_split('/\r\n|\r|\n/', $rendered) ?: [''];
-        $rowShift = 0;
-
-        foreach ($overlays as $overlay) {
-            $escape = $overlay->escape;
-            $cols = min(max(1, $width), max(1, $overlay->width));
-            $rows = max(1, $overlay->height);
-
-            // Kitty Graphics Protocol: inject explicit cell grid dimensions (c=cols,r=rows)
-            // and C=1 (do not move cursor) so ScreenWriter differential rendering stays
-            // in sync and terminals (CMUX, Ghostty, Kitty, WezTerm) scale the image cleanly.
-            if (str_starts_with($escape, "\x1b_G") && 1 === preg_match('/s=(\d+),v=(\d+)/', $escape, $dims)) {
-                $pxW = max(1, (int) $dims[1]);
-                $pxH = max(1, (int) $dims[2]);
-                $rows = max(1, (int) ceil($cols * ($pxH / $pxW) / 2.0));
-                $extraParams = '';
-                if (!str_contains($escape, ',c=')) {
-                    $extraParams .= ',c=' . $cols . ',r=' . $rows;
-                }
-                if (!str_contains($escape, ',C=')) {
-                    $extraParams .= ',C=1';
-                }
-                if ('' !== $extraParams) {
-                    $escape = (string) preg_replace(
-                        '/(\x1b_G[^\x1b;]*s=\d+,v=\d+)/',
-                        '$1' . $extraParams,
-                        $escape,
-                        1
-                    );
-                }
-            }
-
-            $padCol = $overlay->col > 1
-                ? $overlay->col
-                : ($centerFallback ? max(0, intdiv($width - $cols, 2)) : 0);
-
-            $targetRow = max(0, $overlay->row + $rowShift);
-            while (\count($lines) <= $targetRow) {
-                $lines[] = '';
-            }
-
-            $lines[$targetRow] = str_repeat(' ', $padCol) . $escape;
-            $extraRows = max(0, $rows - max(1, $overlay->height));
-            if ($extraRows > 0) {
-                array_splice($lines, $targetRow + 1, 0, array_fill(0, $extraRows, ''));
-                $rowShift += $extraRows;
-            }
-        }
-
-        return implode("\n", $lines);
     }
 
     /**

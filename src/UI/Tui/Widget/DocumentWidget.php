@@ -43,6 +43,7 @@ final class DocumentWidget extends ContainerWidget
         $this->loader = new LoaderWidget($this->message);
         $this->loader->addStyleClass('indent')->addStyleClass('hidden');
         $this->scroll = new ScrollWidget();
+        $this->scroll->enableHoverBlocks();
         $this->scroll->onClickLine(function (int $line, int $col, bool $nav): bool {
             $lines = $this->scroll->lines();
             $url = self::linkAt($lines[$line] ?? '', $col);
@@ -61,6 +62,14 @@ final class DocumentWidget extends ContainerWidget
             }
 
             return false;
+        });
+        $this->scroll->onHoverSpan(function (int $line, int $col): ?array {
+            if (null === $this->onLink) {
+                return null;
+            }
+            $span = self::linkSpanAt($this->scroll->lines()[$line] ?? '', $col);
+
+            return null === $span ? null : [$span['start'], $span['end']];
         });
         $this->add($this->loader);
         $this->add($this->scroll);
@@ -180,12 +189,12 @@ final class DocumentWidget extends ContainerWidget
         }
         $this->cancelRender();
         try {
-            $process = $this->renderer->startRenderDocumentProcess($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
+            $process = $this->renderer->startRenderDocumentProcess($filename, $this->content, max(20, $width - 2));
         } catch (\Throwable) {
             $this->key = $key;
             $this->setLoading(false);
             try {
-                $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
+                $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2));
                 $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($rendered, "\n")) ?: []);
             } catch (\Throwable) {
                 $this->scroll->setLines($raw);
@@ -206,7 +215,7 @@ final class DocumentWidget extends ContainerWidget
                 $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($p->getOutput(), "\n")) ?: []);
             } else {
                 try {
-                    $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
+                    $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2));
                     $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($rendered, "\n")) ?: []);
                 } catch (\Throwable) {
                     $this->scroll->setLines($raw);
@@ -221,11 +230,14 @@ final class DocumentWidget extends ContainerWidget
     }
 
     /**
-     * Find the OSC 8 hyperlink target under visible column $targetCol in a
-     * rendered line, or null when no link covers it. Skips CSI/OSC escapes while
-     * counting visible columns so the mapping matches what the terminal shows.
+     * Find the OSC 8 hyperlink under visible column $targetCol in a rendered
+     * line: its target and visible column span (end exclusive), or null when no
+     * link covers it. Skips CSI/OSC escapes while counting visible columns so the
+     * mapping matches what the terminal shows.
+     *
+     * @return array{url: string, start: int, end: int}|null
      */
-    public static function linkAt(string $line, int $targetCol): ?string
+    public static function linkSpanAt(string $line, int $targetCol): ?array
     {
         $len = \strlen($line);
         $i = 0;
@@ -261,7 +273,7 @@ final class DocumentWidget extends ContainerWidget
                         $uri = false === $semi ? '' : substr($rest, $semi + 1);
                         if ('' === $uri) {
                             if (null !== $url && $targetCol >= $start && $targetCol < $col) {
-                                return $url;
+                                return ['url' => $url, 'start' => $start, 'end' => $col];
                             }
                             $url = null;
                         } else {
@@ -288,10 +300,19 @@ final class DocumentWidget extends ContainerWidget
             ++$col;
         }
         if (null !== $url && $targetCol >= $start && $targetCol < $col) {
-            return $url;
+            return ['url' => $url, 'start' => $start, 'end' => $col];
         }
 
         return null;
+    }
+
+    /**
+     * Find the OSC 8 hyperlink target under visible column $targetCol in a
+     * rendered line, or null when no link covers it.
+     */
+    public static function linkAt(string $line, int $targetCol): ?string
+    {
+        return self::linkSpanAt($line, $targetCol)['url'] ?? null;
     }
 
     /**

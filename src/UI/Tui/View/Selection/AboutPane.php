@@ -128,7 +128,6 @@ final class AboutPane extends View
         }
 
         $scroll = $this->doc->scrollWidget();
-        $prevScroll = $scroll->scroll();
         $rows = max(1, $scroll->rows());
 
         $handled = match ($action) {
@@ -145,9 +144,6 @@ final class AboutPane extends View
         };
 
         if (null !== $handled) {
-            if (($this->hasKittyGraphics || $this->doc->hasKittyGraphics()) && $scroll->scroll() !== $prevScroll) {
-                $this->clearKittyGraphics();
-            }
             if (null !== $this->onStatusChange) {
                 ($this->onStatusChange)();
             }
@@ -288,7 +284,7 @@ final class AboutPane extends View
                 'is_admin' => $actor?->isAdmin() ?? false,
                 'allow_signup' => $this->views->serverPolicy->allowSignup(),
                 'show_tui_hints' => true,
-            ], $width, ['theme' => 'tokyonight', 'text_sizing' => 'none']);
+            ], $width, ['theme' => 'tokyonight']);
 
             $this->hasKittyGraphics = false;
             foreach ($lines as $line) {
@@ -329,6 +325,7 @@ final class AboutPane extends View
 
     private function clearKittyGraphics(): void
     {
+        $this->doc->scrollWidget()->resetImageState();
         if (!$this->hasKittyGraphics && !$this->doc->hasKittyGraphics()) {
             return;
         }

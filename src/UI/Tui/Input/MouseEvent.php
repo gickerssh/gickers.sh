@@ -74,11 +74,42 @@ final class MouseEvent
     }
 
     /**
-     * Whether the sequence is any SGR mouse report (including motion), which
-     * must never reach widgets as text.
+     * Decode an SGR motion report (any-event tracking, DEC 1003): bit 32 set and
+     * not a wheel report. When multiple SGR reports arrive coalesced in a single
+     * read buffer, returns the latest motion cell.
+     *
+     * @return array{x: int, y: int}|null
+     */
+    public static function tryParseMotion(string $seq): ?array
+    {
+        if (!str_starts_with($seq, "\e[<")) {
+            return null;
+        }
+        if (0 === preg_match_all('/\e\[<(\d+);(\d+);(\d+)[Mm]/', $seq, $matches, \PREG_SET_ORDER)) {
+            return null;
+        }
+
+        // Only treat the buffer as pure motion if it consists exclusively of SGR reports
+        $joined = '';
+        $lastMotion = null;
+        foreach ($matches as $m) {
+            $joined .= $m[0];
+            $code = (int) $m[1];
+            if (0 !== ($code & 0x20) && 0 === ($code & 0x40)) {
+                $lastMotion = ['x' => (int) $m[2], 'y' => (int) $m[3]];
+            }
+        }
+
+        return $joined === $seq ? $lastMotion : null;
+    }
+
+    /**
+     * Whether the sequence is any SGR mouse report (including motion or
+     * coalesced SGR reports), which must never reach widgets as text.
      */
     public static function isReport(string $seq): bool
     {
-        return 1 === preg_match(self::SGR_RE, $seq) || (str_starts_with($seq, "\e[M") && 6 === \strlen($seq));
+        return 1 === preg_match('/^(?:\e\[<\d+;\d+;\d+[Mm])+$/', $seq)
+            || (str_starts_with($seq, "\e[M") && 6 === \strlen($seq));
     }
 }

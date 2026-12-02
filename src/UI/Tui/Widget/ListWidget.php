@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\Widget;
 
+use App\UI\Tui\Format\Hover;
 use Symfony\Component\Tui\Ansi\AnsiUtils;
 use Symfony\Component\Tui\Input\Key;
 use Symfony\Component\Tui\Render\RenderContext;
@@ -20,12 +21,14 @@ use Symfony\Component\Tui\Widget\VerticallyExpandableInterface;
  * int $cols): list<string>`). The window scrolls minimally to keep the
  * selected item visible. Keys: ↑/k, ↓/j, PgUp/PgDn (10), Home/g, End/G, Enter.
  */
-final class ListWidget extends AbstractWidget implements FocusableInterface, VerticallyExpandableInterface, Clickable
+final class ListWidget extends AbstractWidget implements FocusableInterface, VerticallyExpandableInterface, Clickable, Hoverable
 {
     use FocusableTrait;
     use KeybindingsTrait;
 
     private const PAGE = 10;
+
+    private ?int $hoverItem = null;
 
     /** @var list<mixed> */
     private array $items = [];
@@ -168,6 +171,25 @@ final class ListWidget extends AbstractWidget implements FocusableInterface, Ver
         }
     }
 
+    public function hover(int $row, int $col): bool
+    {
+        $item = $this->rowMap[$row] ?? null;
+        if ($item !== $this->hoverItem) {
+            $this->hoverItem = $item;
+            $this->invalidate();
+        }
+
+        return null !== $item;
+    }
+
+    public function hoverLeave(): void
+    {
+        if (null !== $this->hoverItem) {
+            $this->hoverItem = null;
+            $this->invalidate();
+        }
+    }
+
     /**
      * A click selects the row; it opens (fires onSelect) only when the row was
      * already selected or on a navigation click, as the old list tabs did.
@@ -243,6 +265,9 @@ final class ListWidget extends AbstractWidget implements FocusableInterface, Ver
                     break;
                 }
                 $this->rowMap[\count($out)] = $i;
+                if ($i === $this->hoverItem && $i !== $this->index && !str_contains($line, "\x1b_G")) {
+                    $line = Hover::range($line, 0, AnsiUtils::visibleWidth($line), Hover::ROW_STYLE);
+                }
                 $out[] = AnsiUtils::truncateToWidth($line, $cols, '');
             }
         }
