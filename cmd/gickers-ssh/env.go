@@ -12,7 +12,7 @@ var extraAllowedBaseEnv map[string]bool
 
 func isAllowedEnvVar(name string) bool {
 	switch name {
-	case "TERM", "COLORTERM", "TERM_PROGRAM", "LC_TERMINAL", "TERMSTRAP_IMAGE_PROTOCOL",
+	case "TERM", "COLORTERM", "TERM_PROGRAM", "LC_TERMINAL", "KITTY_WINDOW_ID", "TERMSTRAP_IMAGE_PROTOCOL",
 		"LANG", "COLUMNS", "LINES",
 		"LC_ALL", "LC_CTYPE", "LC_COLLATE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME":
 		return true
@@ -62,6 +62,9 @@ func isValidEnvValue(name, val string) bool {
 		default:
 			return false
 		}
+	case "KITTY_WINDOW_ID":
+		n, err := strconv.Atoi(val)
+		return err == nil && n >= 0
 	case "COLUMNS", "LINES":
 		n, err := strconv.Atoi(val)
 		return err == nil && n >= 1 && n <= maxTerminalDimension

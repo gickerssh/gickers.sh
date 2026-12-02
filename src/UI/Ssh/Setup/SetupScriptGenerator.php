@@ -111,7 +111,7 @@ Host {$host}
     HostName {$host}
 {$portLine}    IdentitiesOnly yes
     RequestTTY auto
-    SendEnv COLUMNS LINES TERM COLORTERM TERM_PROGRAM LC_TERMINAL TERMSTRAP_IMAGE_PROTOCOL
+    SendEnv COLUMNS LINES TERM COLORTERM TERM_PROGRAM LC_TERMINAL KITTY_WINDOW_ID TERMSTRAP_IMAGE_PROTOCOL
 {$controlMasterSection}    ServerAliveInterval 30
     ServerAliveCountMax 3
 
