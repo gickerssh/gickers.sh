@@ -25,6 +25,8 @@ final class TabBarWidget extends AbstractWidget implements Clickable
     private int $active = 0;
     /** @var \Closure(int): void|null */
     private ?\Closure $onSelect = null;
+    /** @var array<int, array{0: int, 1: int}> tab index => [startCol, endCol) */
+    private array $hitRanges = [];
 
     /**
      * @param list<string> $labels
@@ -73,6 +75,20 @@ final class TabBarWidget extends AbstractWidget implements Clickable
         if (0 !== $row) {
             return false;
         }
+        if ([] !== $this->hitRanges) {
+            foreach ($this->hitRanges as $i => [$start, $end]) {
+                if ($col >= $start && $col < $end) {
+                    if ($i !== $this->active && null !== $this->onSelect) {
+                        ($this->onSelect)($i);
+                    }
+
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         $pos = 0;
         foreach ($this->labels as $i => $label) {
             $len = Ansi::width($label) + (self::DOTS === $this->style && $i === $this->active ? 2 : 0);
@@ -95,11 +111,45 @@ final class TabBarWidget extends AbstractWidget implements Clickable
         $line = self::DOTS === $this->style
             ? Chrome::tabBarDots($this->labels, $this->active, $cols)
             : Chrome::tabBar($this->labels, $this->active, $cols);
-        $out = [AnsiUtils::truncateToWidth($line, $cols, '')];
+        $truncated = AnsiUtils::truncateToWidth($line, $cols, '');
+        $this->hitRanges = $this->computeHitRanges($truncated);
+        $out = [$truncated];
         for ($i = 0; $i < $this->blankAfter; ++$i) {
             $out[] = '';
         }
 
         return $out;
+    }
+
+    /**
+     * Derives exact [startCol, endCol) hit-boxes for each tab label directly
+     * from the rendered line so clicks stay accurate regardless of template
+     * spacing, whitespace collapsing, or truncation.
+     *
+     * @return array<int, array{0: int, 1: int}>
+     */
+    private function computeHitRanges(string $renderedLine): array
+    {
+        $plain = AnsiUtils::stripAnsiCodes($renderedLine);
+        $ranges = [];
+        $byteOffset = 0;
+
+        foreach ($this->labels as $i => $label) {
+            $needle = (self::DOTS === $this->style && $i === $this->active) ? '• ' . $label : $label;
+            $pos = strpos($plain, $needle, $byteOffset);
+            if (false === $pos && $needle !== $label) {
+                $needle = $label;
+                $pos = strpos($plain, $needle, $byteOffset);
+            }
+            if (false === $pos) {
+                break;
+            }
+            $startCol = Ansi::width(substr($plain, 0, $pos));
+            $endCol = $startCol + Ansi::width($needle);
+            $ranges[$i] = [$startCol, $endCol];
+            $byteOffset = $pos + \strlen($needle);
+        }
+
+        return $ranges;
     }
 }

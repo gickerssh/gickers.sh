@@ -879,4 +879,66 @@ final class TuiFunctionalTest extends KernelTestCase
 
         $tui->stop();
     }
+
+    public function testMouseClickOnSelectionTabsSelectsExactTab(): void
+    {
+        $username = 'tui-mouse-' . bin2hex(random_bytes(3));
+        $user = new User($username, false, new \DateTimeImmutable());
+        $this->userStore->save($user);
+
+        $vt = new VirtualTerminal(100, 24);
+        $app = $this->apps->create($vt, $user, false);
+        $selection = $app->views()->selection();
+        $app->start($selection);
+        $tui = $app->tui();
+
+        $tui->start();
+        $this->tickUntilSettled($tui, $vt);
+
+        $findLabelCell = static function (string $label) use ($tui): array {
+            $refTui = new \ReflectionClass($tui);
+            $writer = $refTui->getProperty('screenWriter')->getValue($tui);
+            $refWriter = new \ReflectionClass($writer);
+            /** @var list<string> $screenLines */
+            $screenLines = $refWriter->getProperty('previousLines')->getValue($writer);
+
+            foreach ($screenLines as $rowIdx => $line) {
+                $plain = \Symfony\Component\Tui\Ansi\AnsiUtils::stripAnsiCodes($line);
+                $pos = strpos($plain, $label);
+                if (false !== $pos) {
+                    $col = \App\UI\Tui\Format\Ansi::width(substr($plain, 0, $pos));
+
+                    return ['x' => $col + 1, 'y' => $rowIdx + 1];
+                }
+            }
+
+            self::fail(sprintf('Label "%s" not found on rendered screen', $label));
+        };
+
+        // Click on the middle of "Profile" -> must switch directly to tab 3 (Profile)
+        $profileCell = $findLabelCell('Profile');
+        $vt->simulateInput(sprintf("\e[<0;%d;%dM", $profileCell['x'] + 3, $profileCell['y']));
+        $this->tickUntilSettled($tui, $vt);
+        $this->assertSame(3, $selection->activeTab(), 'Clicking on Profile must open the Profile tab');
+
+        // Click on the first character of "Wiki" -> must switch directly to tab 4 (Wiki)
+        $wikiCell = $findLabelCell('Wiki');
+        $vt->simulateInput(sprintf("\e[<0;%d;%dM", $wikiCell['x'], $wikiCell['y']));
+        $this->tickUntilSettled($tui, $vt);
+        $this->assertSame(4, $selection->activeTab(), 'Clicking on Wiki must open the Wiki tab');
+
+        // Click on "My Repositories" -> must switch directly to tab 2
+        $reposCell = $findLabelCell('My Repositories');
+        $vt->simulateInput(sprintf("\e[<0;%d;%dM", $reposCell['x'] + 5, $reposCell['y']));
+        $this->tickUntilSettled($tui, $vt);
+        $this->assertSame(2, $selection->activeTab(), 'Clicking on My Repositories must open tab 2');
+
+        // Click on "About" -> must switch back to tab 0
+        $aboutCell = $findLabelCell('About');
+        $vt->simulateInput(sprintf("\e[<0;%d;%dM", $aboutCell['x'], $aboutCell['y']));
+        $this->tickUntilSettled($tui, $vt);
+        $this->assertSame(0, $selection->activeTab(), 'Clicking on About must open tab 0');
+
+        $tui->stop();
+    }
 }
