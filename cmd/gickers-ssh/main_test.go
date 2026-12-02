@@ -488,6 +488,15 @@ func TestEnvAllowlistAndShellVsExecContract(t *testing.T) {
 	if err := sess.Setenv("COLORTERM", "truecolor"); err != nil {
 		t.Fatalf("Setenv COLORTERM: %v", err)
 	}
+	if err := sess.Setenv("TERM_PROGRAM", "cmux"); err != nil {
+		t.Fatalf("Setenv TERM_PROGRAM: %v", err)
+	}
+	if err := sess.Setenv("TERMSTRAP_IMAGE_PROTOCOL", "kitty"); err != nil {
+		t.Fatalf("Setenv TERMSTRAP_IMAGE_PROTOCOL: %v", err)
+	}
+	if err := sess.Setenv("TERMSTRAP_IMAGE_PROTOCOL", "evil;cmd"); err == nil {
+		t.Fatalf("expected invalid TERMSTRAP_IMAGE_PROTOCOL to be rejected")
+	}
 	if err := sess.Setenv("LANG", "en_US.UTF-8"); err != nil {
 		t.Fatalf("Setenv LANG: %v", err)
 	}
@@ -516,7 +525,7 @@ func TestEnvAllowlistAndShellVsExecContract(t *testing.T) {
 	if rep.Env["APP_ENV"] != "prod" {
 		t.Fatalf("APP_ENV = %q, want prod", rep.Env["APP_ENV"])
 	}
-	if rep.Env["TERM"] != "xterm-256color" || rep.Env["COLORTERM"] != "truecolor" || rep.Env["LANG"] != "en_US.UTF-8" || rep.Env["LC_ALL"] != "C.UTF-8" {
+	if rep.Env["TERM"] != "xterm-256color" || rep.Env["COLORTERM"] != "truecolor" || rep.Env["TERM_PROGRAM"] != "cmux" || rep.Env["TERMSTRAP_IMAGE_PROTOCOL"] != "kitty" || rep.Env["LANG"] != "en_US.UTF-8" || rep.Env["LC_ALL"] != "C.UTF-8" {
 		t.Fatalf("allowlisted env missing: %+v", rep.Env)
 	}
 	if rep.Env["SSH_CONNECTION"] == "" || rep.Env["SSH_CLIENT"] == "" {

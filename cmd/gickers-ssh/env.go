@@ -12,7 +12,8 @@ var extraAllowedBaseEnv map[string]bool
 
 func isAllowedEnvVar(name string) bool {
 	switch name {
-	case "TERM", "COLORTERM", "LANG", "COLUMNS", "LINES",
+	case "TERM", "COLORTERM", "TERM_PROGRAM", "LC_TERMINAL", "TERMSTRAP_IMAGE_PROTOCOL",
+		"LANG", "COLUMNS", "LINES",
 		"LC_ALL", "LC_CTYPE", "LC_COLLATE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME":
 		return true
 	}
@@ -52,8 +53,15 @@ func isValidEnvValue(name, val string) bool {
 		return false
 	}
 	switch name {
-	case "TERM", "COLORTERM":
+	case "TERM", "COLORTERM", "TERM_PROGRAM", "LC_TERMINAL":
 		return isValidTerm(val)
+	case "TERMSTRAP_IMAGE_PROTOCOL":
+		switch strings.ToLower(val) {
+		case "kitty", "iterm2", "iterm", "sixel", "sextant", "halfblock", "auto":
+			return true
+		default:
+			return false
+		}
 	case "COLUMNS", "LINES":
 		n, err := strconv.Atoi(val)
 		return err == nil && n >= 1 && n <= maxTerminalDimension
