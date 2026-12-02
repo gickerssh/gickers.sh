@@ -9,9 +9,12 @@ use App\Repo\Application\Query\RepoQuery;
 use App\Repo\Infrastructure\Git\BareRepositoryStorage;
 use App\Repo\Infrastructure\Git\GitRepositoryReader;
 use App\Shared\Domain\Exception\AccessDenied;
+use App\Shared\Infrastructure\Config\HostResolver;
+use App\Shared\Infrastructure\Config\ServerSettings;
 use App\UI\Ssh\SshSession;
 use App\UI\Tui\Render\TermstrapRenderer;
 use App\UI\Tui\Render\Theme;
+use App\UI\Tui\Render\TwigTuiRenderer;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -32,6 +35,9 @@ final class AboutCommand extends AbstractSshCommand
         private readonly GitRepositoryReader $gitReader,
         private readonly TermstrapRenderer $renderer,
         private readonly ServerPolicy $serverPolicy,
+        private readonly ?ServerSettings $serverSettings = null,
+        private readonly ?TwigTuiRenderer $twigTui = null,
+        private readonly ?HostResolver $hostResolver = null,
     ) {
         parent::__construct($sshSession);
     }
@@ -65,6 +71,28 @@ final class AboutCommand extends AbstractSshCommand
 
         if (null !== $readme && '' !== trim($readme['content'])) {
             $rendered = $this->renderer->renderDocument($readme['path'], $readme['content'], $width);
+            $this->writeRaw($output, $rendered.(str_ends_with($rendered, "\n") ? '' : "\n"));
+        } elseif (null !== $this->twigTui) {
+            $resolver = $this->hostResolver ?? (null !== $this->serverSettings ? new HostResolver($this->serverSettings) : null);
+            $host = $resolver?->resolveHost() ?? 'gickers.sh';
+            $serverName = (null !== $this->serverSettings && '' !== $this->serverSettings->name)
+                ? $this->serverSettings->name
+                : $host;
+            $sampleOwner = null !== $actor ? $actor->username() : 'alice';
+
+            $rendered = $this->twigTui->render('@tui/pages/about/index.html.twig', [
+                'server_name' => $serverName,
+                'description' => 'Manage, browse, collaborate on Git repositories, and deploy containers straight from your terminal. Zero passwords, pure SSH.',
+                'host' => $host,
+                'ssh_prefix' => $resolver?->sshPrefix() ?? 'ssh '.$host,
+                'sample_clone_url' => $resolver?->cloneUrl($sampleOwner.'/my-app') ?? 'ssh://'.$host.'/'.$sampleOwner.'/my-app.git',
+                'http_url' => null !== $this->serverSettings ? trim($this->serverSettings->httpPublicUrl) : '',
+                'username' => $actor?->username(),
+                'is_admin' => $actor?->isAdmin() ?? false,
+                'allow_signup' => $this->serverPolicy->allowSignup(),
+                'show_tui_hints' => false,
+            ], $width, ['theme' => 'tokyonight']);
+
             $this->writeRaw($output, $rendered.(str_ends_with($rendered, "\n") ? '' : "\n"));
         } else {
             $lines = [

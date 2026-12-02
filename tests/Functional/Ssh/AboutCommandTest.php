@@ -95,8 +95,11 @@ MD;
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode());
         $display = $tester->getDisplay();
-        self::assertStringContainsString('No readme found.', $display);
-        self::assertStringContainsString('Create a `.soft-serve` repository and add a README.md file to display readme.', $display);
+        self::assertStringContainsString('Quick Start', $display);
+        self::assertStringContainsString('Features', $display);
+        self::assertStringContainsString('.soft-serve', $display);
+        self::assertStringContainsString('README.md', $display);
+        self::assertStringContainsString("\e[", $display, 'Default About page should be rendered with ANSI styling');
     }
 
     public function testAboutRendersSoftServeReadmeWithTermstrap(): void

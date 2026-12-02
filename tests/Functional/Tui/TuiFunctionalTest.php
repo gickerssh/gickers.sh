@@ -145,7 +145,7 @@ final class TuiFunctionalTest extends KernelTestCase
         $this->assertStringContainsString('My Repositories', $output);
         $this->assertStringContainsString('About', $output);
         $this->assertStringContainsString('Profile', $output);
-        $this->assertStringContainsString('No readme found.', $output);
+        $this->assertStringContainsString('Git Forge', $output);
 
         // Switch to Feed
         $vt->simulateInput("\t");
@@ -171,7 +171,7 @@ final class TuiFunctionalTest extends KernelTestCase
         // Tab back to About
         $vt->simulateInput("\t");
         $output = $this->tickUntilSettled($tui, $vt);
-        $this->assertStringContainsString('No readme found.', $output);
+        $this->assertStringContainsString('Git Forge', $output);
         // Quit with q
         $vt->simulateInput('q');
         $tui->tick();
@@ -248,7 +248,7 @@ final class TuiFunctionalTest extends KernelTestCase
         // Ensure header and main selection page content remain visible above the helper
         $this->assertTrue(str_contains($screenText, 'Gickers.sh') || str_contains($screenText, 'Soft Serve'));
         $this->assertStringContainsString('About', $screenText);
-        $this->assertStringContainsString('No readme found.', $screenText);
+        $this->assertTrue(str_contains($screenText, '▀') || str_contains($screenText, 'a=T,f=100'));
 
         // Verify the help grid lines appear below the page header lines
         $headerLineIndex = null;

@@ -1,24 +1,56 @@
-{# About Page: Server Presentation and Welcome Banner #}
-<div class="about-pane" style="width: 100%; padding: 1;">
-    <div style="margin-bottom: 1;">
-        <span style="color: #7dcfff; font-weight: bold; font-size: 1.2em;">{{ server_name|default('gickers.sh') }}</span>
-        <span style="color: #565f89;"> — self-hosted Git server</span>
+{# Default About Page: Bootstrap + TokyoNight theme (rendered when no `.soft-serve` README.md exists) #}
+{% set name = server_name|default('gickers.sh') %}
+{% set ssh_cmd = ssh_prefix|default('ssh ' ~ host|default('gickers.sh')) %}
+{% set clone_example = sample_clone_url|default('ssh://' ~ host|default('gickers.sh') ~ '/' ~ username|default('alice') ~ '/my-app.git') %}
+{% set logo_width = min(56, max(24, ((terminal_width|default(80)) * 0.6)|round(0, 'floor'))) %}
+<div class="p-1">
+    <div class="text-center mb-1">
+        <img src="{{ asset('logo.png') }}" width="{{ logo_width }}" alt="{{ name }} Logo"/>
     </div>
-    
-    <div style="color: #c0caf5; margin-bottom: 1;">
-        {{ description|default('Manage, browse, and collaborate on Git repositories straight from your terminal. No passwords, zero friction.') }}
+    <div class="text-center mb-1">
+        <div class="mb-1">
+            <strong class="text-info">&gt;_ {{ name }}</strong>
+            <span class="badge bg-primary">Git Forge</span>
+            {% if username is defined and username %}
+                <span class="badge bg-success">{{ username }}</span>
+                {% if is_admin|default(false) %}
+                    <span class="badge bg-warning">ADMIN</span>
+                {% endif %}
+            {% endif %}
+        </div>
+        <div class="text-body">{{ description|default('Manage, browse, collaborate on Git repositories, and deploy containers straight from your terminal. Zero passwords, pure SSH.') }}</div>
     </div>
 
-    <div style="color: #565f89; margin-bottom: 1;">
-        No readme found. Create a `.soft-serve` repository and add a README.md file to display readme.
+    <div class="card d-block mb-1">
+        <div class="card-header px-1 text-primary fw-bold">Quick Start</div>
+        <div class="card-body px-1">
+            {% if allow_signup|default(true) and not (username is defined and username) %}
+            <div><span class="text-muted">Sign up (Linux/macOS):</span> <span class="text-info fw-bold">{{ ssh_cmd }} signup | bash</span></div>
+            <div class="mb-1"><span class="text-muted">Sign up (PowerShell):</span> <span class="text-info">{{ ssh_cmd }} signup | iex</span></div>
+            {% endif %}
+            <div><span class="text-muted">Interactive TUI:</span> <span class="text-primary fw-bold">{{ ssh_cmd }}</span></div>
+            <div><span class="text-muted">Push-to-create repo:</span> <span class="text-warning">git push {{ clone_example }} main</span></div>
+            <div><span class="text-muted">Passwordless Web UI:</span> <span class="text-info">{{ ssh_cmd }} web login</span>{% if http_url is defined and http_url %} <span class="text-muted">({{ http_url }})</span>{% endif %}</div>
+            <div><span class="text-muted">CLI help &amp; Wiki:</span> <span class="text-info">{{ ssh_cmd }} help</span> <span class="text-muted">·</span> <span class="text-info">{{ ssh_cmd }} wiki list</span></div>
+        </div>
     </div>
 
-    <div style="border-top: 1px solid #292e42; padding-top: 1; margin-bottom: 1;">
-        <div style="color: #7aa2f7; font-weight: bold; margin-bottom: 1;">Quick Connect:</div>
-        <div style="color: #bb9af7; font-weight: bold;">ssh {{ host|default('gickers.sh') }}</div>
+    <div class="card d-block mb-1">
+        <div class="card-header px-1 text-primary fw-bold">Features</div>
+        <div class="card-body px-1">
+            <ul class="mb-0">
+                <li><strong class="text-success">Git Forge</strong> — Push-to-create, forks, mirrors, Git LFS, branch protection, signed commits &amp; webhooks.</li>
+                <li><strong class="text-success">Container Deploys</strong> — Automated Docker Compose deployments from Git branches with automatic Caddy HTTPS.</li>
+                <li><strong class="text-success">SSH-First Identity</strong> — Cryptographic SSH keys, Personal Access Tokens, and magic-link web sessions.</li>
+                <li><strong class="text-success">Built-in TUI &amp; Wiki</strong> — Keyboard-driven terminal browser and searchable server knowledge base.</li>
+            </ul>
+        </div>
     </div>
 
-    <div style="color: #565f89; font-size: 0.9em;">
-        Press <span style="color: #ff9e64;">Tab</span> to switch sections · <span style="color: #ff9e64;">w</span> to open Wiki guides · <span style="color: #ff9e64;">?</span> for shortcuts.
+    <div class="alert alert-secondary mb-0">
+        {% if show_tui_hints|default(true) %}
+        <div>Press <span class="badge bg-warning">Tab</span> switch sections · <span class="badge bg-warning">w</span> Wiki · <span class="badge bg-warning">r</span> refresh · <span class="badge bg-warning">?</span> help</div>
+        {% endif %}
+        <div class="text-muted">Default About page — create a <code>.soft-serve</code> repository with a <code>README.md</code> file to customize it.</div>
     </div>
 </div>

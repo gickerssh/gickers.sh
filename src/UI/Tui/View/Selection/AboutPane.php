@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\View\Selection;
 
+use App\Shared\Infrastructure\Config\HostResolver;
 use App\UI\Tui\Format\Ansi;
 use App\UI\Tui\Render\Theme;
 use App\UI\Tui\View\View;
@@ -192,11 +193,24 @@ final class AboutPane extends View
     private function showNone(): void
     {
         if (null !== $this->views->twigTui) {
+            $resolver = new HostResolver($this->views->settings);
+            $actor = $this->views->session()->actor;
+            $host = $resolver->resolveHost();
+            $sampleOwner = null !== $actor ? $actor->username() : 'alice';
+            $width = max(40, ($this->getContext()?->getTerminalColumns() ?? 84) - 4);
+
             $lines = $this->views->twigTui->renderLines('@tui/pages/about/index.html.twig', [
-                'server_name' => '' !== $this->views->settings->name ? $this->views->settings->name : 'gickers.sh',
-                'description' => 'Manage, browse, and collaborate on Git repositories straight from your terminal. No passwords, zero friction.',
-                'host' => 'gickers.sh',
-            ], 80);
+                'server_name' => '' !== $this->views->settings->name ? $this->views->settings->name : $host,
+                'description' => 'Manage, browse, collaborate on Git repositories, and deploy containers straight from your terminal. Zero passwords, pure SSH.',
+                'host' => $host,
+                'ssh_prefix' => $resolver->sshPrefix(),
+                'sample_clone_url' => $resolver->cloneUrl($sampleOwner.'/my-app'),
+                'http_url' => trim($this->views->settings->httpPublicUrl),
+                'username' => $actor?->username(),
+                'is_admin' => $actor?->isAdmin() ?? false,
+                'allow_signup' => $this->views->serverPolicy->allowSignup(),
+                'show_tui_hints' => true,
+            ], $width, ['theme' => 'tokyonight']);
             $this->doc->setLines($lines);
 
             return;
