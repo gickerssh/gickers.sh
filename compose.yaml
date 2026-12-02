@@ -69,6 +69,9 @@ x-app: &app
       - action: sync
         path: ./public
         target: /app/public
+      - action: sync
+        path: ./assets
+        target: /app/assets
       - action: rebuild
         path: ./Dockerfile
       - action: rebuild
