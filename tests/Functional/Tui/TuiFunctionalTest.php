@@ -941,4 +941,54 @@ final class TuiFunctionalTest extends KernelTestCase
 
         $tui->stop();
     }
+
+    public function testMouseClickOnWikiLinkInAboutPageOpensWikiPageView(): void
+    {
+        $username = 'tui-link-' . bin2hex(random_bytes(3));
+        $user = new User($username, false, new \DateTimeImmutable());
+        $this->userStore->save($user);
+
+        $vt = new VirtualTerminal(120, 40);
+        $app = $this->apps->create($vt, $user, false);
+        $selection = $app->views()->selection();
+        $app->start($selection);
+        $tui = $app->tui();
+
+        $tui->start();
+        $this->tickUntilSettled($tui, $vt);
+
+        // Scroll to the bottom of the About page so the Features cards with wiki links are visible
+        $vt->simulateInput('G');
+        $this->tickUntilSettled($tui, $vt);
+
+        $refTui = new \ReflectionClass($tui);
+        $writer = $refTui->getProperty('screenWriter')->getValue($tui);
+        $refWriter = new \ReflectionClass($writer);
+        /** @var list<string> $screenLines */
+        $screenLines = $refWriter->getProperty('previousLines')->getValue($writer);
+
+        $linkCell = null;
+        foreach ($screenLines as $rowIdx => $line) {
+            $plain = \Symfony\Component\Tui\Ansi\AnsiUtils::stripAnsiCodes($line);
+            $pos = strpos($plain, 'Deploy Guide');
+            if (false !== $pos) {
+                $col = \App\UI\Tui\Format\Ansi::width(substr($plain, 0, $pos));
+                $linkCell = ['x' => $col + 2, 'y' => $rowIdx + 1];
+                break;
+            }
+        }
+        $this->assertNotNull($linkCell, '"Deploy Guide" link must be visible on the About page');
+
+        // Click on "Deploy Guide" (<a href="/wiki/deploy-guide">)
+        $vt->simulateInput(sprintf("\e[<0;%d;%dM", $linkCell['x'], $linkCell['y']));
+        $this->tickUntilSettled($tui, $vt);
+
+        $this->assertInstanceOf(
+            \App\UI\Tui\View\Selection\WikiPageView::class,
+            $app->navigator()->top(),
+            'Clicking a /wiki/<slug> link in About must navigate to WikiPageView',
+        );
+
+        $tui->stop();
+    }
 }
