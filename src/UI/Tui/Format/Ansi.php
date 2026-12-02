@@ -10,9 +10,9 @@ namespace App\UI\Tui\Format;
  */
 final class Ansi
 {
-    /** Matches CSI (colour/SGR, cursor) and OSC escape sequences. */
-    private const ANSI_RE = '/\e\[[0-9;?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\\\)/';
-    private const ANSI_AT_OFFSET_RE = '/\G(?:\e\[[0-9;?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\\\))/';
+    /** Matches CSI (colour/SGR, cursor), OSC, APC (Kitty graphics), and DCS (Sixel) escape sequences. */
+    private const ANSI_RE = '/\e\[[0-9;?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\\\)|\e[_P][^\e]*\e\\\\/';
+    private const ANSI_AT_OFFSET_RE = '/\G(?:\e\[[0-9;?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\\\)|\e[_P][^\e]*\e\\\\)/';
 
     public const RESET = "\e[0m";
 
