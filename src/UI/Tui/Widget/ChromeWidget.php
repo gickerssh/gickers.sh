@@ -27,10 +27,21 @@ final class ChromeWidget extends ContainerWidget
     private readonly LinesWidget $status;
     private ?string $flash = null;
     private bool $showsHelp = false;
+    private static bool $selectMode = false;
     /** @var list<list<array{0: string, 1: string}>> */
     private array $helpColumns = [];
     /** @var \Closure(int): list<string> */
     private \Closure $statusPainter;
+
+    public static function setSelectMode(bool $active): void
+    {
+        self::$selectMode = $active;
+    }
+
+    public static function isSelectMode(): bool
+    {
+        return self::$selectMode;
+    }
 
     public function __construct(?TabBarWidget $tabs, AbstractWidget $body)
     {
@@ -58,7 +69,18 @@ final class ChromeWidget extends ContainerWidget
                 return ["\e[7m" . Ansi::fit(' ' . $this->flash, $cols) . "\e[0m"];
             }
 
-            return ($this->statusPainter)($cols);
+            $lines = ($this->statusPainter)($cols);
+            if (!self::$selectMode) {
+                return $lines;
+            }
+
+            $badge = "\e[1;38;2;26;27;38;48;2;224;175;104m SELECT (m) \e[0m ";
+            if ([] === $lines) {
+                return [Ansi::fit($badge, $cols)];
+            }
+            $lines[0] = Ansi::fit($badge . ltrim($lines[0]), $cols);
+
+            return $lines;
         });
         $this->add($this->margin);
         $this->add($this->header);

@@ -8,7 +8,10 @@ use App\Shared\Infrastructure\Config\HostResolver;
 use App\UI\Tui\Format\Ansi;
 use App\UI\Tui\Format\Chrome;
 use App\UI\Tui\Format\Time;
+use App\UI\Tui\Render\TerminalCapabilities;
+use App\UI\Tui\Render\TerminalEnhancer;
 use App\UI\Tui\Render\Theme;
+use App\UI\Tui\TuiLinkRouter;
 use App\UI\Tui\View\View;
 use App\UI\Tui\Views;
 use App\UI\Tui\Widget\ChromeWidget;
@@ -56,16 +59,25 @@ final class WikiPageView extends View
         $this->doc = new DocumentWidget($this->views->renderer, $this->views->async());
         $this->doc->expandVertically(true);
         $this->doc->onLink(function (string $url): void {
-            if (str_starts_with($url, '/wiki/')) {
-                $targetSlug = trim(substr($url, 6), '/');
-                if ('' !== $targetSlug) {
-                    $this->views->navigator()->push(new self($this->views, $targetSlug));
-
-                    return;
-                }
+            TuiLinkRouter::open(
+                $this->views,
+                $url,
+                null,
+                function (string $external): void {
+                    $this->flash = '🔗 ' . $external;
+                    $this->chrome->refresh();
+                },
+            );
+        });
+        $this->doc->onCopyCode(function (string $code): void {
+            if (TerminalCapabilities::detect()->osc52Clipboard) {
+                $this->views->app->tui()->getTerminal()->write(TerminalEnhancer::osc52Copy($code));
             }
-
-            $this->flash = '🔗 '.$url;
+            $preview = preg_replace('/\s+/', ' ', trim($code)) ?? trim($code);
+            if (\strlen($preview) > 60) {
+                $preview = substr($preview, 0, 57).'...';
+            }
+            $this->flash = '📋 Copied: '.$preview;
             $this->chrome->refresh();
         });
 
@@ -152,6 +164,9 @@ final class WikiPageView extends View
     public function handleShortcut(string $action): bool
     {
         if ('back' === $action) {
+            if ($this->doc->hasKittyGraphics()) {
+                $this->views->app->tui()->getTerminal()->write(TerminalEnhancer::KITTY_CLEAR);
+            }
             $this->views->navigator()->pop();
 
             return true;
@@ -162,6 +177,7 @@ final class WikiPageView extends View
         }
 
         $scroll = $this->doc->scrollWidget();
+        $prevScroll = $scroll->scroll();
         $rows = max(1, $scroll->rows());
 
         $handled = match ($action) {
@@ -178,6 +194,9 @@ final class WikiPageView extends View
         };
 
         if (null !== $handled) {
+            if ($this->doc->hasKittyGraphics() && $scroll->scroll() !== $prevScroll) {
+                $this->views->app->tui()->getTerminal()->write(TerminalEnhancer::KITTY_CLEAR);
+            }
             $this->indicator->invalidate();
 
             return true;

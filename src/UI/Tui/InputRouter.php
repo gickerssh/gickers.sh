@@ -95,6 +95,13 @@ final class InputRouter
             }
         }
 
+        if ('m' === $data || 'm' === $this->parser->decodePrintable($data)) {
+            $this->app->toggleMouse();
+            $chrome?->refresh();
+
+            return true;
+        }
+
         if ('?' === $data || '?' === $this->parser->decodePrintable($data)) {
             if (null !== $chrome) {
                 $chrome->setHelpColumns($top->helpColumns());

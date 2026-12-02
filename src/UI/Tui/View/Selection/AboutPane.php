@@ -6,7 +6,10 @@ namespace App\UI\Tui\View\Selection;
 
 use App\Shared\Infrastructure\Config\HostResolver;
 use App\UI\Tui\Format\Ansi;
+use App\UI\Tui\Render\TerminalCapabilities;
+use App\UI\Tui\Render\TerminalEnhancer;
 use App\UI\Tui\Render\Theme;
+use App\UI\Tui\TuiLinkRouter;
 use App\UI\Tui\View\View;
 use App\UI\Tui\Views;
 use App\UI\Tui\Widget\DocumentWidget;
@@ -25,13 +28,34 @@ final class AboutPane extends View
 
     /** @var (\Closure(): void)|null */
     private ?\Closure $onStatusChange = null;
+    /** @var (\Closure(string): void)|null */
+    private ?\Closure $onFlash = null;
 
-    public function __construct(private readonly Views $views)
-    {
+    /**
+     * @param (\Closure(string): void)|null $onFlash
+     */
+    public function __construct(
+        private readonly Views $views,
+        ?\Closure $onFlash = null,
+    ) {
+        $this->onFlash = $onFlash;
         $this->expandVertically(true);
 
         $this->doc = new DocumentWidget($this->views->renderer, $this->views->async());
         $this->doc->expandVertically(true);
+        $this->doc->onLink(function (string $url): void {
+            TuiLinkRouter::open(
+                $this->views,
+                $url,
+                fn () => $this->clearKittyGraphics(),
+                function (string $external): void {
+                    if (null !== $this->onFlash) {
+                        ($this->onFlash)('🔗 ' . $external);
+                    }
+                },
+            );
+        });
+        $this->doc->onCopyCode(fn (string $code) => $this->copyToClipboard($code));
 
         $this->add($this->doc);
     }
@@ -81,6 +105,7 @@ final class AboutPane extends View
             'half_down' => ['d'],
             'top' => [Key::HOME, 'g'],
             'bottom' => [Key::END, 'shift+g'],
+            'copy' => ['y', 'c'],
             'reload' => ['r'],
         ];
     }
@@ -89,6 +114,17 @@ final class AboutPane extends View
     {
         if ($this->doc->isLoading()) {
             return false;
+        }
+
+        if ('copy' === $action) {
+            $scroll = $this->doc->scrollWidget();
+            $code = TerminalEnhancer::extractFirstCodeBlock($scroll->lines(), $scroll->scroll())
+                ?? TerminalEnhancer::extractFirstCodeBlock($scroll->lines(), 0);
+            if (null !== $code) {
+                $this->copyToClipboard($code);
+            }
+
+            return true;
         }
 
         $scroll = $this->doc->scrollWidget();
@@ -109,7 +145,7 @@ final class AboutPane extends View
         };
 
         if (null !== $handled) {
-            if ($this->hasKittyGraphics && $scroll->scroll() !== $prevScroll) {
+            if (($this->hasKittyGraphics || $this->doc->hasKittyGraphics()) && $scroll->scroll() !== $prevScroll) {
                 $this->clearKittyGraphics();
             }
             if (null !== $this->onStatusChange) {
@@ -127,9 +163,11 @@ final class AboutPane extends View
         return [
             ['↑↓', 'navigate'],
             ['tab', 'section'],
+            ['y', 'copy cmd'],
+            ['m', 'select'],
             ['r', 'refresh'],
             ['q', 'quit'],
-            ['?', 'toggle help'],
+            ['?', 'help'],
         ];
     }
 
@@ -250,7 +288,7 @@ final class AboutPane extends View
                 'is_admin' => $actor?->isAdmin() ?? false,
                 'allow_signup' => $this->views->serverPolicy->allowSignup(),
                 'show_tui_hints' => true,
-            ], $width, ['theme' => 'tokyonight']);
+            ], $width, ['theme' => 'tokyonight', 'text_sizing' => 'none']);
 
             $this->hasKittyGraphics = false;
             foreach ($lines as $line) {
@@ -291,10 +329,26 @@ final class AboutPane extends View
 
     private function clearKittyGraphics(): void
     {
-        if (!$this->hasKittyGraphics) {
+        if (!$this->hasKittyGraphics && !$this->doc->hasKittyGraphics()) {
             return;
         }
 
         $this->views->app->tui()->getTerminal()->write(self::KITTY_CLEAR_SEQUENCE);
+    }
+
+    private function copyToClipboard(string $code): void
+    {
+        $caps = TerminalCapabilities::detect();
+        if ($caps->osc52Clipboard) {
+            $this->views->app->tui()->getTerminal()->write(TerminalEnhancer::osc52Copy($code));
+        }
+
+        if (null !== $this->onFlash) {
+            $preview = preg_replace('/\s+/', ' ', trim($code)) ?? trim($code);
+            if (\strlen($preview) > 60) {
+                $preview = substr($preview, 0, 57) . '...';
+            }
+            ($this->onFlash)('📋 Copied: ' . $preview);
+        }
     }
 }

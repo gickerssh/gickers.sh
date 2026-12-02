@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\Format;
 
+use App\UI\Tui\Render\TerminalCapabilities;
 use App\UI\Tui\Render\Theme;
 
 /**
@@ -51,11 +52,16 @@ final class Chrome
         }
 
         $sep = Theme::style(' │ ', Theme::BORDER2);
+        $styledUnderlines = TerminalCapabilities::detect()->styledUnderlines;
         $parts = [];
         foreach ($labels as $i => $label) {
-            $parts[] = $i === $active
-                ? Theme::style($label, Theme::CYAN, underline: true)
-                : $label;
+            if ($i === $active) {
+                $parts[] = $styledUnderlines
+                    ? "\e[1;4:1;58:2::125:207:255;38;2;125;207;255m".$label."\e[0m"
+                    : Theme::style($label, Theme::CYAN, underline: true);
+            } else {
+                $parts[] = $label;
+            }
         }
 
         return Ansi::fit(implode($sep, $parts), $width);

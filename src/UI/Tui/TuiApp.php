@@ -19,7 +19,9 @@ use Symfony\Component\Tui\Tui;
 final class TuiApp
 {
     private const ENTER_SEQUENCE = "\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1006h";
-    private const RESTORE_SEQUENCE = "\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?1049l";
+    private const MOUSE_ENABLE_SEQUENCE = "\x1b[?1007l\x1b[?1000h\x1b[?1002h\x1b[?1006h";
+    private const MOUSE_DISABLE_SEQUENCE = "\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?1007h";
+    private const RESTORE_SEQUENCE = "\x1b[?1007l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?1049l";
 
     private readonly Tui $tui;
     private readonly Navigator $navigator;
@@ -28,6 +30,7 @@ final class TuiApp
     private readonly Renderer $renderer;
     private readonly HitTester $hitTester;
     private bool $restored = false;
+    private bool $mouseEnabled = true;
 
     /**
      * @param \Closure(TuiApp): Views $viewsFactory
@@ -93,10 +96,33 @@ final class TuiApp
     public function start(View $first): void
     {
         $this->restored = false;
+        $this->mouseEnabled = true;
+        Widget\ChromeWidget::setSelectMode(false);
         // Alternate screen buffer (1049), button + drag mouse tracking (1000/1002),
         // SGR encoding (1006): wheel events reach the app instead of scrolling history.
         $this->tui->getTerminal()->write(self::ENTER_SEQUENCE);
         $this->navigator->reset($first);
+    }
+
+    public function isMouseEnabled(): bool
+    {
+        return $this->mouseEnabled;
+    }
+
+    /**
+     * Toggle between TUI mouse mode (clickable tabs/links/blocks) and native
+     * terminal text-selection mode (drag-to-select without Shift; wheel still
+     * scrolls via Alternate Scroll Mode DEC 1007).
+     */
+    public function toggleMouse(): bool
+    {
+        $this->mouseEnabled = !$this->mouseEnabled;
+        Widget\ChromeWidget::setSelectMode(!$this->mouseEnabled);
+        $this->tui->getTerminal()->write(
+            $this->mouseEnabled ? self::MOUSE_ENABLE_SEQUENCE : self::MOUSE_DISABLE_SEQUENCE
+        );
+
+        return $this->mouseEnabled;
     }
 
     public function run(View $first): void
@@ -122,6 +148,8 @@ final class TuiApp
             return;
         }
         $this->restored = true;
+        $this->mouseEnabled = true;
+        Widget\ChromeWidget::setSelectMode(false);
         $this->tui->getTerminal()->write(self::RESTORE_SEQUENCE);
     }
 }

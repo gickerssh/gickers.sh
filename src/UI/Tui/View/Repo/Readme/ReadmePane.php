@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\View\Repo\Readme;
 
+use App\UI\Tui\TuiLinkRouter;
 use App\UI\Tui\View\Repo\RepoScreen;
 use App\UI\Tui\View\Repo\RepoViews;
 use App\UI\Tui\Widget\DocumentWidget;
@@ -21,8 +22,15 @@ final class ReadmePane extends RepoScreen
         $this->doc->expandVertically(true);
 
         $this->doc->onLink(function (string $url): void {
-            $this->repo->flash = '🔗 '.$url;
-            $this->repo->root()->refreshChrome();
+            TuiLinkRouter::open(
+                $this->repo->views,
+                $url,
+                null,
+                function (string $external): void {
+                    $this->repo->flash = '🔗 ' . $external;
+                    $this->repo->root()->refreshChrome();
+                },
+            );
         });
 
         $this->add($this->doc);

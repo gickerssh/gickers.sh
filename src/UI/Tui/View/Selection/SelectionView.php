@@ -42,7 +42,7 @@ final class SelectionView extends View
             $this->chrome->refresh();
         };
 
-        $aboutPane = new AboutPane($this->views);
+        $aboutPane = new AboutPane($this->views, $onFlash);
         $this->feedPane = new RepoListPane($this->views, false, $onTab, $onFlash);
         $this->ownedPane = new RepoListPane($this->views, true, $onTab, $onFlash);
         $this->wikiPane = new WikiPane($this->views, $onTab, $onFlash);

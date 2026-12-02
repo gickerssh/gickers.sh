@@ -6,6 +6,7 @@ namespace App\UI\Tui\Widget;
 
 use App\UI\Tui\AsyncLoader;
 use App\UI\Tui\Format\Ansi;
+use App\UI\Tui\Render\TerminalEnhancer;
 use App\UI\Tui\Render\TermstrapRenderer;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Tui\Widget\ContainerWidget;
@@ -32,6 +33,8 @@ final class DocumentWidget extends ContainerWidget
     private int $chromeColumns = 2 * Ansi::MARGIN;
     /** @var \Closure(string): void|null */
     private ?\Closure $onLink = null;
+    /** @var \Closure(string): void|null */
+    private ?\Closure $onCopyCode = null;
 
     public function __construct(
         private readonly TermstrapRenderer $renderer,
@@ -41,13 +44,23 @@ final class DocumentWidget extends ContainerWidget
         $this->loader->addStyleClass('indent')->addStyleClass('hidden');
         $this->scroll = new ScrollWidget();
         $this->scroll->onClickLine(function (int $line, int $col, bool $nav): bool {
-            $url = self::linkAt($this->scroll->lines()[$line] ?? '', $col);
-            if (null === $url || null === $this->onLink) {
-                return false;
-            }
-            ($this->onLink)($url);
+            $lines = $this->scroll->lines();
+            $url = self::linkAt($lines[$line] ?? '', $col);
+            if (null !== $url && null !== $this->onLink) {
+                ($this->onLink)($url);
 
-            return true;
+                return true;
+            }
+            if (null !== $this->onCopyCode) {
+                $code = TerminalEnhancer::extractCodeBlockAt($lines, $line, true);
+                if (null !== $code) {
+                    ($this->onCopyCode)($code);
+
+                    return true;
+                }
+            }
+
+            return false;
         });
         $this->add($this->loader);
         $this->add($this->scroll);
@@ -77,6 +90,29 @@ final class DocumentWidget extends ContainerWidget
         $this->onLink = $fn;
 
         return $this;
+    }
+
+    /**
+     * Called when the user clicks a line inside a rendered code block.
+     *
+     * @param \Closure(string $code): void $fn
+     */
+    public function onCopyCode(\Closure $fn): static
+    {
+        $this->onCopyCode = $fn;
+
+        return $this;
+    }
+
+    public function hasKittyGraphics(): bool
+    {
+        foreach ($this->scroll->lines() as $line) {
+            if (str_contains($line, "\x1b_G")) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -144,12 +180,12 @@ final class DocumentWidget extends ContainerWidget
         }
         $this->cancelRender();
         try {
-            $process = $this->renderer->startRenderDocumentProcess($filename, $this->content, max(20, $width - 2));
+            $process = $this->renderer->startRenderDocumentProcess($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
         } catch (\Throwable) {
             $this->key = $key;
             $this->setLoading(false);
             try {
-                $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2));
+                $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
                 $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($rendered, "\n")) ?: []);
             } catch (\Throwable) {
                 $this->scroll->setLines($raw);
@@ -170,7 +206,7 @@ final class DocumentWidget extends ContainerWidget
                 $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($p->getOutput(), "\n")) ?: []);
             } else {
                 try {
-                    $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2));
+                    $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
                     $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($rendered, "\n")) ?: []);
                 } catch (\Throwable) {
                     $this->scroll->setLines($raw);
