@@ -22,57 +22,138 @@ final class ServerUpdateCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addOption('pull-only', null, InputOption::VALUE_NONE, 'Only pull latest Git commits and Docker images without building or restarting')
+            ->addOption('pull-only', null, InputOption::VALUE_NONE, 'Only pull latest Git commits and upstream Docker images without building or restarting')
+            ->addOption('no-pull', null, InputOption::VALUE_NONE, 'Skip git pull and docker compose pull (rebuild and restart from local working tree)')
+            ->addOption('env-file', null, InputOption::VALUE_REQUIRED, 'Docker Compose env file (used automatically if present)', '.env.docker')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Display the update operations without executing them');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
-        $io->title('⚡ Gickers.sh Server Update & Migration');
+        $io->title('⚡ Gickers.sh Server Update');
 
         $dryRun = (bool) $input->getOption('dry-run');
         $pullOnly = (bool) $input->getOption('pull-only');
+        $noPull = (bool) $input->getOption('no-pull');
+        $envFileOption = $input->getOption('env-file');
+        $envFile = is_string($envFileOption) ? trim($envFileOption) : '';
+
+        $composeBase = ['docker', 'compose'];
+        if ('' !== $envFile && is_file($envFile)) {
+            $composeBase[] = '--env-file';
+            $composeBase[] = $envFile;
+        }
+
+        $steps = $this->buildSteps($composeBase, $pullOnly, $noPull);
 
         if ($dryRun) {
             $io->note('Mode DRY-RUN : les commandes suivantes seraient exécutées :');
-            $io->listing([
-                'git fetch --all --prune && git pull --ff-only',
-                'docker compose pull --ignore-pull-failures',
-                $pullOnly ? '(Reconstruction et redémarrage ignorés)' : 'docker compose build --pull && docker compose up -d --remove-orphans',
-                'docker compose exec -T app bin/console doctrine:migrations:migrate --no-interaction',
-                'sudo systemctl restart gickers.service (si actif)',
-            ]);
+            $io->listing(array_map(
+                static fn (array $step): string => sprintf('%s : %s', $step['title'], implode(' ', $step['cmd'])),
+                $steps,
+            ));
 
             return Command::SUCCESS;
         }
 
-        $steps = [
-            'Git Pull' => ['git', 'pull', '--ff-only'],
-            'Docker Pull' => ['docker', 'compose', 'pull', '--ignore-pull-failures'],
-        ];
-
-        if (!$pullOnly) {
-            $steps['Docker Build'] = ['docker', 'compose', 'build'];
-            $steps['Docker Up'] = ['docker', 'compose', 'up', '-d', '--remove-orphans'];
-            $steps['Database Migrations'] = ['docker', 'compose', 'exec', '-T', 'app', 'bin/console', 'doctrine:migrations:migrate', '--no-interaction'];
-        }
-
-        foreach ($steps as $title => $cmd) {
-            $io->section($title);
-            $process = new Process($cmd);
-            $process->setTimeout(300);
-            $process->run(function ($type, $buffer) use ($output): void {
+        foreach ($steps as $step) {
+            $io->section($step['title']);
+            $process = new Process($step['cmd']);
+            $process->setTimeout(600);
+            $process->run(static function (string $type, string $buffer) use ($output): void {
                 $output->write($buffer);
             });
 
-            if (!$process->isSuccessful() && 'Database Migrations' !== $title && 'Docker Pull' !== $title) {
-                $io->warning(sprintf('L\'étape "%s" a retourné le code %d.', $title, (int) $process->getExitCode()));
+            if (!$process->isSuccessful()) {
+                if ($step['allowFailure']) {
+                    $io->warning(sprintf(
+                        'L\'étape optionnelle "%s" a retourné le code %d, poursuite...',
+                        $step['title'],
+                        (int) $process->getExitCode(),
+                    ));
+                    continue;
+                }
+
+                $io->error(sprintf(
+                    'L\'étape "%s" a échoué avec le code %d.',
+                    $step['title'],
+                    (int) $process->getExitCode(),
+                ));
+
+                return Command::FAILURE;
             }
         }
 
-        $io->success('Mise à jour du serveur terminée.');
+        $io->success('Mise à jour du serveur et des conteneurs terminée.');
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * @param list<string> $composeBase
+     *
+     * @return list<array{title: string, cmd: list<string>, allowFailure: bool}>
+     */
+    private function buildSteps(array $composeBase, bool $pullOnly, bool $noPull): array
+    {
+        $steps = [];
+
+        if (!$noPull) {
+            $steps[] = [
+                'title' => 'Git Fetch',
+                'cmd' => ['git', 'fetch', '--all', '--prune'],
+                'allowFailure' => false,
+            ];
+            $steps[] = [
+                'title' => 'Git Pull (fast-forward)',
+                'cmd' => ['git', 'pull', '--ff-only'],
+                'allowFailure' => false,
+            ];
+            $steps[] = [
+                'title' => 'Docker Pull (base images)',
+                'cmd' => [...$composeBase, 'pull', '--ignore-pull-failures'],
+                'allowFailure' => true,
+            ];
+        }
+
+        if ($pullOnly) {
+            return $steps;
+        }
+
+        $buildCmd = [...$composeBase, 'build'];
+        if (!$noPull) {
+            $buildCmd[] = '--pull';
+        }
+        $buildCmd[] = 'init';
+        $buildCmd[] = 'deploy-dockerd';
+
+        $steps[] = [
+            'title' => 'Docker Build (app + gickers-ssh + deploy-dockerd)',
+            'cmd' => $buildCmd,
+            'allowFailure' => false,
+        ];
+        $steps[] = [
+            'title' => 'PostgreSQL',
+            'cmd' => [...$composeBase, 'up', '-d', 'postgres'],
+            'allowFailure' => false,
+        ];
+        $steps[] = [
+            'title' => 'Init (migrations, cache warmup, bootstrap)',
+            'cmd' => [...$composeBase, 'run', '--rm', '-T', 'init'],
+            'allowFailure' => false,
+        ];
+        $steps[] = [
+            'title' => 'Restart Stack (http, ssh, worker, deploy-dockerd)',
+            'cmd' => [...$composeBase, 'up', '-d', '--no-build', '--remove-orphans'],
+            'allowFailure' => false,
+        ];
+        $steps[] = [
+            'title' => 'Stack Status',
+            'cmd' => [...$composeBase, 'ps'],
+            'allowFailure' => true,
+        ];
+
+        return $steps;
     }
 }

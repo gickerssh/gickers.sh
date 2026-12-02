@@ -151,8 +151,19 @@ final class ServerNamespaceTest extends KernelTestCase
         $output = $tester->getDisplay();
 
         self::assertStringContainsString('#!/usr/bin/env bash', $output);
-        self::assertStringContainsString('docker compose build', $output);
-        self::assertStringContainsString('doctrine:migrations:migrate', $output);
+        self::assertStringContainsString('--env-file .env.docker', $output);
+        self::assertStringContainsString('build --pull init deploy-dockerd', $output);
+        self::assertStringContainsString('run --rm -T init', $output);
+        self::assertStringContainsString('up -d --no-build --remove-orphans', $output);
+        self::assertStringNotContainsString('exec -T app', $output);
+
+        $ps1Tester = $this->dispatch('server update --ps1 --dir=/opt/gickers', $key);
+        self::assertSame(0, $ps1Tester->getStatusCode());
+        $ps1Output = $ps1Tester->getDisplay();
+
+        self::assertStringContainsString("Set-Location '/opt/gickers'", $ps1Output);
+        self::assertStringContainsString('build --pull init deploy-dockerd', $ps1Output);
+        self::assertStringContainsString('run --rm -T init', $ps1Output);
     }
 
     public function testServerInstallAliasOutputsScript(): void
