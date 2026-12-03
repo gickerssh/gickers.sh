@@ -8,6 +8,7 @@ use App\Shared\Infrastructure\Process\MinimalProcessEnv;
 use App\Shared\Infrastructure\Process\PhpBinary;
 use App\UI\Tui\AsyncLoader;
 use Symfony\Component\Process\Process;
+use Symfony\Component\Tui\Ansi\AnsiUtils;
 use Termstrap\Termstrap;
 
 final class TermstrapRenderer implements MarkdownRenderer
@@ -20,8 +21,10 @@ h2 { margin-top: 1 !important; margin-bottom: 1 !important; padding: 0 !importan
 h3 { margin-top: 1 !important; margin-bottom: 0 !important; padding: 0 !important; }
 h4, h5, h6 { margin-top: 0 !important; margin-bottom: 0 !important; padding: 0 !important; }
 blockquote { border-left: 1px solid !important; border-style: solid !important; border-left-color: #7dcfff !important; color: #a9b1d6 !important; padding: 0 2 !important; margin-top: 1 !important; margin-bottom: 1 !important; }
-pre { margin-top: 0 !important; margin-bottom: 1 !important; padding: 0.5 2 !important; border-left: 3px solid !important; border-style: background !important; border-left-color: #7aa2f7 !important; background-color: #1a1b26 !important; white-space: pre-wrap !important; }
+pre { margin-top: 0 !important; margin-bottom: 0 !important; padding: 0.5 2 !important; border-left: 3px solid !important; border-style: background !important; border-left-color: #7aa2f7 !important; background-color: #1a1b26 !important; white-space: pre-wrap !important; }
 code { white-space: pre-wrap !important; }
+a code { background-color: transparent !important; color: inherit !important; padding: 0 !important; border: none !important; }
+hr { border: none !important; border-bottom: 1px solid #3b4261 !important; height: 0 !important; padding: 0 !important; margin-top: 1 !important; margin-bottom: 1 !important; }
 CSS;
 
     private static function loadOverrideCss(): string
@@ -85,7 +88,7 @@ CSS;
                 $input = '<img src="' . htmlspecialchars($filename, \ENT_QUOTES, 'UTF-8') . '" alt="Animated GIF" />';
                 break;
             default:
-                $input = $content;
+                $input = HoverBorderHtmlInjector::inject($content);
                 $isMarkdown = true;
                 break;
         }
@@ -135,10 +138,49 @@ CSS;
                 $rendered = ImageOverlayCompositor::composite($rendered, $overlays, $width, str_contains($input, 'text-center'));
             }
 
-            return TerminalEnhancer::enhance($rendered, allowTextSizing: 'none' !== ($termstrapOptions['text_sizing'] ?? null));
+            $enhanced = TerminalEnhancer::enhance($rendered, allowTextSizing: 'none' !== ($termstrapOptions['text_sizing'] ?? null));
+
+            return self::collapseCodeBlockTopMargin($enhanced);
         } catch (\Throwable) {
             return $this->fallbackRender($input, $width);
         }
+    }
+
+    /**
+     * Remove a single blank whitespace line immediately before a code-block top
+     * cap (`▄`) so Markdown `<p>` bottom margin does not double the micro-spacing.
+     */
+    private static function collapseCodeBlockTopMargin(string $rendered): string
+    {
+        $lines = explode("\n", $rendered);
+        $count = \count($lines);
+        if ($count < 2) {
+            return $rendered;
+        }
+
+        $out = [];
+        for ($i = 0; $i < $count; ++$i) {
+            if (
+                $i + 1 < $count
+                && !str_contains($lines[$i], "\x1b_G")
+                && '' === trim(AnsiUtils::stripAnsiCodes($lines[$i]))
+                && self::isCodeTopCapLine($lines[$i + 1])
+            ) {
+                continue;
+            }
+            $out[] = $lines[$i];
+        }
+
+        return implode("\n", $out);
+    }
+
+    private static function isCodeTopCapLine(string $line): bool
+    {
+        if (!str_contains($line, '▄')) {
+            return false;
+        }
+
+        return 1 === preg_match('/^\s*▄{4,}\s*$/u', AnsiUtils::stripAnsiCodes($line));
     }
 
     public function documentCache(): DocumentCache

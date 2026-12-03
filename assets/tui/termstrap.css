@@ -41,13 +41,17 @@ blockquote {
 
 pre {
     margin-top: 0 !important;
-    margin-bottom: 1 !important;
+    margin-bottom: 0 !important;
     padding: 0.5 2 !important;
     border-left: 3px solid !important;
     border-style: background !important;
     border-left-color: #7aa2f7 !important;
     background-color: #1a1b26 !important;
     white-space: pre-wrap !important;
+}
+
+pre.code-blue {
+    border-left-color: #7aa2f7 !important;
 }
 
 pre.code-cyan {
@@ -66,8 +70,36 @@ pre.code-warning {
     border-left-color: #e0af68 !important;
 }
 
+pre.code-teal {
+    border-left-color: #73daca !important;
+}
+
+pre.code-orange {
+    border-left-color: #ff9e64 !important;
+}
+
+pre.code-red {
+    border-left-color: #f7768e !important;
+}
+
 code {
     white-space: pre-wrap !important;
+}
+
+a code {
+    background-color: transparent !important;
+    color: inherit !important;
+    padding: 0 !important;
+    border: none !important;
+}
+
+hr {
+    border: none !important;
+    border-bottom: 1px solid #3b4261 !important;
+    height: 0 !important;
+    padding: 0 !important;
+    margin-top: 1 !important;
+    margin-bottom: 1 !important;
 }
 
 .tui-divider {

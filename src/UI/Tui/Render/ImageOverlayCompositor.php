@@ -84,8 +84,25 @@ final class ImageOverlayCompositor
         );
     }
 
-    public static function cropKittyEscape(string $escape, int $cols, int $rows, int $srcX, int $srcY, int $srcW, int $srcH): string
-    {
-        return BaseImageOverlayCompositor::cropKittyEscape($escape, $cols, $rows, $srcX, $srcY, $srcW, $srcH);
+    public static function cropKittyEscape(
+        string $escape,
+        int $pxW,
+        int $pxH,
+        int $totalCols,
+        int $totalRows,
+        int $topClipRows,
+        int $visRows,
+        int $visCols,
+    ): string {
+        return BaseImageOverlayCompositor::cropKittyEscape(
+            $escape,
+            $pxW,
+            $pxH,
+            $totalCols,
+            $totalRows,
+            $topClipRows,
+            $visRows,
+            $visCols,
+        );
     }
 }
