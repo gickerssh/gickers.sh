@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\View\Repo\Readme;
 
+use App\UI\Tui\Render\TerminalEnhancer;
 use App\UI\Tui\TuiLinkRouter;
 use App\UI\Tui\View\Repo\RepoScreen;
 use App\UI\Tui\View\Repo\RepoViews;
@@ -25,7 +26,7 @@ final class ReadmePane extends RepoScreen
             TuiLinkRouter::open(
                 $this->repo->views,
                 $url,
-                null,
+                fn () => $this->clearKittyGraphics(),
                 function (string $external): void {
                     $this->repo->flash = '🔗 ' . $external;
                     $this->repo->root()->refreshChrome();
@@ -92,6 +93,12 @@ final class ReadmePane extends RepoScreen
         $this->doc->scrollWidget()->setScroll(0);
     }
 
+    public function deactivate(): void
+    {
+        $this->clearKittyGraphics();
+        parent::deactivate();
+    }
+
     protected function onActivate(): void
     {
         if ($this->loaded) {
@@ -116,5 +123,15 @@ final class ReadmePane extends RepoScreen
             }
             $this->repo->root()->refreshChrome();
         });
+    }
+
+    private function clearKittyGraphics(): void
+    {
+        $this->doc->scrollWidget()->resetImageState();
+        if (!$this->doc->hasKittyGraphics()) {
+            return;
+        }
+
+        $this->repo->views->app->tui()->getTerminal()->write(TerminalEnhancer::KITTY_CLEAR);
     }
 }

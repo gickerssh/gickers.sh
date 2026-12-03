@@ -245,14 +245,36 @@ final class FileView extends RepoScreen
             }
 
             $content = $p->getOutput();
-            $this->rawLines = preg_split('/\r\n|\r|\n/', rtrim($content, "\n")) ?: [];
+            if (str_contains($content, "\0")) {
+                $this->rawLines = [sprintf('Binary file (%d bytes) — cannot display in viewer.', \strlen($content))];
+                $this->clampCol();
+                $this->loaded = true;
+
+                $this->contentSlot->clear();
+                $this->contentSlot->add($this->codeWidget);
+                $this->repo->root()->refreshChrome();
+
+                return;
+            }
+
+            $lines = preg_split('/\r\n|\r|\n/', rtrim($content, "\n")) ?: [];
+            $this->rawLines = array_map(static function (string $line): string {
+                $line = str_replace("\t", '    ', $line);
+                if (false === preg_match('//u', $line)) {
+                    $line = mb_scrub($line, 'UTF-8');
+                }
+
+                return preg_replace('/[\x00-\x08\x0b-\x1f\x7f]/', '?', $line) ?? $line;
+            }, $lines);
             $this->clampCol();
             $this->loaded = true;
 
             $this->contentSlot->clear();
             $this->contentSlot->add($this->codeWidget);
 
-            $this->highlightContent($content);
+            if (mb_check_encoding($content, 'UTF-8')) {
+                $this->highlightContent($content);
+            }
             $this->repo->root()->refreshChrome();
         });
     }

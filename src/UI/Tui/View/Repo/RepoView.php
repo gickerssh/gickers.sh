@@ -97,6 +97,10 @@ final class RepoView extends RepoScreen
             return;
         }
 
+        if (isset($this->panes[$this->activeTab])) {
+            $this->panes[$this->activeTab]->deactivate();
+        }
+
         $this->activeTab = $index;
         $pane = $this->pane($index);
 

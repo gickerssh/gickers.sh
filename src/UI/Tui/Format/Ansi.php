@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\Format;
 
+use Symfony\Component\Tui\Ansi\AnsiUtils;
+
 /**
  * Pure ANSI string manipulation and measurement helpers.
  * Ported from {@see \App\UI\Tui\Render\Screen}.
@@ -43,6 +45,12 @@ final class Ansi
         }
 
         $plain = preg_replace(self::ANSI_RE, '', $s) ?? $s;
+        if (str_contains($plain, "\t")) {
+            $plain = str_replace("\t", str_repeat(' ', AnsiUtils::TAB_WIDTH), $plain);
+        }
+        if (false === preg_match('//u', $plain)) {
+            $plain = mb_scrub($plain, 'UTF-8');
+        }
 
         return max(0, mb_strwidth($plain, 'UTF-8') + $extra);
     }
@@ -56,6 +64,9 @@ final class Ansi
         if ($width <= 0) {
             return '';
         }
+        if (false === preg_match('//u', $s)) {
+            $s = mb_scrub($s, 'UTF-8');
+        }
         if (self::width($s) <= $width) {
             return $s;
         }
@@ -66,7 +77,7 @@ final class Ansi
             $out = '';
             $w = 0;
             foreach (self::graphemes($s) as $g) {
-                $gw = mb_strwidth($g, 'UTF-8');
+                $gw = "\t" === $g ? AnsiUtils::TAB_WIDTH : mb_strwidth($g, 'UTF-8');
                 if ($w + $gw > $width) {
                     break;
                 }
@@ -90,7 +101,7 @@ final class Ansi
             }
             // Decode one UTF-8 grapheme starting at $i.
             $g = self::nextGrapheme($s, $i);
-            $gw = mb_strwidth($g, 'UTF-8');
+            $gw = "\t" === $g ? AnsiUtils::TAB_WIDTH : mb_strwidth($g, 'UTF-8');
             if ($w + $gw > $width) {
                 break;
             }
