@@ -55,7 +55,7 @@ Reference guide for **gickers.sh** host operators and server administrators.
 # Manage a user's keys or backup recovery password
 {{ ssh }} user add-pubkey bob "ssh-ed25519 AAAA... bob@laptop"
 {{ ssh }} user remove-pubkey bob "ssh-ed25519 AAAA... bob@old"
-openssl rand -base64 24 | {{ ssh }} user password bob
+{{ ssh_t }} user password bob
 ```
 
 ---

@@ -13,8 +13,8 @@ cat ARCHITECTURE.md | {{ ssh }} wiki set arch/overview -t "Architecture" -c Engi
 # 2. Append optimized ControlMaster config (5ms SSH latency) to ~/.ssh/config
 {{ ssh }} setup --raw >> ~/.ssh/config
 
-# 3. Feed a generated recovery password safely without exposing it in shell history
-openssl rand -base64 24 | {{ ssh }} user password alice
+# 3. Set a recovery password from a secret file without exposing it in shell history
+cat ~/.recovery-password | {{ ssh }} user password alice --stdin
 
 # 4. Run the interactive onboarding or server installer via pipe
 {{ ssh }} signup | bash
