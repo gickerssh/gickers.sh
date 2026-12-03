@@ -89,6 +89,11 @@ final readonly class InstallController
     {
         $options = [];
 
+        $requestHost = trim($request->getHost());
+        if ('' !== $requestHost) {
+            $options['source_host'] = $requestHost;
+        }
+
         $stringMappings = [
             'mode' => ['mode'],
             'domain' => ['domain'],
@@ -98,6 +103,7 @@ final readonly class InstallController
             'acme_email' => ['acme-email', 'acme_email'],
             'step_docker' => ['step-docker', 'step_docker'],
             'step_sshd' => ['step-sshd', 'step_sshd'],
+            'source_host' => ['source-host', 'source_host'],
             'step_firewall' => ['step-firewall', 'step_firewall'],
             'step_systemd' => ['step-systemd', 'step_systemd'],
         ];

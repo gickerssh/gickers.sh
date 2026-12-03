@@ -78,6 +78,7 @@ final class InstallScriptGenerator
         [$defaultHost, $defaultPort] = $this->resolveHostAndPort();
 
         $domain = (string) ($options['domain'] ?? $defaultHost);
+        $sourceHost = (string) ($options['source_host'] ?? $defaultHost);
         $appName = (string) ($options['app_name'] ?? 'Gickers.sh');
         $sshPort = (int) ($options['ssh_port'] ?? 22);
         $httpPort = (int) ($options['http_port'] ?? 80);
@@ -112,6 +113,7 @@ final class InstallScriptGenerator
             '__GUM_LIB__' => $this->terminalFormHandler->getBashLibrary(),
             '__MODE__' => $mode,
             '__DOMAIN__' => $domain,
+            '__SOURCE_HOST__' => $sourceHost,
             '__APP_NAME__' => $appName,
             '__ACME_EMAIL__' => $acmeEmail,
             '__SSH_PORT__' => (string) $sshPort,
@@ -153,6 +155,7 @@ final class InstallScriptGenerator
         [$defaultHost, $defaultPort] = $this->resolveHostAndPort();
 
         $domain = (string) ($options['domain'] ?? $defaultHost);
+        $sourceHost = (string) ($options['source_host'] ?? $defaultHost);
         $appName = (string) ($options['app_name'] ?? 'Gickers.sh');
         $sshPort = (int) ($options['ssh_port'] ?? 22);
         $httpPort = (int) ($options['http_port'] ?? 80);
@@ -187,6 +190,7 @@ final class InstallScriptGenerator
             '__GUM_LIB__' => $this->terminalFormHandler->getPowerShellLibrary(),
             '__MODE__' => $mode,
             '__DOMAIN__' => $domain,
+            '__SOURCE_HOST__' => $sourceHost,
             '__APP_NAME__' => $appName,
             '__ACME_EMAIL__' => $acmeEmail,
             '__SSH_PORT__' => (string) $sshPort,
