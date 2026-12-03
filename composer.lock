@@ -7164,16 +7164,16 @@
         },
         {
             "name": "termstrap/termstrap",
-            "version": "v0.1.4",
+            "version": "v0.1.5",
             "source": {
                 "type": "git",
                 "url": "https://github.com/termstrap/termstrap.git",
-                "reference": "674405fb1235ef0e0602862892a0528916845b0d"
+                "reference": "f9267ae7c1796dd13ae19edd96fcf261bfca8037"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/termstrap/termstrap/zipball/674405fb1235ef0e0602862892a0528916845b0d",
-                "reference": "674405fb1235ef0e0602862892a0528916845b0d",
+                "url": "https://api.github.com/repos/termstrap/termstrap/zipball/f9267ae7c1796dd13ae19edd96fcf261bfca8037",
+                "reference": "f9267ae7c1796dd13ae19edd96fcf261bfca8037",
                 "shasum": ""
             },
             "require": {
@@ -7207,10 +7207,10 @@
             "description": "Native PHP port of Termstrap terminal rendering engine",
             "support": {
                 "issues": "https://github.com/termstrap/termstrap/issues",
-                "source": "https://github.com/termstrap/termstrap/tree/v0.1.4"
+                "source": "https://github.com/termstrap/termstrap/tree/v0.1.5"
             },
-            "time": "2026-12-03T18:07:24+00:00",
-            "published-time": "2026-12-03T18:08:51+00:00"
+            "time": "2026-12-03T20:27:53+00:00",
+            "published-time": "2026-12-03T20:28:32+00:00"
         },
         {
             "name": "twig/twig",
