@@ -294,8 +294,7 @@ final class HoverBlock
         $trailing = $trailingCount > 0 ? str_repeat(' ', $trailingCount) : '';
         $hasKitty = str_contains($line, "\x1b_G");
 
-        // Smooth ease-out curve
-        $eased = 1.0 - ((1.0 - $progress) * (1.0 - $progress));
+        $eased = self::easeInOut($progress);
 
         // Top half-block cap -> sweep 3px border at y=12..14px with code bg #1a1b26 below it
         if ($block['hasTopCap'] && $lineIndex === $block['startLine']) {
@@ -307,18 +306,18 @@ final class HoverBlock
             if ($hasKitty) {
                 $cornerB64 = self::buildCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true);
                 $leftCell = null !== $cornerB64
-                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_TOP_CORNER, $cornerB64)
+                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_TOP_CORNER, $cornerB64)
                     : AnsiUtils::sliceByColumn($line, 0, $leftCol + 1);
                 $hasCorner = $litCols >= $innerWidth;
                 $barCols = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
                 $barB64 = $barCols > 0 ? self::buildHorizontalBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true) : null;
                 $lit = null !== $barB64
-                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=%d,r=1,C=1;%s\x1b\\", self::KITTY_ID_TOP_BAR, $barCols, $barB64) . str_repeat(' ', $barCols)
+                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=%d,r=1,C=1;%s\x1b\\", self::KITTY_ID_TOP_BAR, $barCols, $barB64) . str_repeat(' ', $barCols)
                     : \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, str_repeat('━', $barCols));
                 if ($hasCorner) {
                     $rcB64 = self::buildRightCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true);
                     $lit .= null !== $rcB64
-                        ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_RIGHT_TOP_CORNER, $rcB64)
+                        ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_RIGHT_TOP_CORNER, $rcB64)
                         : \sprintf("\x1b[38;2;%d;%d;%dm┓\x1b[m", $r, $g, $b);
                 }
                 $restCount = max(0, $innerWidth - $litCols);
@@ -348,18 +347,18 @@ final class HoverBlock
             if ($hasKitty) {
                 $cornerB64 = self::buildCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false);
                 $leftCell = null !== $cornerB64
-                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_BOT_CORNER, $cornerB64)
+                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_BOT_CORNER, $cornerB64)
                     : AnsiUtils::sliceByColumn($line, 0, $leftCol + 1);
                 $hasCorner = $litCols >= $innerWidth;
                 $barCols = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
                 $barB64 = $barCols > 0 ? self::buildHorizontalBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false) : null;
                 $lit = null !== $barB64
-                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=%d,r=1,C=1;%s\x1b\\", self::KITTY_ID_BOT_BAR, $barCols, $barB64) . str_repeat(' ', $barCols)
+                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=%d,r=1,C=1;%s\x1b\\", self::KITTY_ID_BOT_BAR, $barCols, $barB64) . str_repeat(' ', $barCols)
                     : \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, str_repeat('━', $barCols));
                 if ($hasCorner) {
                     $rcB64 = self::buildRightCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false);
                     $lit .= null !== $rcB64
-                        ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_RIGHT_BOT_CORNER, $rcB64)
+                        ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_RIGHT_BOT_CORNER, $rcB64)
                         : \sprintf("\x1b[38;2;%d;%d;%dm┛\x1b[m", $r, $g, $b);
                 }
                 $restCount = max(0, $innerWidth - $litCols);
@@ -400,7 +399,7 @@ final class HoverBlock
             $rbB64 = self::buildRightBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB);
             if (null !== $rbB64) {
                 $rowId = min(self::KITTY_ID_RIGHT_BAR_MAX, self::KITTY_ID_RIGHT_BAR_BASE + ($lineIndex - $bodyStart));
-                $rightEdge = \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=1,s=12,v=24,c=1,r=1,C=1;%s\x1b\\\x1b[48;2;%d;%d;%dm \x1b[m", $rowId, $rbB64, $bgR, $bgG, $bgB);
+                $rightEdge = \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=1,r=1,C=1;%s\x1b\\\x1b[48;2;%d;%d;%dm \x1b[m", $rowId, $rbB64, $bgR, $bgG, $bgB);
 
                 return $beforeRight . $rightEdge . $trailing;
             }
@@ -431,10 +430,11 @@ final class HoverBlock
         $rightCol = $block['rightCol'];
         $boxWidth = $rightCol - $leftCol + 1;
         $total = AnsiUtils::visibleWidth($line);
+        $eased = self::easeInOut($progress);
 
         // Top border (`╭───...───╮`): sweeps left -> right
         if ($lineIndex === $block['startLine']) {
-            $litWidth = (int) round(min(1.0, $progress * 1.35) * $boxWidth);
+            $litWidth = (int) round(min(1.0, $eased * 1.35) * $boxWidth);
             if ($litWidth <= 0) {
                 return $line;
             }
@@ -448,7 +448,7 @@ final class HoverBlock
 
         // Bottom border (`╰───...───╯`): sweeps left -> right slightly delayed
         if ($lineIndex === $block['endLine']) {
-            $bProgress = max(0.0, ($progress - 0.2) / 0.8);
+            $bProgress = max(0.0, ($eased - 0.2) / 0.8);
             $litWidth = (int) round($bProgress * $boxWidth);
             if ($litWidth <= 0) {
                 return $line;
@@ -464,8 +464,8 @@ final class HoverBlock
         // Middle rows (`│ ... │`): left edge lights up early, right edge sweeps down later
         $midRows = max(1, $block['endLine'] - $block['startLine'] - 1);
         $rowPos = $lineIndex - $block['startLine'];
-        $lightLeft = $rowPos <= (int) ceil(min(1.0, $progress / 0.6) * $midRows);
-        $lightRight = $progress >= 0.4 && $rowPos <= (int) ceil((($progress - 0.4) / 0.6) * $midRows);
+        $lightLeft = $rowPos <= (int) ceil(min(1.0, $eased / 0.6) * $midRows);
+        $lightRight = $eased >= 0.4 && $rowPos <= (int) ceil((($eased - 0.4) / 0.6) * $midRows);
 
         if (!$lightLeft && !$lightRight) {
             return $line;
@@ -480,6 +480,13 @@ final class HoverBlock
         $after = ($rightCol + 1) < $total ? AnsiUtils::sliceByColumn($line, $rightCol + 1, $total - ($rightCol + 1)) : '';
 
         return $before . $leftEdge . $inner . $rightEdge . $after;
+    }
+
+    private static function easeInOut(float $t): float
+    {
+        return $t < 0.5
+            ? 2.0 * $t * $t
+            : 1.0 - (((-2.0 * $t + 2.0) ** 2) / 2.0);
     }
 
     private static function isTopCapLine(string $line): bool
@@ -757,17 +764,34 @@ final class HoverBlock
      */
     private static function extractCardAccentColor(array $lines, int $topLine, int $bottomLine, int $leftCol, int $rightCol): array
     {
+        $backgroundAccent = null;
+
         for ($r = $topLine + 1; $r < $bottomLine; ++$r) {
             $slice = AnsiUtils::sliceByColumn($lines[$r], $leftCol + 1, max(1, $rightCol - $leftCol - 1));
-            if (1 === preg_match('/\x1b\[(?:1;)?(?:38|48);2;(\d+);(\d+);(\d+)m/', $slice, $m)) {
-                $rgb = [(int) $m[1], (int) $m[2], (int) $m[3]];
-                // Skip dark background / neutral text / muted border grays
-                $isNeutral = abs($rgb[0] - $rgb[1]) < 15 && abs($rgb[1] - $rgb[2]) < 15;
-                $isDarkBg = $rgb[0] < 50 && $rgb[1] < 55 && $rgb[2] < 70;
-                if (!$isNeutral && !$isDarkBg) {
-                    return $rgb;
+            if (preg_match_all('/\x1b\[(?:1;)?(38|48);2;(\d+);(\d+);(\d+)m/', $slice, $matches, PREG_SET_ORDER)) {
+                foreach ($matches as $m) {
+                    $rgb = [(int) $m[2], (int) $m[3], (int) $m[4]];
+                    // Skip dark background / neutral text / muted border grays
+                    $isNeutral = abs($rgb[0] - $rgb[1]) < 15 && abs($rgb[1] - $rgb[2]) < 15;
+                    $isDarkBg = $rgb[0] < 50 && $rgb[1] < 55 && $rgb[2] < 70;
+                    if ($isNeutral || $isDarkBg) {
+                        continue;
+                    }
+
+                    // The title is rendered as foreground text. Prefer it over
+                    // the badge background so the animated border matches the
+                    // title exactly, including one-channel RGB differences.
+                    if ('38' === $m[1]) {
+                        return $rgb;
+                    }
+
+                    $backgroundAccent ??= $rgb;
                 }
             }
+        }
+
+        if (null !== $backgroundAccent) {
+            return $backgroundAccent;
         }
 
         return [122, 162, 247]; // TokyoNight blue fallback

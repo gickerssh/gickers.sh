@@ -22,6 +22,7 @@ use Symfony\Component\Tui\Widget\WidgetContainerInterface;
 final class HitTester
 {
     private ?AbstractWidget $hovered = null;
+    private ?AbstractWidget $animatingWidget = null;
     private bool $pointer = false;
     private ?int $lastRow = null;
     private ?int $lastCol = null;
@@ -71,6 +72,9 @@ final class HitTester
             }
             $this->tui->requestRender();
         }
+        if ($this->hovered !== $best) {
+            $this->animatingWidget = null;
+        }
         $this->hovered = $best;
 
         $pointer = false;
@@ -82,22 +86,38 @@ final class HitTester
             }
             $this->tui->requestRender();
 
-            if (null !== $this->async && method_exists($best, 'stepHoverAnimation') && method_exists($best, 'isHoverAnimating') && $best->isHoverAnimating()) {
+            if (
+                null !== $this->async
+                && $this->animatingWidget !== $best
+                && method_exists($best, 'stepHoverAnimation')
+                && method_exists($best, 'isHoverAnimating')
+                && $best->isHoverAnimating()
+            ) {
                 $widget = $best;
+                $this->animatingWidget = $widget;
                 $lastStep = microtime(true);
                 $this->async->addTicker($this, function () use ($widget, &$lastStep): bool {
                     if ($this->hovered !== $widget || !$widget->isHoverAnimating()) {
+                        if ($this->animatingWidget === $widget) {
+                            $this->animatingWidget = null;
+                        }
+
                         return false;
                     }
                     $now = microtime(true);
-                    if (($now - $lastStep) >= 0.016) {
+                    if (($now - $lastStep) >= 0.012) {
                         $lastStep = $now;
                         if ($widget->stepHoverAnimation()) {
                             $this->tui->requestRender();
                         }
                     }
 
-                    return $widget->isHoverAnimating();
+                    $stillAnimating = $widget->isHoverAnimating();
+                    if (!$stillAnimating && $this->animatingWidget === $widget) {
+                        $this->animatingWidget = null;
+                    }
+
+                    return $stillAnimating;
                 });
             }
         }
@@ -112,6 +132,7 @@ final class HitTester
     {
         $this->lastRow = null;
         $this->lastCol = null;
+        $this->animatingWidget = null;
         $this->async?->removeTicker($this);
         if ($this->hovered instanceof Hoverable) {
             $this->hovered->hoverLeave();

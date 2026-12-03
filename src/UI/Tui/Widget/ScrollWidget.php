@@ -28,7 +28,7 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
     use FocusableTrait;
     use KeybindingsTrait;
 
-    private const HOVER_ANIM_STEPS = 14;
+    private const HOVER_ANIM_STEPS = 28;
 
     /** @var list<string> */
     private array $lines = [];

@@ -377,15 +377,6 @@ final class TerminalEnhancer
         $startY = 0;
         $endY = 23;
         if ('full' !== $verticalHalf) {
-            imagealphablending($img, false);
-            imagesavealpha($img, true);
-            $cr = max(0, min(255, $r));
-            $cg = max(0, min(255, $g));
-            $cb = max(0, min(255, $b));
-            $transparent = imagecolorallocatealpha($img, $cr, $cg, $cb, 127);
-            if (false !== $transparent) {
-                imagefilledrectangle($img, 0, 0, 11, 23, $transparent);
-            }
             if ('bottom' === $verticalHalf) {
                 $startY = 12;
             } else {
@@ -395,10 +386,14 @@ final class TerminalEnhancer
 
         $borderColor = imagecolorallocate($img, max(0, min(255, $r)), max(0, min(255, $g)), max(0, min(255, $b)));
         $bgColor = imagecolorallocate($img, max(0, min(255, $bgR)), max(0, min(255, $bgG)), max(0, min(255, $bgB)));
-        if (false === $borderColor || false === $bgColor) {
+        $canvasColor = imagecolorallocate($img, 36, 40, 59); // #24283b
+        if (false === $borderColor || false === $bgColor || false === $canvasColor) {
             return null;
         }
 
+        // Never leave the outside half transparent: Kitty would blend the
+        // previous placement into the cap and produce a dark halo.
+        imagefilledrectangle($img, 0, 0, 11, 23, 'full' === $verticalHalf ? $bgColor : $canvasColor);
         imagefilledrectangle($img, 0, $startY, 11, $endY, $bgColor);
         imagefilledrectangle($img, 0, $startY, 2, $endY, $borderColor);
 
