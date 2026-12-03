@@ -79,12 +79,16 @@ final class WikiContentInterpolator
             }, $content);
         }
 
+        $cleanSshT = preg_replace('/\bssh\b/', 'ssh -t', $cleanSshPrefix, 1) ?? $cleanSshPrefix;
+
         // 1. Evaluate through Sandboxed Twig renderer
         $twigContext = [
             'host' => $cleanHost,
             'domain' => $cleanHost,
             'app_domain' => $cleanHost,
             'ssh' => $cleanSshPrefix,
+            'ssh_t' => $cleanSshT,
+            'ssht' => $cleanSshT,
             'sshprefix' => $cleanSshPrefix,
             'ssh_prefix' => $cleanSshPrefix,
             'ssh_base' => $cleanSshBase,
@@ -108,8 +112,8 @@ final class WikiContentInterpolator
 
         // 2. Resolve explicit backward-compatible placeholders {var}
         $content = str_replace(
-            ['{ssh-base}', '{ssh}', '{host}', '{http}', '{username}', '{app}', '{server_name}'],
-            [$cleanSshBase, $cleanSshPrefix, $cleanHost, $cleanHttpPrefix, null !== $activeUser ? $activeUser : 'username', 'gickers.sh', $cleanServerName],
+            ['{ssh-base}', '{ssh-t}', '{ssh}', '{host}', '{http}', '{username}', '{app}', '{server_name}'],
+            [$cleanSshBase, $cleanSshT, $cleanSshPrefix, $cleanHost, $cleanHttpPrefix, null !== $activeUser ? $activeUser : 'username', 'gickers.sh', $cleanServerName],
             $content
         );
 
