@@ -111,13 +111,13 @@ final class FilterableListWidget extends ContainerWidget
         return $this->isOpen() ? $this->input->getValue() : '';
     }
 
-    public function open(): void
+    public function open(string $initialQuery = ''): void
     {
         if (!$this->isOpen()) {
             $this->inputSlot->add($this->input);
         }
         $this->bindInput();
-        $this->input->setValue('');
+        $this->input->setValue($initialQuery);
         $this->refilter();
         $focus = $this->getContext()?->getFocusManager();
         $focus?->setFocus($this->input);

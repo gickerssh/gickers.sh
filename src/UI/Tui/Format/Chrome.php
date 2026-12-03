@@ -95,6 +95,43 @@ final class Chrome
      *
      * @param list<array{0: string, 1: string}> $pairs
      */
+    /**
+     * Render a discreet TokyoNight flash notification bar for the footer (no emoji).
+     */
+    public static function flashLine(string $message, int $cols): string
+    {
+        $msg = trim($message);
+        $tag = 'INFO';
+        $accent = Theme::BLUE;
+
+        if (str_starts_with($msg, '📋')) {
+            $tag = 'COPIED';
+            $accent = Theme::GREEN;
+            $msg = trim(substr($msg, \strlen('📋')));
+            if (str_starts_with($msg, 'Copied:')) {
+                $msg = trim(substr($msg, \strlen('Copied:')));
+            }
+        } elseif (str_starts_with($msg, '🔗')) {
+            $tag = 'LINK';
+            $accent = Theme::CYAN;
+            $msg = trim(substr($msg, \strlen('🔗')));
+        } elseif (str_starts_with($msg, 'Refreshed')) {
+            $tag = 'REFRESH';
+            $accent = Theme::HIGHLIGHT;
+        }
+
+        $badge = Theme::style(' ' . $tag . ' ', $accent, Theme::SURFACE, bold: true);
+        $sep = Theme::style(' ', null, Theme::GUTTER);
+        $body = Theme::style($msg, Theme::FG_DIM, Theme::GUTTER);
+        $line = ' ' . $badge . $sep . $body;
+        $width = Ansi::width($line);
+        if ($width < $cols) {
+            $line .= Theme::style(str_repeat(' ', $cols - $width), null, Theme::GUTTER);
+        }
+
+        return Ansi::truncate($line, $cols);
+    }
+
     public static function helpLine(array $pairs, int $width): string
     {
         if (null !== self::$defaultTwigTui) {

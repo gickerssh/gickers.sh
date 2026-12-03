@@ -10,6 +10,7 @@ use App\UI\Tui\Render\RemoteImageCache;
 use App\UI\Tui\Render\TerminalEnhancer;
 use App\UI\Tui\Render\TermstrapRenderer;
 use Symfony\Component\Process\Process;
+use Symfony\Component\Tui\Ansi\AnsiUtils;
 use Symfony\Component\Tui\Widget\ContainerWidget;
 use Symfony\Component\Tui\Widget\LoaderWidget;
 
@@ -32,6 +33,7 @@ final class DocumentWidget extends ContainerWidget
     private ?string $key = null;
     private ?string $pendingKey = null;
     private ?string $prefetchedContentKey = null;
+    private ?string $pendingAnchor = null;
     private int $chromeColumns = 2 * Ansi::MARGIN;
     /** @var \Closure(string): void|null */
     private ?\Closure $onLink = null;
@@ -55,6 +57,34 @@ final class DocumentWidget extends ContainerWidget
                 return true;
             }
             if (null !== $this->onCopyCode) {
+                $range = $this->scroll->consumePendingCopyRange();
+                if (null !== $range) {
+                    $selected = [];
+                    for ($r = $range[0]; $r <= $range[1]; ++$r) {
+                        if (isset($lines[$r]) && TerminalEnhancer::isCodeBlockLine($lines[$r])) {
+                            $selected[] = ScrollWidget::extractCodeLineText($lines[$r]);
+                        }
+                    }
+                    if ([] !== $selected) {
+                        ($this->onCopyCode)(implode("\n", $selected));
+
+                        return true;
+                    }
+                }
+                if (isset($lines[$line]) && TerminalEnhancer::isCodeBlockLine($lines[$line])) {
+                    [$start, $end] = ScrollWidget::resolveSmartCodeRange($lines, $line);
+                    $selected = [];
+                    for ($r = $start; $r <= $end; ++$r) {
+                        if (isset($lines[$r]) && TerminalEnhancer::isCodeBlockLine($lines[$r])) {
+                            $selected[] = ScrollWidget::extractCodeLineText($lines[$r]);
+                        }
+                    }
+                    if ([] !== $selected) {
+                        ($this->onCopyCode)(implode("\n", $selected));
+
+                        return true;
+                    }
+                }
                 $code = TerminalEnhancer::extractCodeBlockAt($lines, $line, true);
                 if (null !== $code) {
                     ($this->onCopyCode)($code);
@@ -152,6 +182,7 @@ final class DocumentWidget extends ContainerWidget
         $this->cancelRender();
         if ($filename !== $this->filename || $content !== $this->content) {
             $this->prefetchedContentKey = null;
+            $this->pendingAnchor = null;
         }
         $this->filename = $filename;
         $this->content = $content;
@@ -171,6 +202,39 @@ final class DocumentWidget extends ContainerWidget
         $this->key = null;
         $this->setLoading(false);
         $this->scroll->setLines($lines);
+        $this->applyPendingAnchor();
+    }
+
+    /**
+     * Scroll to a heading or section matching `#anchor` (or `#top`). If the
+     * document is still rendering asynchronously, the anchor is queued and
+     * applied as soon as lines arrive.
+     */
+    public function scrollToAnchor(string $anchor): bool
+    {
+        $anchor = ltrim(trim($anchor), '#');
+        if ('' === $anchor || 'top' === strtolower($anchor)) {
+            $this->pendingAnchor = null;
+            $this->scroll->setScroll(0);
+
+            return true;
+        }
+
+        if ($this->isLoading() || [] === $this->scroll->lines()) {
+            $this->pendingAnchor = $anchor;
+
+            return false;
+        }
+
+        $line = self::findAnchorLine($this->scroll->lines(), $anchor);
+        if (null !== $line) {
+            $this->pendingAnchor = null;
+            $this->scroll->setScroll($line);
+
+            return true;
+        }
+
+        return false;
     }
 
     public function beforeRender(): void
@@ -208,6 +272,7 @@ final class DocumentWidget extends ContainerWidget
             $this->key = $key;
             $this->setLoading(false);
             $this->scroll->setLines($cachedLines);
+            $this->applyPendingAnchor();
             $this->maybePrefetchRemoteImages($contentSig, $missingUrls);
 
             return;
@@ -259,6 +324,7 @@ final class DocumentWidget extends ContainerWidget
                         }
                     }
 
+                    $this->applyPendingAnchor();
                     $this->maybePrefetchRemoteImages($contentSig, $missingUrls);
                 },
             );
@@ -274,6 +340,7 @@ final class DocumentWidget extends ContainerWidget
             } catch (\Throwable) {
                 $this->scroll->setLines($raw);
             }
+            $this->applyPendingAnchor();
             $this->maybePrefetchRemoteImages($contentSig, $missingUrls);
         }
     }
@@ -406,6 +473,59 @@ final class DocumentWidget extends ContainerWidget
                 $this->invalidate();
             }
         });
+    }
+
+    private function applyPendingAnchor(): void
+    {
+        if (null === $this->pendingAnchor) {
+            return;
+        }
+        $anchor = $this->pendingAnchor;
+        $this->pendingAnchor = null;
+        $line = self::findAnchorLine($this->scroll->lines(), $anchor);
+        if (null !== $line) {
+            $this->scroll->setScroll($line);
+        }
+    }
+
+    /**
+     * @param list<string> $lines
+     */
+    private static function findAnchorLine(array $lines, string $anchor): ?int
+    {
+        $target = self::slugifyAnchor($anchor);
+        if ('' === $target) {
+            return null;
+        }
+
+        $headings = [];
+        foreach ($lines as $i => $line) {
+            $plain = trim(AnsiUtils::stripAnsiCodes($line));
+            if (1 === preg_match('/^#{1,6}\s+(.+)$/', $plain, $m)) {
+                $slug = self::slugifyAnchor($m[1]);
+                if ($slug === $target) {
+                    return $i;
+                }
+                $headings[$i] = $slug;
+            }
+        }
+
+        foreach ($headings as $i => $slug) {
+            if ('' !== $slug && (str_contains($slug, $target) || str_contains($target, $slug))) {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
+    private static function slugifyAnchor(string $text): string
+    {
+        $text = strtolower(trim($text));
+        $text = preg_replace('/[^a-z0-9\s-]/', '', $text) ?? $text;
+        $text = preg_replace('/[\s-]+/', '-', $text) ?? $text;
+
+        return trim($text, '-');
     }
 
     private function cancelRender(): void

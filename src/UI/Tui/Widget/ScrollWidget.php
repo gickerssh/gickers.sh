@@ -68,6 +68,12 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
     private int $truncatedCacheCols = 0;
     private int $hoverBlockStep = 0;
     private bool $needsKittyHoverClear = false;
+    private ?int $hoverRow = null;
+    private ?int $hoverCol = null;
+    private ?int $codeSelectAnchor = null;
+    private ?int $codeSelectEnd = null;
+    /** @var array{0: int, 1: int}|null */
+    private ?array $pendingCopyRange = null;
 
     public function enableHoverBlocks(bool $enable = true): static
     {
@@ -130,22 +136,40 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
             $changed = true;
         }
 
+        $isCodeLine = (null !== $block && HoverBlock::TYPE_CODE === $block['type'])
+            || ($line < \count($this->lines) && TerminalEnhancer::isCodeBlockLine($this->lines[$line]));
+        $showTooltip = (null !== $next || ($isCodeLine && null !== $this->onClickLine));
+        $nextRow = $showTooltip ? $row : null;
+        $nextCol = $showTooltip ? $col : null;
+        if ($nextRow !== $this->hoverRow || $nextCol !== $this->hoverCol) {
+            $this->hoverRow = $nextRow;
+            $this->hoverCol = $nextCol;
+            $changed = true;
+        }
+
+        if (null !== $this->codeSelectAnchor && $isCodeLine && $line !== $this->codeSelectEnd) {
+            $this->codeSelectEnd = $line;
+            $changed = true;
+        }
+
         if ($changed) {
             $this->invalidate();
         }
 
-        return null !== $next || (null !== $block && HoverBlock::TYPE_CODE === $block['type'] && null !== $this->onClickLine);
+        return null !== $next || ($isCodeLine && null !== $this->onClickLine);
     }
 
     public function hoverLeave(): void
     {
-        if (null !== $this->hover || null !== $this->hoverBlock) {
+        if (null !== $this->hover || null !== $this->hoverBlock || null !== $this->hoverRow || null !== $this->hoverCol) {
             if (null !== $this->hoverBlock && HoverBlock::TYPE_CODE === $this->hoverBlock['type']) {
                 $this->needsKittyHoverClear = true;
             }
             $this->hover = null;
             $this->hoverBlock = null;
             $this->hoverBlockStep = 0;
+            $this->hoverRow = null;
+            $this->hoverCol = null;
             $this->invalidate();
         }
     }
@@ -295,11 +319,47 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
         }
     }
 
+    /**
+     * @return array{0: int, 1: int}|null
+     */
+    public function consumePendingCopyRange(): ?array
+    {
+        $range = $this->pendingCopyRange;
+        $this->pendingCopyRange = null;
+
+        return $range;
+    }
+
     public function click(int $row, int $col, bool $nav): bool
     {
         $line = $this->scroll + $row;
         if (null === $this->onClickLine || $line >= \count($this->lines)) {
             return false;
+        }
+
+        $isCodeLine = TerminalEnhancer::isCodeBlockLine($this->lines[$line]);
+        if ($nav && $isCodeLine) {
+            if (null === $this->codeSelectAnchor) {
+                $this->codeSelectAnchor = $line;
+                $this->codeSelectEnd = $line;
+            } else {
+                $this->codeSelectEnd = $line;
+            }
+            $this->invalidate();
+
+            return true;
+        }
+
+        if (null !== $this->codeSelectAnchor) {
+            if ($isCodeLine) {
+                $this->pendingCopyRange = [
+                    min($this->codeSelectAnchor, $this->codeSelectEnd ?? $line),
+                    max($this->codeSelectAnchor, $this->codeSelectEnd ?? $line),
+                ];
+            }
+            $this->codeSelectAnchor = null;
+            $this->codeSelectEnd = null;
+            $this->invalidate();
         }
 
         return ($this->onClickLine)($line, $col, $nav);
@@ -364,7 +424,25 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
             $isBlockHovered = null !== $this->hoverBlock && $absLine >= $this->hoverBlock['startLine'] && $absLine <= $this->hoverBlock['endLine'];
             $isSpanHovered = null !== $this->hover && $this->hover['line'] === $absLine;
 
-            if (!$isCropped && !$isBlockHovered && !$isSpanHovered && isset($this->truncatedLineCache[$absLine])) {
+            $isSelectedCode = null !== $this->codeSelectAnchor
+                && $absLine >= min($this->codeSelectAnchor, $this->codeSelectEnd ?? $this->codeSelectAnchor)
+                && $absLine <= max($this->codeSelectAnchor, $this->codeSelectEnd ?? $this->codeSelectAnchor);
+
+            $isSmartHovered = false;
+            if (
+                !$isSelectedCode
+                && null !== $this->hoverRow
+                && null === $this->hover
+                && null !== $this->onClickLine
+            ) {
+                $hoveredAbs = $this->scroll + $this->hoverRow;
+                if (isset($this->lines[$hoveredAbs]) && TerminalEnhancer::isCodeBlockLine($this->lines[$hoveredAbs])) {
+                    [$smartStart, $smartEnd] = self::resolveSmartCodeRange($this->lines, $hoveredAbs);
+                    $isSmartHovered = $absLine >= $smartStart && $absLine <= $smartEnd;
+                }
+            }
+
+            if (!$isCropped && !$isBlockHovered && !$isSpanHovered && !$isSelectedCode && !$isSmartHovered && isset($this->truncatedLineCache[$absLine])) {
                 $out[] = $this->truncatedLineCache[$absLine];
                 continue;
             }
@@ -375,6 +453,9 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
             if ($isBlockHovered) {
                 $line = HoverBlock::applyToLine($line, $absLine, $this->hoverBlock, $progress, $useHoverPlacementsOnly);
             }
+            if (($isSelectedCode || $isSmartHovered) && TerminalEnhancer::isCodeBlockLine($line)) {
+                $line = self::applyCodeSelectionHighlight($line);
+            }
             if ($isSpanHovered && !str_contains($line, "\x1b_G")) {
                 $line = Hover::range($line, $this->hover['start'], $this->hover['end']);
             }
@@ -382,10 +463,39 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
                 ? Ansi::truncate($line, $cols)
                 : AnsiUtils::truncateToWidth($line, $cols, '');
 
-            if (!$isCropped && !$isBlockHovered && !$isSpanHovered) {
+            if (!$isCropped && !$isBlockHovered && !$isSpanHovered && !$isSelectedCode && !$isSmartHovered) {
                 $this->truncatedLineCache[$absLine] = $truncated;
             }
             $out[] = $truncated;
+        }
+
+        if (null !== $this->hoverRow && null !== $this->hoverCol) {
+            $tooltipRow = $this->hoverRow + 1;
+            if (
+                null !== $this->hoverBlock
+                && HoverBlock::TYPE_CODE === $this->hoverBlock['type']
+                && $this->hoverBlock['hasBottomCap']
+                && ($this->scroll + $tooltipRow) === $this->hoverBlock['endLine']
+            ) {
+                ++$tooltipRow;
+            }
+            if ($tooltipRow >= \count($out)) {
+                $tooltipRow = $this->hoverRow - 1;
+            }
+            if ($tooltipRow >= 0 && isset($out[$tooltipRow])) {
+                $tooltip = $this->buildHoverTooltip();
+                if (null !== $tooltip) {
+                    $tooltipWidth = AnsiUtils::visibleWidth($tooltip);
+                    $minCol = null !== $this->hoverBlock ? max(0, $this->hoverBlock['leftCol'] + 2) : 2;
+                    if (null !== $this->hover) {
+                        $minCol = 0;
+                    }
+                    $startCol = max($minCol, min($this->hoverCol, max(0, $cols - $tooltipWidth)));
+                    if ($startCol + $tooltipWidth <= $cols) {
+                        $out[$tooltipRow] = self::overlayAnsiAt($out[$tooltipRow], $startCol, $tooltip, $tooltipWidth, $cols);
+                    }
+                }
+            }
         }
 
         $prefix = $deletePrefix . $borderTransmitPrefix . $hoverTransmitPrefix;
@@ -394,6 +504,205 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
         }
 
         return $out;
+    }
+
+    private function buildHoverTooltip(): ?string
+    {
+        if (null !== $this->hover) {
+            $url = DocumentWidget::linkAt($this->lines[$this->hover['line']] ?? '', $this->hover['start']);
+            if (null === $url) {
+                return null;
+            }
+            $preview = mb_strlen($url) > 32 ? mb_substr($url, 0, 29) . '...' : $url;
+
+            return "\e[48;2;36;40;59;38;2;125;207;255;1m 🔗 Navigate to \e[0;48;2;36;40;59;38;2;169;177;214m" . $preview . " \e[m";
+        }
+
+        if (null === $this->onClickLine || null === $this->hoverRow) {
+            return null;
+        }
+
+        $absLine = $this->scroll + $this->hoverRow;
+        if (null !== $this->codeSelectAnchor) {
+            $start = min($this->codeSelectAnchor, $this->codeSelectEnd ?? $absLine);
+            $end = max($this->codeSelectAnchor, $this->codeSelectEnd ?? $absLine);
+            $count = $end - $start + 1;
+
+            return "\e[48;2;36;40;59;38;2;125;207;255;1m Click to copy ({$count} lines) \e[m";
+        }
+
+        return "\e[48;2;36;40;59;38;2;125;207;255;1m Click to copy \e[m";
+    }
+
+    /**
+     * Resolve smart selection range for a hovered code-block line:
+     * - Shell line continuations (`\`, `&&`, `||`, `|`) select the full command
+     * - Multi-line HTML/XML tags (`<tag>...</tag>`) select from open to close tag
+     * - YAML and single-line statements select the current line
+     *
+     * @param list<string> $lines
+     *
+     * @return array{0: int, 1: int}
+     */
+    public static function resolveSmartCodeRange(array $lines, int $lineIndex): array
+    {
+        if (!isset($lines[$lineIndex]) || !TerminalEnhancer::isCodeBlockLine($lines[$lineIndex])) {
+            return [$lineIndex, $lineIndex];
+        }
+
+        $text = self::extractCodeLineText($lines[$lineIndex]);
+
+        // 1. HTML/XML multi-line tag matching
+        if (1 === preg_match('/^<([a-zA-Z][a-zA-Z0-9:-]*)\b[^>]*>$/', $text, $openM)
+            && !str_ends_with($text, '/>')
+            && !str_contains($text, '</' . $openM[1] . '>')
+        ) {
+            $tag = $openM[1];
+            $depth = 1;
+            $count = \count($lines);
+            for ($j = $lineIndex + 1; $j < $count && TerminalEnhancer::isCodeBlockLine($lines[$j]); ++$j) {
+                $t = self::extractCodeLineText($lines[$j]);
+                $depth += preg_match_all('/<' . preg_quote($tag, '/') . '\b(?![^>]*\/>)[^>]*>/', $t);
+                $depth -= preg_match_all('/<\/' . preg_quote($tag, '/') . '\s*>/', $t);
+                if ($depth <= 0) {
+                    return [$lineIndex, $j];
+                }
+            }
+        }
+
+        if (1 === preg_match('/^<\/([a-zA-Z][a-zA-Z0-9:-]*)\s*>$/', $text, $closeM)) {
+            $tag = $closeM[1];
+            $depth = 1;
+            for ($j = $lineIndex - 1; $j >= 0 && TerminalEnhancer::isCodeBlockLine($lines[$j]); --$j) {
+                $t = self::extractCodeLineText($lines[$j]);
+                $depth += preg_match_all('/<\/' . preg_quote($tag, '/') . '\s*>/', $t);
+                $depth -= preg_match_all('/<' . preg_quote($tag, '/') . '\b(?![^>]*\/>)[^>]*>/', $t);
+                if ($depth <= 0) {
+                    return [$j, $lineIndex];
+                }
+            }
+        }
+
+        // 2. Shell / command line continuations (\, &&, ||, |)
+        $start = $lineIndex;
+        while ($start > 0 && TerminalEnhancer::isCodeBlockLine($lines[$start - 1])) {
+            $prev = self::extractCodeLineText($lines[$start - 1]);
+            if (self::isLineContinuation($prev)) {
+                --$start;
+            } else {
+                break;
+            }
+        }
+
+        $end = $lineIndex;
+        $count = \count($lines);
+        while ($end + 1 < $count && TerminalEnhancer::isCodeBlockLine($lines[$end + 1])) {
+            $curr = self::extractCodeLineText($lines[$end]);
+            if (self::isLineContinuation($curr)) {
+                ++$end;
+            } else {
+                break;
+            }
+        }
+
+        return [$start, $end];
+    }
+
+    private static function isLineContinuation(string $text): bool
+    {
+        return '' !== $text && 1 === preg_match('/(?:\\\\|&&|\|\||\|)\s*$/', $text);
+    }
+
+    private static function applyCodeSelectionHighlight(string $line): string
+    {
+        $line = (string) preg_replace('/38;2;\d+;\d+;\d+/', '38;2;125;207;255', $line);
+
+        return str_replace(
+            ["\e[48;2;26;27;38m", "\e[m"],
+            ["\e[48;2;26;27;38;38;2;125;207;255m", "\e[m\e[38;2;125;207;255m"],
+            $line,
+        );
+    }
+
+    public static function extractCodeLineText(string $ansiLine): string
+    {
+        $plain = AnsiUtils::stripAnsiCodes($ansiLine);
+        $plain = preg_replace('/^\s*[┃│]?\s*/u', '', $plain) ?? $plain;
+
+        return trim($plain);
+    }
+
+    private static function overlayAnsiAt(string $line, int $startCol, string $overlay, int $overlayWidth, int $cols): string
+    {
+        $prefix = AnsiUtils::truncateToWidth($line, $startCol, '');
+        $prefixWidth = AnsiUtils::visibleWidth($prefix);
+        if ($prefixWidth < $startCol) {
+            $prefix .= str_repeat(' ', $startCol - $prefixWidth);
+        }
+
+        $suffix = self::sliceFromVisibleCol($line, $startCol + $overlayWidth);
+        $combined = $prefix . "\e[m" . $overlay . "\e[m" . $suffix;
+
+        return str_contains($combined, "\x1b]66;")
+            ? Ansi::truncate($combined, $cols)
+            : AnsiUtils::truncateToWidth($combined, $cols, '');
+    }
+
+    private static function sliceFromVisibleCol(string $line, int $fromCol): string
+    {
+        $len = \strlen($line);
+        $i = 0;
+        $col = 0;
+        $activeSgr = '';
+
+        while ($i < $len && $col < $fromCol) {
+            $c = $line[$i];
+            if ("\e" === $c && $i + 1 < $len) {
+                $n = $line[$i + 1];
+                if ('[' === $n) {
+                    $j = $i + 2;
+                    while ($j < $len && (\ord($line[$j]) < 0x40 || \ord($line[$j]) > 0x7E)) {
+                        ++$j;
+                    }
+                    $seq = substr($line, $i, $j - $i + 1);
+                    if ($j < $len && 'm' === $line[$j]) {
+                        $activeSgr = ("\e[m" === $seq || "\e[0m" === $seq) ? '' : $activeSgr . $seq;
+                    }
+                    $i = $j + 1;
+                    continue;
+                }
+                if (']' === $n || '_' === $n) {
+                    $j = $i + 2;
+                    while ($j < $len) {
+                        if ("\x07" === $line[$j]) {
+                            ++$j;
+                            break;
+                        }
+                        if ("\e" === $line[$j] && $j + 1 < $len && '\\' === $line[$j + 1]) {
+                            $j += 2;
+                            break;
+                        }
+                        ++$j;
+                    }
+                    $i = $j;
+                    continue;
+                }
+                $i += 2;
+                continue;
+            }
+
+            $o = \ord($c);
+            $charLen = $o < 0x80 ? 1 : ($o < 0xE0 ? 2 : ($o < 0xF0 ? 3 : 4));
+            $char = substr($line, $i, $charLen);
+            $col += max(1, AnsiUtils::visibleWidth($char));
+            $i += $charLen;
+        }
+
+        if ($i >= $len) {
+            return '';
+        }
+
+        return $activeSgr . substr($line, $i);
     }
 
     /**

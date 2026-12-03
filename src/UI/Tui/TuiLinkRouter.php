@@ -6,6 +6,7 @@ namespace App\UI\Tui;
 
 use App\UI\Tui\View\Selection\SelectionView;
 use App\UI\Tui\View\Selection\WikiPageView;
+use App\UI\Tui\View\Selection\WikiPane;
 
 /**
  * Resolves clickable OSC 8 links inside TUI documents into in-TUI navigation:
@@ -32,32 +33,47 @@ final class TuiLinkRouter
     /**
      * @param (\Closure(): void)|null       $beforeNavigate optional cleanup (e.g. clear Kitty graphics)
      * @param (\Closure(string): void)|null $onExternal     fallback for external URLs
+     * @param (\Closure(string): void)|null $onAnchor       handler for same-page `#anchor` links
      */
     public static function open(
         Views $views,
         string $url,
         ?\Closure $beforeNavigate = null,
         ?\Closure $onExternal = null,
+        ?\Closure $onAnchor = null,
     ): bool {
         $url = trim($url);
         if ('' === $url) {
             return false;
         }
 
-        // 1. Wiki pages: /wiki/<slug> or tui://wiki/<slug>
-        $wikiSlug = self::extractWikiSlug($url);
-        if (null !== $wikiSlug) {
+        // 0. Same-page anchor: #section
+        if (str_starts_with($url, '#')) {
+            if (null !== $onAnchor) {
+                $onAnchor(substr($url, 1));
+
+                return true;
+            }
+
+            return false;
+        }
+
+        // 1. Wiki pages: /wiki/<slug>[#anchor] or tui://wiki/<slug>[#anchor]
+        $wikiTarget = self::extractWikiTarget($url);
+        if (null !== $wikiTarget) {
             if (null !== $beforeNavigate) {
                 $beforeNavigate();
             }
-            $views->navigator()->push(new WikiPageView($views, $wikiSlug));
+            $views->navigator()->push(new WikiPageView($views, $wikiTarget['slug'], $wikiTarget['anchor']));
 
             return true;
         }
 
-        // 2. Top-level selection tabs: tui://tab/<name>
+        // 2. Top-level selection tabs: tui://tab/<name>[?filter=...]
         if (str_starts_with($url, 'tui://tab/')) {
-            $tabKey = strtolower(trim(substr($url, \strlen('tui://tab/')), '/'));
+            $rest = substr($url, \strlen('tui://tab/'));
+            [$tabPath, $queryStr] = array_pad(explode('?', $rest, 2), 2, '');
+            $tabKey = strtolower(trim($tabPath, '/'));
             if (isset(self::TAB_ALIASES[$tabKey])) {
                 if (null !== $beforeNavigate) {
                     $beforeNavigate();
@@ -69,6 +85,14 @@ final class TuiLinkRouter
                 $top = $nav->top();
                 if ($top instanceof SelectionView) {
                     $top->selectTab(self::TAB_ALIASES[$tabKey]);
+                    if ('' !== $queryStr) {
+                        parse_str($queryStr, $params);
+                        $filter = $params['filter'] ?? null;
+                        $active = $top->activeChild();
+                        if (\is_string($filter) && '' !== $filter && $active instanceof WikiPane) {
+                            $active->filterBy($filter);
+                        }
+                    }
 
                     return true;
                 }
@@ -95,20 +119,26 @@ final class TuiLinkRouter
         return false;
     }
 
-    private static function extractWikiSlug(string $url): ?string
+    /**
+     * @return array{slug: string, anchor: ?string}|null
+     */
+    private static function extractWikiTarget(string $url): ?array
     {
-        if (str_starts_with($url, '/wiki/')) {
-            $slug = trim(substr($url, 6), '/');
+        [$path, $anchor] = array_pad(explode('#', $url, 2), 2, null);
+        $anchor = (null !== $anchor && '' !== trim($anchor)) ? trim($anchor) : null;
 
-            return '' !== $slug ? $slug : 'home';
-        }
-        if ('/wiki' === $url || 'tui://wiki' === $url || 'tui://wiki/' === $url) {
-            return 'home';
-        }
-        if (str_starts_with($url, 'tui://wiki/')) {
-            $slug = trim(substr($url, \strlen('tui://wiki/')), '/');
+        if (str_starts_with($path, '/wiki/')) {
+            $slug = trim(substr($path, 6), '/');
 
-            return '' !== $slug ? $slug : 'home';
+            return ['slug' => '' !== $slug ? $slug : 'home', 'anchor' => $anchor];
+        }
+        if ('/wiki' === $path || 'tui://wiki' === $path || 'tui://wiki/' === $path) {
+            return ['slug' => 'home', 'anchor' => $anchor];
+        }
+        if (str_starts_with($path, 'tui://wiki/')) {
+            $slug = trim(substr($path, \strlen('tui://wiki/')), '/');
+
+            return ['slug' => '' !== $slug ? $slug : 'home', 'anchor' => $anchor];
         }
 
         return null;
