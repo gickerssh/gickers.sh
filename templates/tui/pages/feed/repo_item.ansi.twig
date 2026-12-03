@@ -1,0 +1,12 @@
+{% autoescape false %}
+{% set prefix = tui_bar(selected) %}
+{% set title = tui_style(name, selected ? 'blue' : 'fg', bold: true) %}
+{% set meta = updated|default('') != '' ? tui_style(updated, selected ? 'fg_dim' : 'muted') : '' %}
+{{ meta != '' ? tui_pad_between(title, meta, width, prefix) : prefix ~ title }}
+{% if desc is defined and desc != '' %}
+{{ tui_wrap_block(desc, width, selected ? 'fg_dim' : 'muted', prefix, '  ') }}
+{% endif %}
+{% if clone is defined and clone != '' %}
+{{ tui_wrap_block(clone, width, selected ? 'selector' : 'highlight', prefix, '  ') }}
+{% endif %}
+{% endautoescape %}

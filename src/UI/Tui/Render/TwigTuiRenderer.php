@@ -15,7 +15,12 @@ final class TwigTuiRenderer
 {
     /** @var array<string, list<string>> */
     private array $renderCache = [];
-    private const CACHE_LIMIT = 300;
+    private const CACHE_LIMIT = 1000;
+
+    /** @var array<string, list<string>> */
+    private static array $stylesheetCache = [];
+
+    private ?Termstrap $termstrap = null;
 
     public function __construct(
         private readonly Environment $twig,
@@ -64,22 +69,36 @@ final class TwigTuiRenderer
             return $this->renderCache[$cacheKey];
         }
 
-        $raw = $this->twig->render($template, $context);
+        $isDirectAnsi = str_ends_with($template, '.ansi.twig') || 'ansi' === ($options['format'] ?? null);
+        $twigContext = ['width' => $width] + $context;
+        $raw = $this->twig->render($template, $twigContext);
 
-        if (str_contains($raw, '<') && str_contains($raw, '>')) {
+        if ($isDirectAnsi) {
+            $rawLines = preg_split('/\r\n|\r|\n/', rtrim($raw, "\r\n")) ?: [];
+            $lines = [];
+            foreach ($rawLines as $line) {
+                if ('' === $line) {
+                    continue;
+                }
+                $lines[] = \App\UI\Tui\Format\Ansi::fit($line, $width);
+            }
+        } elseif (str_contains($raw, '<') && str_contains($raw, '>')) {
             $ansi = $this->renderHtml($raw, $width, $options);
             $rawLines = preg_split('/\r\n|\r|\n/', rtrim($ansi, "\r\n")) ?: [];
+            $lines = [];
+            foreach ($rawLines as $line) {
+                $lines[] = \App\UI\Tui\Format\Ansi::fit($line, $width);
+            }
         } else {
             $decoded = html_entity_decode($raw, \ENT_QUOTES | \ENT_SUBSTITUTE, 'UTF-8');
             $rawLines = preg_split('/\r\n|\r|\n/', $decoded) ?: [];
-        }
-
-        $lines = [];
-        foreach ($rawLines as $line) {
-            if ('' === trim($line) && !str_contains($raw, '<')) {
-                continue;
+            $lines = [];
+            foreach ($rawLines as $line) {
+                if ('' === trim($line)) {
+                    continue;
+                }
+                $lines[] = \App\UI\Tui\Format\Ansi::fit($line, $width);
             }
-            $lines[] = \App\UI\Tui\Format\Ansi::fit($line, $width);
         }
 
         if (null !== $cacheKey) {
@@ -117,13 +136,7 @@ final class TwigTuiRenderer
         $html = $this->resolveLocalAssetImages($html, $projectDir);
         $html = HoverBorderHtmlInjector::inject($html);
 
-        $stylesheets = [
-            (string) file_get_contents($projectDir . '/assets/tui/theme.css'),
-        ];
-        $termstrapCssPath = $projectDir . '/assets/tui/termstrap.css';
-        if (is_file($termstrapCssPath)) {
-            $stylesheets[] = (string) file_get_contents($termstrapCssPath);
-        }
+        $stylesheets = self::loadStylesheets($projectDir);
 
         $mergedOptions = array_merge([
             'width' => $width,
@@ -136,12 +149,33 @@ final class TwigTuiRenderer
             'stylesheets' => $stylesheets,
         ], $options);
 
-        [$rendered, $overlays] = (new Termstrap())->renderWithOverlays($html, $mergedOptions);
+        $this->termstrap ??= new Termstrap();
+        [$rendered, $overlays] = $this->termstrap->renderWithOverlays($html, $mergedOptions);
         if ([] !== $overlays) {
             $rendered = ImageOverlayCompositor::composite($rendered, $overlays, $width, str_contains($html, 'text-center'));
         }
 
         return TerminalEnhancer::enhance($rendered, allowTextSizing: 'none' !== ($mergedOptions['text_sizing'] ?? null));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function loadStylesheets(string $projectDir): array
+    {
+        if (isset(self::$stylesheetCache[$projectDir])) {
+            return self::$stylesheetCache[$projectDir];
+        }
+
+        $stylesheets = [
+            (string) file_get_contents($projectDir . '/assets/tui/theme.css'),
+        ];
+        $termstrapCssPath = $projectDir . '/assets/tui/termstrap.css';
+        if (is_file($termstrapCssPath)) {
+            $stylesheets[] = (string) file_get_contents($termstrapCssPath);
+        }
+
+        return self::$stylesheetCache[$projectDir] = $stylesheets;
     }
 
     /**

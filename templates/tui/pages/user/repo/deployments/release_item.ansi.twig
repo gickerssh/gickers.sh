@@ -1,0 +1,15 @@
+{% autoescape false %}
+{% set prefix = tui_bar(selected) %}
+{% set tag_parts = [ref_name|default(''), is_latest|default(false) ? 'latest' : '']|filter(v => v != '') %}
+{% set left = tui_style('#' ~ id, selected ? 'highlight' : 'blue', bold: true)
+    ~ (tag_parts is not empty ? tui_style(' (' ~ tag_parts|join(' · ') ~ ')', 'muted') : '')
+    ~ '  ' ~ tui_status_badge(status)
+    ~ (uptime|default('') != '' ? '  ' ~ tui_style('up ' ~ uptime, 'property') : '') %}
+{% set right = tui_style(short_sha|default('none'), selected ? 'selector' : 'hash', bold: selected) %}
+{{ tui_pad_between(left, right, width, prefix, '  ') }}
+{{ tui_wrap_block('Commit: ' ~ full_sha|default(short_sha|default('none')) ~ ' · Triggered by: ' ~ triggered_by|default('system'), width, selected ? 'cyan' : 'fg_dim', prefix, '  ') }}
+{{ tui_wrap_block('Started: ' ~ started_at ~ ' · Build duration: ' ~ duration ~ (uptime|default('') != '' ? ' · Uptime: ' ~ uptime : ''), width, selected ? 'fg_dim' : 'muted', prefix, '  ') }}
+{% if log_summary is defined and log_summary != '' %}
+{{ tui_wrap_block('Output: ' ~ log_summary, width, '[error]' in log_summary ? 'selector' : (selected ? 'cyan' : 'muted'), prefix, '  ') }}
+{% endif %}
+{% endautoescape %}

@@ -1,0 +1,7 @@
+{% autoescape false %}
+{%- set segs = [] -%}
+{%- for pair in pairs -%}
+    {%- set segs = segs|merge([tui_style(pair[0], 'fg', bold: true) ~ ' ' ~ tui_style(pair[1], 'fg_dim')]) -%}
+{%- endfor -%}
+{{ segs|join(tui_style(' • ', 'muted')) }}
+{% endautoescape %}

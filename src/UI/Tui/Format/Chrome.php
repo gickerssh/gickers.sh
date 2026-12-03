@@ -27,7 +27,7 @@ final class Chrome
     public static function fuzzySearchBar(string $query, int $width): string
     {
         if (null !== self::$defaultTwigTui) {
-            $lines = self::$defaultTwigTui->renderLines('@tui/chrome/search_bar.html.twig', ['query' => $query], $width);
+            $lines = self::$defaultTwigTui->renderLines('@tui/chrome/search_bar.ansi.twig', ['query' => $query], $width);
             return $lines[0] ?? '';
         }
 
@@ -47,7 +47,7 @@ final class Chrome
     public static function tabBar(array $labels, int $active, int $width): string
     {
         if (null !== self::$defaultTwigTui) {
-            $lines = self::$defaultTwigTui->renderLines('@tui/chrome/tab_bar.html.twig', ['labels' => $labels, 'active' => $active], $width);
+            $lines = self::$defaultTwigTui->renderLines('@tui/chrome/tab_bar.ansi.twig', ['labels' => $labels, 'active' => $active], $width);
             return $lines[0] ?? '';
         }
 
@@ -76,7 +76,7 @@ final class Chrome
     public static function tabBarDots(array $labels, int $active, int $width): string
     {
         if (null !== self::$defaultTwigTui) {
-            $lines = self::$defaultTwigTui->renderLines('@tui/chrome/tab_bar_dots.html.twig', ['labels' => $labels, 'active' => $active], $width);
+            $lines = self::$defaultTwigTui->renderLines('@tui/chrome/tab_bar_dots.ansi.twig', ['labels' => $labels, 'active' => $active], $width);
             return $lines[0] ?? '';
         }
 
@@ -98,7 +98,7 @@ final class Chrome
     public static function helpLine(array $pairs, int $width): string
     {
         if (null !== self::$defaultTwigTui) {
-            $lines = self::$defaultTwigTui->renderLines('@tui/chrome/footer.html.twig', ['pairs' => $pairs], $width);
+            $lines = self::$defaultTwigTui->renderLines('@tui/chrome/footer.ansi.twig', ['pairs' => $pairs], $width);
             return $lines[0] ?? '';
         }
 
@@ -133,7 +133,7 @@ final class Chrome
     public static function serverBadge(string $text): string
     {
         if (null !== self::$defaultTwigTui) {
-            $lines = self::$defaultTwigTui->renderLines('@tui/chrome/server_badge.html.twig', ['text' => $text], 40);
+            $lines = self::$defaultTwigTui->renderLines('@tui/chrome/server_badge.ansi.twig', ['text' => $text], 40);
             return $lines[0] ?? '';
         }
 
@@ -150,7 +150,7 @@ final class Chrome
     public static function repoHeader(string $name, string $desc, string $cloneCmd, int $width): array
     {
         if (null !== self::$defaultTwigTui) {
-            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/header.html.twig', [
+            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/header.ansi.twig', [
                 'name' => $name,
                 'desc' => $desc,
                 'clone' => $cloneCmd,

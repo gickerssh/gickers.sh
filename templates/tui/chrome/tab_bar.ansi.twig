@@ -1,0 +1,7 @@
+{% autoescape false %}
+{%- set parts = [] -%}
+{%- for i, label in labels -%}
+    {%- set parts = parts|merge([tui_tab_label(label, i == active)]) -%}
+{%- endfor -%}
+{{ parts|join(tui_style(' │ ', 'border2')) }}
+{% endautoescape %}

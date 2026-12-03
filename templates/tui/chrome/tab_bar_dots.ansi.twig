@@ -1,0 +1,11 @@
+{% autoescape false %}
+{%- set parts = [] -%}
+{%- for i, label in labels -%}
+    {%- if i == active -%}
+        {%- set parts = parts|merge([tui_style('• ' ~ label, 'cyan')]) -%}
+    {%- else -%}
+        {%- set parts = parts|merge([tui_style(label, 'fg')]) -%}
+    {%- endif -%}
+{%- endfor -%}
+{{ parts|join('   ') }}
+{% endautoescape %}

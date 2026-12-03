@@ -1,0 +1,9 @@
+{% autoescape false %}
+{% set arrow = selected ? tui_style('> ', 'selector', bold: true) : '  ' %}
+{% set left = arrow ~ tui_style(name, selected ? 'selector' : 'fg', bold: true) ~ (updated|default('') != '' ? tui_style(' updated ' ~ updated, 'muted') : '') %}
+{% if short_hash is defined and short_hash != '' %}
+{{ tui_pad_between(left, tui_style(short_hash, selected ? 'selector' : 'hash', bold: selected), width) }}
+{% else %}
+{{ left }}
+{% endif %}
+{% endautoescape %}

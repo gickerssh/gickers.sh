@@ -29,7 +29,7 @@ final class Rows
     {
         $twig = $twigTui ?? self::$defaultTwigTui;
         if (null !== $twig) {
-            return $twig->renderLines('@tui/pages/feed/repo_item.html.twig', [
+            return $twig->renderLines('@tui/pages/feed/repo_item.ansi.twig', [
                 'name' => $name,
                 'desc' => $desc,
                 'clone' => $clone,
@@ -98,7 +98,7 @@ final class Rows
     ): array {
         $twig = $twigTui ?? self::$defaultTwigTui;
         if (null !== $twig) {
-            return $twig->renderLines('@tui/pages/wiki/page_item.html.twig', [
+            return $twig->renderLines('@tui/pages/wiki/page_item.ansi.twig', [
                 'title' => $title,
                 'category' => $category,
                 'slug' => $slug,
@@ -163,7 +163,7 @@ final class Rows
     public static function file(string $mode, string $size, string $name, bool $isDir, bool $selected, int $width, ?string $renderedName = null): array
     {
         if (null !== self::$defaultTwigTui) {
-            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/files/file_item.html.twig', [
+            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/files/file_item.ansi.twig', [
                 'mode' => $mode,
                 'size' => $size,
                 'name' => $name,
@@ -199,7 +199,7 @@ final class Rows
     public static function commit(string $subject, string $meta, string $shortHash, bool $selected, int $width): array
     {
         if (null !== self::$defaultTwigTui) {
-            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/commits/commit_item.html.twig', [
+            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/commits/commit_item.ansi.twig', [
                 'subject' => $subject,
                 'meta' => $meta,
                 'short_hash' => $shortHash,
@@ -251,7 +251,7 @@ final class Rows
         string $uptime = '',
     ): array {
         if (null !== self::$defaultTwigTui) {
-            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/deployments/deployment_item.html.twig', [
+            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/deployments/deployment_item.ansi.twig', [
                 'ref_name' => $refName,
                 'ref_type' => $refType,
                 'status' => $status,
@@ -345,7 +345,7 @@ final class Rows
         string $uptime = '',
     ): array {
         if (null !== self::$defaultTwigTui) {
-            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/deployments/release_item.html.twig', [
+            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/deployments/release_item.ansi.twig', [
                 'id' => $id,
                 'is_latest' => $isLatest,
                 'status' => $status,
@@ -443,7 +443,7 @@ final class Rows
     public static function refRows(string $name, string $updated, string $shortHash, bool $selected, int $width): array
     {
         if (null !== self::$defaultTwigTui) {
-            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/refs/ref_item.html.twig', [
+            return self::$defaultTwigTui->renderLines('@tui/pages/user/repo/refs/ref_item.ansi.twig', [
                 'name' => $name,
                 'updated' => $updated,
                 'short_hash' => $shortHash,

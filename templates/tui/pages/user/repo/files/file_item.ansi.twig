@@ -1,0 +1,11 @@
+{% autoescape false %}
+{%- set arrow = selected ? tui_style('> ', 'selector', bold: true) : '  ' -%}
+{%- set mode_col = tui_style(mode|tui_fit(10), selected ? 'selector' : 'muted', bold: selected) -%}
+{%- set size_col = tui_style((size|default(''))|tui_pad_left(8), 'muted') -%}
+{%- if rendered_name is defined and rendered_name is not null and rendered_name != '' -%}
+    {%- set name_col = rendered_name -%}
+{%- else -%}
+    {%- set name_col = tui_style(name, selected ? 'selector' : (is_dir ? 'blue' : 'fg'), bold: selected or is_dir) -%}
+{%- endif -%}
+{{ arrow ~ mode_col ~ ' ' ~ size_col ~ ' ' ~ name_col }}
+{% endautoescape %}

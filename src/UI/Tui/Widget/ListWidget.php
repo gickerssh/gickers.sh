@@ -38,6 +38,9 @@ final class ListWidget extends AbstractWidget implements FocusableInterface, Ver
     private bool $expanded = true;
     /** @var array<int, int> rendered row => item index */
     private array $rowMap = [];
+    /** @var array<string, list<string>> cached rendered item rows across renders for the current items and width */
+    private array $rowCache = [];
+    private int $rowCacheCols = 0;
     /** @var \Closure(mixed, int): void|null */
     private ?\Closure $onSelect = null;
     /** @var \Closure(mixed, int): void|null */
@@ -58,6 +61,8 @@ final class ListWidget extends AbstractWidget implements FocusableInterface, Ver
     public function setItems(array $items): static
     {
         $this->items = $items;
+        $this->rowCache = [];
+        $this->rowCacheCols = 0;
         $this->index = max(0, min($this->index, \count($this->items) - 1));
         $this->invalidate();
 
@@ -241,10 +246,16 @@ final class ListWidget extends AbstractWidget implements FocusableInterface, Ver
             return \array_slice($out, 0, $rows);
         }
 
-        /** @var array<int, list<string>> $cache */
-        $cache = [];
-        $linesOf = function (int $i) use (&$cache, $cols): array {
-            return $cache[$i] ??= ($this->row)($this->items[$i], $i === $this->index, $cols);
+        if ($this->rowCacheCols !== $cols) {
+            $this->rowCache = [];
+            $this->rowCacheCols = $cols;
+        }
+
+        $linesOf = function (int $i) use ($cols): array {
+            $selected = $i === $this->index;
+            $key = $i . ':' . ($selected ? '1' : '0');
+
+            return $this->rowCache[$key] ??= ($this->row)($this->items[$i], $selected, $cols);
         };
 
         $this->top = max(0, min($this->top, $this->index));

@@ -1,0 +1,12 @@
+{% autoescape false %}
+{% set prefix = tui_bar(selected) %}
+{% set left = tui_style(title, selected ? 'blue' : 'fg', bold: true) ~ ' ' ~ tui_style('[' ~ category ~ ']', 'cyan', bold: true) ~ ' ' ~ tui_style('(' ~ slug ~ ')', 'muted') %}
+{% set meta = updated|default('') != '' ? tui_style(updated, selected ? 'fg_dim' : 'muted') : '' %}
+{{ meta != '' ? tui_pad_between(left, meta, width, prefix) : prefix ~ left }}
+{% if summary is defined and summary != '' %}
+{{ tui_wrap_block(summary, width, selected ? 'fg_dim' : 'muted', prefix, '  ') }}
+{% endif %}
+{% if command is defined and command != '' %}
+{{ tui_wrap_block(command, width, selected ? 'selector' : 'highlight', prefix, '  ') }}
+{% endif %}
+{% endautoescape %}

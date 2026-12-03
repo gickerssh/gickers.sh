@@ -1,0 +1,14 @@
+{% autoescape false %}
+{% set trimmed_clone = clone|default('')|trim %}
+{% set title = tui_style(name, 'blue', bold: true) %}
+{% if trimmed_clone != '' %}
+{{ tui_pad_between(title, tui_style(trimmed_clone, 'highlight'), width) }}
+{% else %}
+{{ title }}
+{% endif %}
+{% if desc is defined and desc != '' %}
+{{ tui_wrap_block(desc, width, 'fg_dim', '', '', false, true) }}
+{% endif %}
+{{ ' ' }}
+{{ tui_rule(width) }}
+{% endautoescape %}

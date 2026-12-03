@@ -1,0 +1,18 @@
+{% autoescape false %}
+{% set prefix = tui_bar(selected) %}
+{% set left = tui_style(ref_name, selected ? 'highlight' : 'blue', bold: true)
+    ~ tui_style(' (' ~ ref_type ~ ')', 'muted')
+    ~ '  ' ~ tui_status_badge(status)
+    ~ (not enabled|default(true) ? ' ' ~ tui_style('[disabled]', 'muted') : '')
+    ~ (uptime|default('') != '' ? '  ' ~ tui_style('up ' ~ uptime, 'property') : '') %}
+{% set right = tui_style(short_sha|default('none'), selected ? 'selector' : 'hash', bold: selected) %}
+{{ tui_pad_between(left, right, width, prefix, '  ') }}
+{% if meta_lines is defined %}
+{% for line in meta_lines %}
+{% set trimmed = line|trim %}
+{% if trimmed != '' %}
+{{ tui_wrap_block(trimmed, width, loop.first ? (selected ? 'cyan' : 'fg_dim') : (selected ? 'fg_dim' : 'muted'), prefix, '  ') }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endautoescape %}

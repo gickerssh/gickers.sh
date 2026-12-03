@@ -1,0 +1,12 @@
+{% autoescape false %}
+{% set prefix = tui_bar(selected) %}
+{{ tui_pad_between(
+    tui_style(subject, selected ? 'highlight' : 'blue', bold: selected),
+    tui_style(short_hash, selected ? 'selector' : 'hash', bold: selected),
+    width,
+    prefix
+) }}
+{% if meta is defined and meta != '' %}
+{{ tui_wrap_block(meta, width, selected ? 'fg_dim' : 'muted', prefix, '  ') }}
+{% endif %}
+{% endautoescape %}
