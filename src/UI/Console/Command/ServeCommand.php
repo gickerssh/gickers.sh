@@ -88,8 +88,8 @@ final class ServeCommand extends Command
         if (!$input->getOption('skip-init')) {
             $this->dataDirectory->initialize();
             $this->runConsole('doctrine:migrations:migrate', ['--allow-no-migration' => true], $output);
-            // Every SSH session and git hook boots bin/console: warm the cache once, up front.
-            $this->runConsole('cache:warmup', [], $output);
+            // Every SSH session and git hook boots bin/console: clear stale cache (e.g. persistent Docker volumes) and warm it up.
+            $this->runConsole('cache:clear', [], $output);
             ($this->bootstrapServer)();
 
             $syncedCount = $this->reconcileDeployments->reconcileCaddyRoutes(reload: false);
