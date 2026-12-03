@@ -113,7 +113,7 @@ final class DeploymentsPane extends RepoScreen
         });
 
         $this->list = $list;
-        $this->updateEmptyText(false);
+        $this->list->setEmptyText("\n  Loading deployments...");
 
         $this->filterableList = new FilterableListWidget(
             $this->list,
@@ -257,21 +257,29 @@ final class DeploymentsPane extends RepoScreen
             return;
         }
 
+        $accessDenied = false;
         try {
             $items = $query->environmentsForRepo($actor, $db->name());
         } catch (\Throwable) {
             $items = [];
+            $accessDenied = true;
         }
 
         $this->filterableList->setAll($items);
-        $this->updateEmptyText($this->filterableList->isOpen());
+        $this->updateEmptyText($this->filterableList->isOpen(), $accessDenied);
         $this->repo->root()->refreshChrome();
     }
 
-    private function updateEmptyText(bool $filterOpen): void
+    private function updateEmptyText(bool $filterOpen, bool $accessDenied = false): void
     {
         if ($filterOpen) {
             $this->list->setEmptyText("\n  No matching deployments.");
+
+            return;
+        }
+
+        if (!$this->loaded) {
+            $this->list->setEmptyText("\n  Loading deployments...");
 
             return;
         }
@@ -289,18 +297,19 @@ final class DeploymentsPane extends RepoScreen
             return;
         }
 
+        if ($accessDenied) {
+            $this->list->setEmptyText("\n  Write or administrator access is required to view deployments.");
+
+            return;
+        }
+
         if (!$query->isDeploySupported()) {
             $this->list->setEmptyText("\n  Deployment engine is disabled (Docker not detected on host).");
 
             return;
         }
 
-        try {
-            $query->environmentsForRepo($this->repo->state->actor, $this->repo->state->db->name());
-            $this->list->setEmptyText("\n  No deployment environments configured.");
-        } catch (\Throwable) {
-            $this->list->setEmptyText("\n  Write or administrator access is required to view deployments.");
-        }
+        $this->list->setEmptyText("\n  No deployment environments configured.");
     }
 
     /**

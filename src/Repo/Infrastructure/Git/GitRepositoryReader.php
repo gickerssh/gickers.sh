@@ -63,10 +63,15 @@ final class GitRepositoryReader
 
         // Default / HEAD branch: read $gitDir/HEAD directly when it is a standard symbolic ref
         $defaultBranch = 'main';
+        $headRaw = '';
+        $headTargetRef = null;
         $headFile = $gitDir . '/HEAD';
         $headResolved = false;
         if (is_file($headFile)) {
             $headRaw = trim((string) file_get_contents($headFile));
+            if (str_starts_with($headRaw, 'ref: ')) {
+                $headTargetRef = trim(substr($headRaw, 5));
+            }
             if (str_starts_with($headRaw, 'ref: refs/heads/')) {
                 $branch = substr($headRaw, \strlen('ref: refs/heads/'));
                 if ('' !== $branch) {
@@ -93,13 +98,19 @@ final class GitRepositoryReader
             }
         }
 
-        // Latest commit time / updatedAt
-        $updatedAt = null;
-        $timeProcess = GitCommand::run($realPath, ['log', '-1', '--format=%ct', 'HEAD']);
-        if ($timeProcess->isSuccessful()) {
-            $ct = trim($timeProcess->getOutput());
-            if ('' !== $ct && ctype_digit($ct)) {
-                $updatedAt = (new \DateTimeImmutable())->setTimestamp((int) $ct);
+        // Latest commit time / updatedAt (fast loose-object path avoids spawning `git log` on every repo)
+        $updatedAt = $this->readFastHeadTimestamp($gitDir, $headRaw, $headTargetRef);
+        $headKnownUnborn = null !== $headTargetRef
+            && !is_file($gitDir . '/' . $headTargetRef)
+            && !is_file($gitDir . '/packed-refs');
+
+        if (null === $updatedAt && !$headKnownUnborn) {
+            $timeProcess = GitCommand::run($realPath, ['log', '-1', '--format=%ct', 'HEAD']);
+            if ($timeProcess->isSuccessful()) {
+                $ct = trim($timeProcess->getOutput());
+                if ('' !== $ct && ctype_digit($ct)) {
+                    $updatedAt = (new \DateTimeImmutable())->setTimestamp((int) $ct);
+                }
             }
         }
         if (null === $updatedAt && is_dir($realPath)) {
@@ -109,15 +120,8 @@ final class GitRepositoryReader
             }
         }
 
-        // Project name (read from git config if present)
-        $projectName = null;
-        $pnameProcess = GitCommand::run($realPath, ['config', 'gickers.project-name']);
-        if ($pnameProcess->isSuccessful()) {
-            $pname = trim($pnameProcess->getOutput());
-            if ('' !== $pname) {
-                $projectName = $pname;
-            }
-        }
+        // Project name (parse $gitDir/config directly when possible; fall back to `git config` only on includes)
+        $projectName = $this->readProjectNameFast($realPath, $gitDir);
 
         return new GitRepository(
             name: $name,
@@ -754,5 +758,106 @@ final class GitRepositoryReader
             totalDeletions: $totalDeletions,
             rawDiff: $rawDiff,
         );
+    }
+
+    private function readFastHeadTimestamp(string $gitDir, string $headRaw, ?string $headTargetRef): ?\DateTimeImmutable
+    {
+        if (!\function_exists('gzuncompress')) {
+            return null;
+        }
+
+        $sha = null;
+        if (null !== $headTargetRef) {
+            $refFile = $gitDir . '/' . $headTargetRef;
+            if (is_file($refFile)) {
+                $sha = strtolower(trim((string) @file_get_contents($refFile)));
+            } elseif (is_file($gitDir . '/packed-refs')) {
+                $packed = @file($gitDir . '/packed-refs', \FILE_IGNORE_NEW_LINES | \FILE_SKIP_EMPTY_LINES);
+                if (false !== $packed) {
+                    foreach ($packed as $line) {
+                        if ('' === $line || '#' === $line[0] || '^' === $line[0]) {
+                            continue;
+                        }
+                        $sp = strpos($line, ' ');
+                        if (false !== $sp && substr($line, $sp + 1) === $headTargetRef) {
+                            $sha = strtolower(substr($line, 0, $sp));
+                            break;
+                        }
+                    }
+                }
+            }
+        } elseif (1 === preg_match('/^[0-9a-f]{40,64}$/i', $headRaw)) {
+            $sha = strtolower($headRaw);
+        }
+
+        if (null === $sha || 1 !== preg_match('/^[0-9a-f]{40,64}$/', $sha)) {
+            return null;
+        }
+
+        $objPath = $gitDir . '/objects/' . substr($sha, 0, 2) . '/' . substr($sha, 2);
+        if (!is_file($objPath)) {
+            return null;
+        }
+
+        $compressed = @file_get_contents($objPath);
+        $raw = false !== $compressed ? @gzuncompress($compressed) : false;
+        if (false === $raw || !str_starts_with($raw, 'commit ')) {
+            return null;
+        }
+
+        $nul = strpos($raw, "\0");
+        if (false === $nul) {
+            return null;
+        }
+        $headerEnd = strpos($raw, "\n\n", $nul + 1);
+        $header = false !== $headerEnd ? substr($raw, $nul + 1, $headerEnd - $nul - 1) : substr($raw, $nul + 1);
+        if (1 === preg_match('/^committer .* (\d+) [+-]\d{4}$/m', $header, $m) && ctype_digit($m[1])) {
+            return (new \DateTimeImmutable())->setTimestamp((int) $m[1]);
+        }
+
+        return null;
+    }
+
+    private function readProjectNameFast(string $realPath, string $gitDir): ?string
+    {
+        $configFile = $gitDir . '/config';
+        if (is_file($configFile)) {
+            $raw = @file_get_contents($configFile);
+            if (false !== $raw && !str_contains(strtolower($raw), '[include')) {
+                if (1 !== preg_match('/^\s*\[gickers\]\s*$/im', $raw)) {
+                    return null;
+                }
+
+                $inSection = false;
+                foreach (preg_split('/\r\n|\r|\n/', $raw) ?: [] as $line) {
+                    $trimmed = trim($line);
+                    if ('' === $trimmed || ';' === $trimmed[0] || '#' === $trimmed[0]) {
+                        continue;
+                    }
+                    if ('[' === $trimmed[0]) {
+                        $inSection = 1 === preg_match('/^\[gickers\]$/i', $trimmed);
+                        continue;
+                    }
+                    if ($inSection && 1 === preg_match('/^project-name\s*=\s*(.+)$/i', $trimmed, $m)) {
+                        $val = trim($m[1]);
+                        if (str_contains($val, '\\') || str_starts_with($val, '"') || str_contains($val, '#') || str_contains($val, ';')) {
+                            break; // let `git config` handle complex quoting/comments
+                        }
+
+                        return '' !== $val ? $val : null;
+                    }
+                }
+            }
+        }
+
+        $pnameProcess = GitCommand::run($realPath, ['config', 'gickers.project-name']);
+        if ($pnameProcess->isSuccessful()) {
+            $pname = trim($pnameProcess->getOutput());
+            if ('' !== $pname) {
+                return $pname;
+            }
+        }
+
+        return null;
     }
 }

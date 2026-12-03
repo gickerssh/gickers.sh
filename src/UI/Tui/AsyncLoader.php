@@ -51,7 +51,7 @@ final class AsyncLoader
         if (!$process->isStarted()) {
             $process->start();
         }
-        $ownerName = (new \ReflectionClass($owner))->getShortName();
+        $ownerName = self::shortClassName($owner);
         $this->jobMeta[$process] = ['started_at' => microtime(true), 'owner' => $ownerName];
 
         $list = isset($this->jobs[$owner]) ? $this->jobs[$owner] : [];
@@ -110,6 +110,11 @@ final class AsyncLoader
         }
     }
 
+    public function requestRender(): void
+    {
+        $this->tui->requestRender();
+    }
+
     /**
      * Run the callbacks of finished processes and every ticker.
      *
@@ -135,7 +140,7 @@ final class AsyncLoader
             $this->recentJobs[] = [
                 'pid' => $process->getPid(),
                 'command' => $process->getCommandLine(),
-                'owner' => $meta['owner'] ?? (new \ReflectionClass($owner))->getShortName(),
+                'owner' => $meta['owner'] ?? self::shortClassName($owner),
                 'started_at' => $started,
                 'duration_ms' => $durationMs,
                 'running' => false,
@@ -187,7 +192,7 @@ final class AsyncLoader
             $list[] = [
                 'pid' => $process->getPid(),
                 'command' => $process->getCommandLine(),
-                'owner' => (new \ReflectionClass($owner))->getShortName(),
+                'owner' => self::shortClassName($owner),
                 'started_at' => $started,
                 'duration_ms' => round((microtime(true) - $started) * 1000, 1),
                 'running' => $process->isRunning(),
@@ -248,5 +253,13 @@ final class AsyncLoader
         }
 
         return false;
+    }
+
+    private static function shortClassName(object $object): string
+    {
+        $class = $object::class;
+        $pos = strrpos($class, '\\');
+
+        return false === $pos ? $class : substr($class, $pos + 1);
     }
 }

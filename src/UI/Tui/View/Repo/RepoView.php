@@ -18,26 +18,17 @@ use Symfony\Component\Tui\Input\Key;
 
 final class RepoView extends RepoScreen
 {
+    private const TAB_COUNT = 8;
+
     private int $activeTab = 0;
-    /** @var list<RepoScreen> */
-    private readonly array $panes;
+    /** @var array<int, RepoScreen> */
+    private array $panes = [];
     private ChromeWidget $chrome;
 
     public function __construct(RepoViews $repo)
     {
         parent::__construct($repo);
         $repo->bindRoot($this);
-
-        $this->panes = [
-            new ReadmePane($this->repo),
-            new FilesPane($this->repo),
-            new CommitsPane($this->repo),
-            new RefsPane($this->repo, true),
-            new RefsPane($this->repo, false),
-            new DeploymentsPane($this->repo),
-            new ProfilePane($this->repo),
-            new SettingsPane($this->repo),
-        ];
 
         $this->chrome = $this->buildFrame($this->activeTab);
         $this->add($this->chrome);
@@ -60,7 +51,7 @@ final class RepoView extends RepoScreen
 
     public function activeChild(): View
     {
-        return $this->panes[$this->activeTab];
+        return $this->pane($this->activeTab);
     }
 
     public function shortcuts(): array
@@ -102,12 +93,12 @@ final class RepoView extends RepoScreen
 
     public function selectTab(int $index): void
     {
-        if ($index < 0 || $index >= \count($this->panes) || $index === $this->activeTab) {
+        if ($index < 0 || $index >= self::TAB_COUNT || $index === $this->activeTab) {
             return;
         }
 
         $this->activeTab = $index;
-        $pane = $this->panes[$index];
+        $pane = $this->pane($index);
 
         if (method_exists($pane, 'resetNavigation')) {
             $pane->resetNavigation();
@@ -164,17 +155,17 @@ final class RepoView extends RepoScreen
 
     public function statusValue(): string
     {
-        return $this->panes[$this->activeTab]->statusValue();
+        return $this->pane($this->activeTab)->statusValue();
     }
 
     public function statusInfo(): string
     {
-        return $this->panes[$this->activeTab]->statusInfo();
+        return $this->pane($this->activeTab)->statusInfo();
     }
 
     public function statusBranch(): ?string
     {
-        return $this->panes[$this->activeTab]->statusBranch();
+        return $this->pane($this->activeTab)->statusBranch();
     }
 
     public function deactivate(): void
@@ -188,22 +179,36 @@ final class RepoView extends RepoScreen
 
     protected function onActivate(): void
     {
-        $this->panes[$this->activeTab]->activate();
+        $this->pane($this->activeTab)->activate();
     }
 
     private function buildFrame(int $tab): ChromeWidget
     {
-        $pane = $this->panes[$tab];
+        $pane = $this->pane($tab);
 
         return $this->repo->frame($this, $pane, $tab);
     }
 
+    private function pane(int $tab): RepoScreen
+    {
+        return $this->panes[$tab] ??= match ($tab) {
+            0 => new ReadmePane($this->repo),
+            1 => new FilesPane($this->repo),
+            2 => new CommitsPane($this->repo),
+            3 => new RefsPane($this->repo, true),
+            4 => new RefsPane($this->repo, false),
+            5 => new DeploymentsPane($this->repo),
+            6 => new ProfilePane($this->repo),
+            7 => new SettingsPane($this->repo),
+            default => new ReadmePane($this->repo),
+        };
+    }
+
     private function cycleTab(int $dir): bool
     {
-        $count = \count($this->panes);
-        $target = ($this->activeTab + $dir) % $count;
+        $target = ($this->activeTab + $dir) % self::TAB_COUNT;
         if ($target < 0) {
-            $target += $count;
+            $target += self::TAB_COUNT;
         }
 
         $this->selectTab($target);
