@@ -6,6 +6,7 @@ namespace App\Tests\Unit\UI\Tui;
 
 use App\UI\Tui\Format\HoverBlock;
 use PHPUnit\Framework\TestCase;
+use Termstrap\Termstrap;
 
 final class HoverBlockTest extends TestCase
 {
@@ -78,5 +79,32 @@ final class HoverBlockTest extends TestCase
         self::assertStringContainsString("\e[38;2;122;162;247m╭────────────────────╮\e[39m", $topLit);
         self::assertStringContainsString("\e[38;2;122;162;247m│\e[39m", $midLit);
         self::assertStringContainsString("\e[38;2;122;162;247m╰────────────────────╯\e[39m", $botLit);
+    }
+
+    public function testHoverBorderClassAndAttributeWorkOnDivElements(): void
+    {
+        $css = (string) file_get_contents(\dirname(__DIR__, 4) . '/assets/tui/termstrap.css');
+        $termstrap = new Termstrap();
+
+        $rendered = $termstrap->render(
+            '<div class="hover-border-cyan">Div with class</div><div data-hover-border="green">Div with attribute</div>',
+            [
+                'width' => 50,
+                'theme' => 'none',
+                'stylesheets' => [$css],
+            ],
+        );
+        $lines = preg_split('/\r\n|\r|\n/', $rendered) ?: [];
+
+        $cyanBlock = HoverBlock::detectAt($lines, 1, 5);
+        self::assertNotNull($cyanBlock);
+        self::assertSame([125, 207, 255], $cyanBlock['color']);
+
+        $greenBlock = HoverBlock::detectAt($lines, 5, 5);
+        self::assertNotNull($greenBlock);
+        self::assertSame([158, 206, 106], $greenBlock['color']);
+
+        $topAnimated = HoverBlock::applyToLine($lines[$greenBlock['startLine']], $greenBlock['startLine'], $greenBlock, 1.0);
+        self::assertStringContainsString("\e[38;2;158;206;106m┏\e[m", $topAnimated);
     }
 }

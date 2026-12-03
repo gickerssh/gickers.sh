@@ -284,7 +284,7 @@ final class AboutPane extends View
                 'is_admin' => $actor?->isAdmin() ?? false,
                 'allow_signup' => $this->views->serverPolicy->allowSignup(),
                 'show_tui_hints' => true,
-            ], $width, ['theme' => 'tokyonight']);
+            ], $width, ['theme' => 'tokyonight', 'text_sizing' => 'none']);
 
             $this->hasKittyGraphics = false;
             foreach ($lines as $line) {

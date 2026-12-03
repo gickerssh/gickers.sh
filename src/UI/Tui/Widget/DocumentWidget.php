@@ -189,12 +189,12 @@ final class DocumentWidget extends ContainerWidget
         }
         $this->cancelRender();
         try {
-            $process = $this->renderer->startRenderDocumentProcess($filename, $this->content, max(20, $width - 2));
+            $process = $this->renderer->startRenderDocumentProcess($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
         } catch (\Throwable) {
             $this->key = $key;
             $this->setLoading(false);
             try {
-                $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2));
+                $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
                 $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($rendered, "\n")) ?: []);
             } catch (\Throwable) {
                 $this->scroll->setLines($raw);
@@ -215,7 +215,7 @@ final class DocumentWidget extends ContainerWidget
                 $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($p->getOutput(), "\n")) ?: []);
             } else {
                 try {
-                    $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2));
+                    $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
                     $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($rendered, "\n")) ?: []);
                 } catch (\Throwable) {
                     $this->scroll->setLines($raw);

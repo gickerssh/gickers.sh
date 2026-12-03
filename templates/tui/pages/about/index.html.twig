@@ -42,7 +42,7 @@
 
     {% if allow_signup|default(true) %}
     <h4 class="text-info mb-0">Sign Up &amp; Connect</h4>
-    <pre class="code-cyan"><code class="language-bash"># Sign up &amp; configure your client (Linux / macOS)
+    <pre class="hover-border-cyan"><code class="language-bash"># Sign up &amp; configure your client (Linux / macOS)
 {{ ssh_cmd }} signup | bash
 
 # Sign up (Windows PowerShell)
@@ -52,12 +52,12 @@
 {{ ssh_cmd }}</code></pre>
     {% else %}
     <h4 class="text-info mb-0">Connect</h4>
-    <pre class="code-cyan"><code class="language-bash"># Open the interactive TUI
+    <pre class="hover-border-cyan"><code class="language-bash"># Open the interactive TUI
 {{ ssh_cmd }}</code></pre>
     {% endif %}
 
     <h4 class="text-success mb-0">Repositories &amp; Git</h4>
-    <pre class="code-green"><code class="language-bash"># Push-to-create a new repository
+    <pre class="hover-border-green"><code class="language-bash"># Push-to-create a new repository
 git push {{ clone_example }} main
 
 # List repositories &amp; inspect code from your shell
@@ -65,7 +65,7 @@ git push {{ clone_example }} main
 {{ ssh_cmd }} repo tree &lt;repo&gt;</code></pre>
 
     <h4 class="text-primary mb-0">Web UI, Wiki &amp; CLI</h4>
-    <pre class="code-purple"><code class="language-bash"># Open the passwordless Web UI{% if http_url is defined and http_url %} ({{ http_url }}){% endif %}{{ "\n" }}{{ ssh_cmd }} web login
+    <pre class="hover-border-purple"><code class="language-bash"># Open the passwordless Web UI{% if http_url is defined and http_url %} ({{ http_url }}){% endif %}{{ "\n" }}{{ ssh_cmd }} web login
 
 # Browse the server Wiki &amp; full SSH command catalog
 {{ ssh_cmd }} wiki list

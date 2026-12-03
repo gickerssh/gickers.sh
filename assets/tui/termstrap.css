@@ -50,18 +50,47 @@ pre {
     white-space: pre-wrap !important;
 }
 
+.hover-border,
+.hover-border-blue,
+.hover-border-cyan,
+.hover-border-green,
+.hover-border-purple,
+.hover-border-warning,
+[data-hover-border] {
+    margin-top: 0 !important;
+    margin-bottom: 1 !important;
+    padding: 0.5 2 !important;
+    border-left: 3px solid !important;
+    border-style: background !important;
+    border-left-color: #7aa2f7 !important;
+    background-color: #1a1b26 !important;
+}
+
+.hover-border-blue,
+[data-hover-border="blue"] {
+    border-left-color: #7aa2f7 !important;
+}
+
+.hover-border-cyan,
+[data-hover-border="cyan"],
 pre.code-cyan {
     border-left-color: #7dcfff !important;
 }
 
+.hover-border-green,
+[data-hover-border="green"],
 pre.code-green {
     border-left-color: #9ece6a !important;
 }
 
+.hover-border-purple,
+[data-hover-border="purple"],
 pre.code-purple {
     border-left-color: #bb9af7 !important;
 }
 
+.hover-border-warning,
+[data-hover-border="warning"],
 pre.code-warning {
     border-left-color: #e0af68 !important;
 }
