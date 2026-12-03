@@ -33,7 +33,7 @@ RUN apt-get update \
 
 # Extensions required by gickers.sh plus the Postgres / SQLite drivers.
 # (pdo_sqlite powers `soft admin db:import-sqlite`; pdo_pgsql is the runtime DB.)
-RUN install-php-extensions ffi gd mbstring pcntl posix pdo_pgsql pdo_sqlite intl opcache zip
+RUN install-php-extensions ev ffi gd mbstring pcntl posix pdo_pgsql pdo_sqlite intl opcache zip
 
 WORKDIR /app
 ENV COMPOSER_ALLOW_SUPERUSER=1
@@ -44,6 +44,10 @@ ENV APP_ENV=${APP_ENV}
 
 RUN if [ "$APP_ENV" != "prod" ]; then \
         printf "opcache.enable=0\nopcache.enable_cli=0\n" > /usr/local/etc/php/conf.d/opcache-dev.ini; \
+    else \
+        mkdir -p /tmp/opcache-cli \
+        && chmod 1777 /tmp/opcache-cli \
+        && printf "opcache.enable=1\nopcache.enable_cli=1\nopcache.jit=tracing\nopcache.jit_buffer_size=64M\nopcache.memory_consumption=192\nopcache.interned_strings_buffer=16\nopcache.max_accelerated_files=20000\nopcache.validate_timestamps=0\nopcache.file_cache=/tmp/opcache-cli\nopcache.file_cache_consistency_checks=0\n" > /usr/local/etc/php/conf.d/opcache-prod.ini; \
     fi
 
 # Install PHP dependencies first so Docker caches this layer across source edits.
