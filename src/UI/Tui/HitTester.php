@@ -24,6 +24,7 @@ final class HitTester
 {
     private ?AbstractWidget $hovered = null;
     private ?AbstractWidget $animatingWidget = null;
+    private ?string $hoverIntervalId = null;
     private bool $pointer = false;
     private ?int $lastRow = null;
     private ?int $lastCol = null;
@@ -66,15 +67,20 @@ final class HitTester
             }
         });
 
-        if ($this->hovered !== $best && $this->hovered instanceof Hoverable) {
-            $this->hovered->hoverLeave();
-            if (method_exists($this->hovered, 'consumeKittyHoverClear') && $this->hovered->consumeKittyHoverClear()) {
-                $this->tui->getTerminal()->write(HoverBlock::kittyClearSequence());
-            }
-            $this->tui->requestRender();
-        }
+        $needsRender = false;
         if ($this->hovered !== $best) {
-            $this->animatingWidget = null;
+            $this->stopHoverAnimation();
+            if ($this->hovered instanceof Hoverable) {
+                $prevRev = $this->hovered->getRenderRevision();
+                $this->hovered->hoverLeave();
+                $clearPrev = method_exists($this->hovered, 'consumeKittyHoverClear') && $this->hovered->consumeKittyHoverClear();
+                if ($clearPrev) {
+                    $this->tui->getTerminal()->write(HoverBlock::kittyClearSequence());
+                }
+                if ($clearPrev || $this->hovered->getRenderRevision() !== $prevRev) {
+                    $needsRender = true;
+                }
+            }
         }
         $this->hovered = $best;
 
@@ -90,46 +96,28 @@ final class HitTester
                     'relCol' => $rel['col'],
                 ]);
             }
+            $revBefore = $best->getRenderRevision();
             $pointer = $best->hover($rel['row'], $rel['col']);
-            if (method_exists($best, 'consumeKittyHoverClear') && $best->consumeKittyHoverClear()) {
+            $clearBest = method_exists($best, 'consumeKittyHoverClear') && $best->consumeKittyHoverClear();
+            if ($clearBest) {
                 $this->tui->getTerminal()->write(HoverBlock::kittyClearSequence());
             }
-            $this->tui->requestRender();
+            if ($clearBest || $best->getRenderRevision() !== $revBefore) {
+                $needsRender = true;
+            }
 
             if (
-                null !== $this->async
-                && $this->animatingWidget !== $best
+                $this->animatingWidget !== $best
                 && method_exists($best, 'stepHoverAnimation')
                 && method_exists($best, 'isHoverAnimating')
                 && $best->isHoverAnimating()
             ) {
-                $widget = $best;
-                $this->animatingWidget = $widget;
-                $lastStep = microtime(true);
-                $this->async->addTicker($this, function () use ($widget, &$lastStep): bool {
-                    if ($this->hovered !== $widget || !$widget->isHoverAnimating()) {
-                        if ($this->animatingWidget === $widget) {
-                            $this->animatingWidget = null;
-                        }
-
-                        return false;
-                    }
-                    $now = microtime(true);
-                    if (($now - $lastStep) >= 0.012) {
-                        $lastStep = $now;
-                        if ($widget->stepHoverAnimation()) {
-                            $this->tui->requestRender();
-                        }
-                    }
-
-                    $stillAnimating = $widget->isHoverAnimating();
-                    if (!$stillAnimating && $this->animatingWidget === $widget) {
-                        $this->animatingWidget = null;
-                    }
-
-                    return $stillAnimating;
-                });
+                $this->startHoverAnimation($best);
             }
+        }
+
+        if ($needsRender) {
+            $this->tui->requestRender();
         }
 
         if ($pointer !== $this->pointer) {
@@ -142,14 +130,17 @@ final class HitTester
     {
         $this->lastRow = null;
         $this->lastCol = null;
-        $this->animatingWidget = null;
-        $this->async?->removeTicker($this);
+        $this->stopHoverAnimation();
         if ($this->hovered instanceof Hoverable) {
+            $prevRev = $this->hovered->getRenderRevision();
             $this->hovered->hoverLeave();
-            if (method_exists($this->hovered, 'consumeKittyHoverClear') && $this->hovered->consumeKittyHoverClear()) {
+            $clearPrev = method_exists($this->hovered, 'consumeKittyHoverClear') && $this->hovered->consumeKittyHoverClear();
+            if ($clearPrev) {
                 $this->tui->getTerminal()->write(HoverBlock::kittyClearSequence());
             }
-            $this->tui->requestRender();
+            if ($clearPrev || $this->hovered->getRenderRevision() !== $prevRev) {
+                $this->tui->requestRender();
+            }
         }
         $this->hovered = null;
         if ($this->pointer) {
@@ -238,5 +229,38 @@ final class HitTester
                 $this->walk($child, $depth + 1, $visit);
             }
         }
+    }
+
+    private function startHoverAnimation(AbstractWidget $widget): void
+    {
+        $this->stopHoverAnimation();
+        $this->animatingWidget = $widget;
+        $this->hoverIntervalId = $this->tui->scheduleInterval(function () use ($widget): void {
+            if ($this->hovered !== $widget || !method_exists($widget, 'stepHoverAnimation')) {
+                $this->stopHoverAnimation();
+
+                return;
+            }
+
+            $stepped = (bool) $widget->stepHoverAnimation();
+            if ($stepped) {
+                $this->tui->requestRender();
+            }
+
+            if (!$stepped || (method_exists($widget, 'isHoverAnimating') && !$widget->isHoverAnimating())) {
+                $this->stopHoverAnimation();
+            }
+        }, 0.025);
+    }
+
+    private function stopHoverAnimation(): void
+    {
+        $this->animatingWidget = null;
+        if (null !== $this->hoverIntervalId) {
+            $id = $this->hoverIntervalId;
+            $this->hoverIntervalId = null;
+            $this->tui->cancelInterval($id);
+        }
+        $this->async?->removeTicker($this);
     }
 }

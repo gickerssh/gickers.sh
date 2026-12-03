@@ -6,6 +6,7 @@ namespace App\UI\Console\Command;
 
 use App\Repo\Infrastructure\Git\GitRepositoryReader;
 use App\UI\Ssh\SshSession;
+use App\UI\Tui\Terminal\BufferedTerminal;
 use App\UI\Tui\TuiAppFactory;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -55,7 +56,9 @@ final class BrowseCommand extends Command
         }
 
         $actor = $this->sshSession?->user();
-        $app = $this->apps->create($this->terminal ?? new Terminal(), $actor, false);
+        $baseTerminal = $this->terminal ?? new Terminal();
+        $terminal = $baseTerminal instanceof BufferedTerminal ? $baseTerminal : new BufferedTerminal($baseTerminal);
+        $app = $this->apps->create($terminal, $actor, false);
         $app->run($app->views()->repoForGit($git));
 
         return Command::SUCCESS;

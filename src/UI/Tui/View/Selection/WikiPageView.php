@@ -30,6 +30,7 @@ final class WikiPageView extends View
     private readonly LinesWidget $crumb;
     private readonly DocumentWidget $doc;
     private readonly AbstractWidget $indicator;
+    private ?string $lastIndicatorKey = null;
     private ?WikiPage $page = null;
     private ?string $flash = null;
     private bool $loaded = false;
@@ -238,7 +239,12 @@ final class WikiPageView extends View
 
     public function beforeRender(): void
     {
-        $this->indicator->invalidate();
+        $scrollWidget = $this->doc->scrollWidget();
+        $key = ($this->doc->isLoading() ? '1' : '0') . ':' . $scrollWidget->scroll() . ':' . \count($scrollWidget->lines());
+        if ($key !== $this->lastIndicatorKey) {
+            $this->lastIndicatorKey = $key;
+            $this->indicator->invalidate();
+        }
     }
 
     protected function onActivate(): void

@@ -6,6 +6,7 @@ namespace App\UI\Console\Command;
 
 use App\UI\Ssh\SshSession;
 use App\UI\Tui\Debug\TuiDebugTracer;
+use App\UI\Tui\Terminal\BufferedTerminal;
 use App\UI\Tui\TuiAppFactory;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -58,7 +59,9 @@ final class TuiCommand extends Command
         }
 
         $actor = $this->sshSession?->user();
-        $app = $this->apps->create($this->terminal ?? new Terminal(), $actor, true);
+        $baseTerminal = $this->terminal ?? new Terminal();
+        $terminal = $baseTerminal instanceof BufferedTerminal ? $baseTerminal : new BufferedTerminal($baseTerminal);
+        $app = $this->apps->create($terminal, $actor, true);
 
         $initialRepo = $input->getArgument('initial-repo');
         $initialView = null;

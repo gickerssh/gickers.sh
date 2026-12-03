@@ -216,10 +216,11 @@ final class ChromeWidget extends ContainerWidget
     }
 
     /**
-     * Header and status read mutable view state (ref, flash, selection): repaint every frame.
+     * Sync dynamic header and status painters only when their rendered output actually changes.
      */
     public function beforeRender(): void
     {
-        $this->refresh();
+        $this->header->refreshIfChanged();
+        $this->status->refreshIfChanged();
     }
 }

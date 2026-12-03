@@ -35,6 +35,9 @@ final class HoverBlock
     /** @var array<string, string> cache key => base64 PNG */
     private static array $cornerPngCache = [];
 
+    /** @var array<string, array{0: array{0: int, 1: int, 2: int}, 1: array{0: int, 1: int, 2: int}}|null> */
+    private static array $decodedBorderPngCache = [];
+
     public static function kittyClearSequence(): string
     {
         return \sprintf("\x1b_Ga=d,d=r,x=%d,y=%d,q=2\x1b\\", self::KITTY_ID_TOP_CORNER, self::KITTY_ID_RIGHT_BAR_MAX);
@@ -89,6 +92,7 @@ final class HoverBlock
      *
      * @param list<string> $lines
      * @param array<int, list<array{col: int, color: array{0: int, 1: int, 2: int}}>> $markerColors
+     * @param array<int, string> $borderPngsById
      *
      * @return array{
      *     type: string,
@@ -102,18 +106,175 @@ final class HoverBlock
      *     hasBottomCap: bool,
      * }|null
      */
-    public static function detectAt(array $lines, int $lineIndex, int $col, array $markerColors = [], bool $requireMarker = false): ?array
-    {
+    public static function detectAt(
+        array $lines,
+        int $lineIndex,
+        int $col,
+        array $markerColors = [],
+        bool $requireMarker = false,
+        array $borderPngsById = [],
+    ): ?array {
         if (!isset($lines[$lineIndex])) {
             return null;
         }
 
-        $code = self::detectCodeBlock($lines, $lineIndex, $col, $markerColors, $requireMarker);
+        $code = self::detectCodeBlock($lines, $lineIndex, $col, $markerColors, $requireMarker, $borderPngsById);
         if (null !== $code) {
             return $code;
         }
 
         return self::detectCard($lines, $lineIndex, $col, $markerColors, $requireMarker);
+    }
+
+    /**
+     * Pre-index all code blocks and hoverable cards across $lines for O(1) hover lookups.
+     *
+     * @param list<string> $lines
+     * @param array<int, list<array{col: int, color: array{0: int, 1: int, 2: int}}>> $markerColors
+     * @param array<int, string> $borderPngsById
+     *
+     * @return array<int, list<array{
+     *     type: string,
+     *     startLine: int,
+     *     endLine: int,
+     *     leftCol: int,
+     *     rightCol: int,
+     *     color: array{0: int, 1: int, 2: int},
+     *     bgColor: array{0: int, 1: int, 2: int},
+     *     hasTopCap: bool,
+     *     hasBottomCap: bool,
+     *     vChar?: string,
+     * }>>
+     */
+    public static function buildIndex(
+        array $lines,
+        array $markerColors = [],
+        bool $requireMarker = false,
+        array $borderPngsById = [],
+    ): array {
+        $buckets = [];
+        $count = \count($lines);
+
+        for ($i = 0; $i < $count; ++$i) {
+            $line = $lines[$i];
+            $isCodeBody = TerminalEnhancer::isCodeBlockLine($line);
+            $isCodeTopCap = !$isCodeBody
+                && self::isTopCapLine($line)
+                && isset($lines[$i + 1])
+                && TerminalEnhancer::isCodeBlockLine($lines[$i + 1]);
+
+            if ($isCodeBody || $isCodeTopCap) {
+                $bodyLine = $isCodeTopCap ? $lines[$i + 1] : $line;
+                $probeCol = strspn($bodyLine, ' ');
+                $block = self::detectCodeBlock($lines, $i, $probeCol, $markerColors, $requireMarker, $borderPngsById);
+                if (null !== $block) {
+                    for ($r = $block['startLine']; $r <= $block['endLine']; ++$r) {
+                        $buckets[$r][] = $block;
+                    }
+                    $i = max($i, $block['endLine']);
+                    continue;
+                }
+            }
+
+            if (1 === preg_match('/[╭┌╔┏]/u', $line)) {
+                $plain = self::stripZeroWidthMarkers(AnsiUtils::stripAnsiCodes($line));
+                foreach (self::findBoxTopSpans($plain) as [$l, $_rr, $_style]) {
+                    $card = self::detectCard($lines, $i, $l, $markerColors, $requireMarker);
+                    if (null === $card) {
+                        continue;
+                    }
+                    for ($r = $card['startLine']; $r <= $card['endLine']; ++$r) {
+                        $buckets[$r][] = $card;
+                    }
+                }
+            }
+        }
+
+        return $buckets;
+    }
+
+    /**
+     * Look up a pre-indexed block covering ($lineIndex, $col) in O(1).
+     *
+     * @param array<int, list<array{
+     *     type: string,
+     *     startLine: int,
+     *     endLine: int,
+     *     leftCol: int,
+     *     rightCol: int,
+     *     color: array{0: int, 1: int, 2: int},
+     *     bgColor: array{0: int, 1: int, 2: int},
+     *     hasTopCap: bool,
+     *     hasBottomCap: bool,
+     *     vChar?: string,
+     * }>> $index
+     *
+     * @return array{
+     *     type: string,
+     *     startLine: int,
+     *     endLine: int,
+     *     leftCol: int,
+     *     rightCol: int,
+     *     color: array{0: int, 1: int, 2: int},
+     *     bgColor: array{0: int, 1: int, 2: int},
+     *     hasTopCap: bool,
+     *     hasBottomCap: bool,
+     *     vChar?: string,
+     * }|null
+     */
+    public static function lookupIndex(array $index, int $lineIndex, int $col): ?array
+    {
+        if (!isset($index[$lineIndex])) {
+            return null;
+        }
+
+        $fallbackCard = null;
+        foreach ($index[$lineIndex] as $block) {
+            if ($col < $block['leftCol'] || $col > $block['rightCol']) {
+                continue;
+            }
+            if (self::TYPE_CODE === $block['type']) {
+                return $block;
+            }
+            $fallbackCard ??= $block;
+        }
+
+        return $fallbackCard;
+    }
+
+    /**
+     * Build `a=t` Kitty transmit sequences for the 7 code-border hover sprites (9001..9007)
+     * so animation frames can emit lightweight `a=p` placements instead of re-uploading PNGs.
+     *
+     * @param array{
+     *     color: array{0: int, 1: int, 2: int},
+     *     bgColor: array{0: int, 1: int, 2: int},
+     * } $block
+     */
+    public static function buildKittyTransmits(array $block): string
+    {
+        [$r, $g, $b] = $block['color'];
+        [$bgR, $bgG, $bgB] = $block['bgColor'];
+
+        $sprites = [
+            self::KITTY_ID_TOP_CORNER => self::buildCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true),
+            self::KITTY_ID_TOP_BAR => self::buildHorizontalBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true),
+            self::KITTY_ID_BOT_CORNER => self::buildCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false),
+            self::KITTY_ID_BOT_BAR => self::buildHorizontalBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false),
+            self::KITTY_ID_RIGHT_BAR_BASE => self::buildRightBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB),
+            self::KITTY_ID_RIGHT_TOP_CORNER => self::buildRightCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true),
+            self::KITTY_ID_RIGHT_BOT_CORNER => self::buildRightCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false),
+        ];
+
+        $out = '';
+        foreach ($sprites as $id => $b64) {
+            if (null === $b64) {
+                continue;
+            }
+            $out .= \sprintf("\x1b_Ga=t,f=100,q=2,i=%d,s=12,v=24;%s\x1b\\", $id, $b64);
+        }
+
+        return $out;
     }
 
     /**
@@ -129,10 +290,16 @@ final class HoverBlock
      *     bgColor: array{0: int, 1: int, 2: int},
      *     hasTopCap: bool,
      *     hasBottomCap: bool,
+     *     vChar?: string,
      * } $block
      */
-    public static function applyToLine(string $line, int $lineIndex, array $block, float $progress): string
-    {
+    public static function applyToLine(
+        string $line,
+        int $lineIndex,
+        array $block,
+        float $progress,
+        bool $usePlacementsOnly = false,
+    ): string {
         if ($lineIndex < $block['startLine'] || $lineIndex > $block['endLine']) {
             return $line;
         }
@@ -143,7 +310,7 @@ final class HoverBlock
         }
 
         if (self::TYPE_CODE === $block['type']) {
-            return self::applyToCodeLine($line, $lineIndex, $block, $progress);
+            return self::applyToCodeLine($line, $lineIndex, $block, $progress, $usePlacementsOnly);
         }
 
         return self::applyToCardLine($line, $lineIndex, $block, $progress);
@@ -151,6 +318,8 @@ final class HoverBlock
 
     /**
      * @param list<string> $lines
+     * @param array<int, list<array{col: int, color: array{0: int, 1: int, 2: int}}>> $markerColors
+     * @param array<int, string> $borderPngsById
      *
      * @return array{
      *     type: string,
@@ -164,8 +333,14 @@ final class HoverBlock
      *     hasBottomCap: bool,
      * }|null
      */
-    private static function detectCodeBlock(array $lines, int $lineIndex, int $col, array $markerColors = [], bool $requireMarker = false): ?array
-    {
+    private static function detectCodeBlock(
+        array $lines,
+        int $lineIndex,
+        int $col,
+        array $markerColors = [],
+        bool $requireMarker = false,
+        array $borderPngsById = [],
+    ): ?array {
         $isBody = TerminalEnhancer::isCodeBlockLine($lines[$lineIndex]);
         $isTopCap = !$isBody && self::isTopCapLine($lines[$lineIndex]) && isset($lines[$lineIndex + 1]) && TerminalEnhancer::isCodeBlockLine($lines[$lineIndex + 1]);
         $isBottomCap = !$isBody && self::isBottomCapLine($lines[$lineIndex]) && $lineIndex > 0 && TerminalEnhancer::isCodeBlockLine($lines[$lineIndex - 1]);
@@ -205,11 +380,14 @@ final class HoverBlock
         $bgColor = [26, 27, 38];  // #1a1b26 fallback
 
         // Extract border color & background (check Kitty PNG first because its fallback cell carries bgColor)
-        if (1 === preg_match('/\x1b_Ga=T,[^;]*;([A-Za-z0-9+\/=]+)\x1b\\\\/', $lines[$bodyStart], $m)) {
+        $extracted = null;
+        if (1 === preg_match('/\x1b_Ga=[Tt],[^;]*;([A-Za-z0-9+\/=]+)\x1b\\\\/', $lines[$bodyStart], $m)) {
             $extracted = self::colorsFromKittyBorderPng($m[1]);
-            if (null !== $extracted) {
-                [$color, $bgColor] = $extracted;
-            }
+        } elseif (1 === preg_match('/\x1b_Ga=p,i=(500\d{3})\b/', $lines[$bodyStart], $m) && isset($borderPngsById[(int) $m[1]])) {
+            $extracted = self::colorsFromKittyBorderPng($borderPngsById[(int) $m[1]]);
+        }
+        if (null !== $extracted) {
+            [$color, $bgColor] = $extracted;
         } elseif (1 === preg_match('/\x1b\[48;2;(\d+);(\d+);(\d+)m \x1b\[m\x1b\[48;2;(\d+);(\d+);(\d+)m/', $lines[$bodyStart], $m)) {
             $color = [(int) $m[1], (int) $m[2], (int) $m[3]];
             $bgColor = [(int) $m[4], (int) $m[5], (int) $m[6]];
@@ -250,7 +428,8 @@ final class HoverBlock
     ];
 
     /**
-     * @param list<string> $lines
+     * @param list<string>                                                      $lines
+     * @param array<int, list<array{col: int, color: array{0: int, 1: int, 2: int}}>> $markerColors
      *
      * @return array{
      *     type: string,
@@ -350,8 +529,13 @@ final class HoverBlock
      *     hasBottomCap: bool,
      * } $block
      */
-    private static function applyToCodeLine(string $line, int $lineIndex, array $block, float $progress): string
-    {
+    private static function applyToCodeLine(
+        string $line,
+        int $lineIndex,
+        array $block,
+        float $progress,
+        bool $usePlacementsOnly = false,
+    ): string {
         [$r, $g, $b] = $block['color'];
         [$bgR, $bgG, $bgB] = $block['bgColor'];
         $leftCol = $block['leftCol'];
@@ -365,86 +549,12 @@ final class HoverBlock
 
         $eased = self::easeInOut($progress);
 
-        // Top half-block cap -> sweep 3px border at y=12..14px with code bg #1a1b26 below it
         if ($block['hasTopCap'] && $lineIndex === $block['startLine']) {
-            $litCols = (int) round(min(1.0, $eased * 1.2) * $innerWidth);
-            if ($litCols <= 0) {
-                return $line;
-            }
-            $indent = str_repeat(' ', $leftCol);
-            if ($hasKitty) {
-                $cornerB64 = self::buildCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true);
-                $leftCell = null !== $cornerB64
-                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_TOP_CORNER, $cornerB64)
-                    : AnsiUtils::sliceByColumn($line, 0, $leftCol + 1);
-                $hasCorner = $litCols >= $innerWidth;
-                $barCols = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
-                $barB64 = $barCols > 0 ? self::buildHorizontalBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true) : null;
-                $lit = null !== $barB64
-                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=%d,r=1,C=1;%s\x1b\\", self::KITTY_ID_TOP_BAR, $barCols, $barB64) . str_repeat(' ', $barCols)
-                    : \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, str_repeat('━', $barCols));
-                if ($hasCorner) {
-                    $rcB64 = self::buildRightCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, true);
-                    $lit .= null !== $rcB64
-                        ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_RIGHT_TOP_CORNER, $rcB64)
-                        : \sprintf("\x1b[38;2;%d;%d;%dm┓\x1b[m", $r, $g, $b);
-                }
-                $restCount = max(0, $innerWidth - $litCols);
-                $rest = $restCount > 0 ? \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $bgR, $bgG, $bgB, str_repeat('▄', $restCount)) : '';
-
-                return $indent . $leftCell . $lit . $rest . $trailing;
-            }
-
-            $prefix = $indent . \sprintf("\x1b[38;2;%d;%d;%dm┏\x1b[m", $r, $g, $b);
-            $hasCorner = $litCols >= $innerWidth;
-            $barCount = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
-            $litText = str_repeat('━', $barCount) . ($hasCorner ? '┓' : '');
-            $lit = \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, $litText);
-            $restCount = max(0, $innerWidth - $litCols);
-            $rest = $restCount > 0 ? \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $bgR, $bgG, $bgB, str_repeat('▄', $restCount)) : '';
-
-            return $prefix . $lit . $rest . $trailing;
+            return self::renderCodeCapEdge($line, $block, $eased, true, $innerWidth, $trailing, $hasKitty, $usePlacementsOnly);
         }
 
-        // Bottom half-block cap -> sweep 3px border at y=9..11px with code bg #1a1b26 above it
         if ($block['hasBottomCap'] && $lineIndex === $block['endLine']) {
-            $litCols = (int) round(min(1.0, $eased * 1.2) * $innerWidth);
-            if ($litCols <= 0) {
-                return $line;
-            }
-            $indent = str_repeat(' ', $leftCol);
-            if ($hasKitty) {
-                $cornerB64 = self::buildCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false);
-                $leftCell = null !== $cornerB64
-                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_BOT_CORNER, $cornerB64)
-                    : AnsiUtils::sliceByColumn($line, 0, $leftCol + 1);
-                $hasCorner = $litCols >= $innerWidth;
-                $barCols = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
-                $barB64 = $barCols > 0 ? self::buildHorizontalBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false) : null;
-                $lit = null !== $barB64
-                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=%d,r=1,C=1;%s\x1b\\", self::KITTY_ID_BOT_BAR, $barCols, $barB64) . str_repeat(' ', $barCols)
-                    : \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, str_repeat('━', $barCols));
-                if ($hasCorner) {
-                    $rcB64 = self::buildRightCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, false);
-                    $lit .= null !== $rcB64
-                        ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", self::KITTY_ID_RIGHT_BOT_CORNER, $rcB64)
-                        : \sprintf("\x1b[38;2;%d;%d;%dm┛\x1b[m", $r, $g, $b);
-                }
-                $restCount = max(0, $innerWidth - $litCols);
-                $rest = $restCount > 0 ? \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $bgR, $bgG, $bgB, str_repeat('▀', $restCount)) : '';
-
-                return $indent . $leftCell . $lit . $rest . $trailing;
-            }
-
-            $prefix = $indent . \sprintf("\x1b[38;2;%d;%d;%dm┗\x1b[m", $r, $g, $b);
-            $hasCorner = $litCols >= $innerWidth;
-            $barCount = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
-            $litText = str_repeat('━', $barCount) . ($hasCorner ? '┛' : '');
-            $lit = \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, $litText);
-            $restCount = max(0, $innerWidth - $litCols);
-            $rest = $restCount > 0 ? \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $bgR, $bgG, $bgB, str_repeat('▀', $restCount)) : '';
-
-            return $prefix . $lit . $rest . $trailing;
+            return self::renderCodeCapEdge($line, $block, $eased, false, $innerWidth, $trailing, $hasKitty, $usePlacementsOnly);
         }
 
         // Code body lines -> animate 3px right border top-to-bottom once horizontal sweep reaches >35%
@@ -465,6 +575,19 @@ final class HoverBlock
         }
         $beforeRight = AnsiUtils::sliceByColumn($line, 0, $rightCol);
         if ($hasKitty) {
+            if ($usePlacementsOnly) {
+                $placementId = 1 + ($lineIndex - $bodyStart);
+                $rightEdge = \sprintf(
+                    "\x1b_Ga=p,i=%d,p=%d,z=10,c=1,r=1,C=1,q=2\x1b\\\x1b[48;2;%d;%d;%dm \x1b[m",
+                    self::KITTY_ID_RIGHT_BAR_BASE,
+                    $placementId,
+                    $bgR,
+                    $bgG,
+                    $bgB,
+                );
+
+                return $beforeRight . $rightEdge . $trailing;
+            }
             $rbB64 = self::buildRightBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB);
             if (null !== $rbB64) {
                 $rowId = min(self::KITTY_ID_RIGHT_BAR_MAX, self::KITTY_ID_RIGHT_BAR_BASE + ($lineIndex - $bodyStart));
@@ -480,6 +603,86 @@ final class HoverBlock
 
     /**
      * @param array{
+     *     leftCol: int,
+     *     color: array{0: int, 1: int, 2: int},
+     *     bgColor: array{0: int, 1: int, 2: int},
+     * } $block
+     */
+    private static function renderCodeCapEdge(
+        string $line,
+        array $block,
+        float $eased,
+        bool $isTop,
+        int $innerWidth,
+        string $trailing,
+        bool $hasKitty,
+        bool $usePlacementsOnly,
+    ): string {
+        $litCols = (int) round(min(1.0, $eased * 1.2) * $innerWidth);
+        if ($litCols <= 0) {
+            return $line;
+        }
+
+        [$r, $g, $b] = $block['color'];
+        [$bgR, $bgG, $bgB] = $block['bgColor'];
+        $leftCol = $block['leftCol'];
+        $indent = str_repeat(' ', $leftCol);
+        $capGlyph = $isTop ? '▄' : '▀';
+
+        if ($hasKitty) {
+            $leftId = $isTop ? self::KITTY_ID_TOP_CORNER : self::KITTY_ID_BOT_CORNER;
+            $barId = $isTop ? self::KITTY_ID_TOP_BAR : self::KITTY_ID_BOT_BAR;
+            $rightId = $isTop ? self::KITTY_ID_RIGHT_TOP_CORNER : self::KITTY_ID_RIGHT_BOT_CORNER;
+
+            $hasCorner = $litCols >= $innerWidth;
+            $barCols = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
+
+            if ($usePlacementsOnly) {
+                $leftCell = \sprintf("\x1b_Ga=p,i=%d,p=1,z=10,c=1,r=1,C=1,q=2\x1b\\ ", $leftId);
+                $lit = $barCols > 0
+                    ? \sprintf("\x1b_Ga=p,i=%d,p=1,z=10,c=%d,r=1,C=1,q=2\x1b\\", $barId, $barCols) . str_repeat(' ', $barCols)
+                    : '';
+                if ($hasCorner) {
+                    $lit .= \sprintf("\x1b_Ga=p,i=%d,p=1,z=10,c=1,r=1,C=1,q=2\x1b\\ ", $rightId);
+                }
+            } else {
+                $cornerB64 = self::buildCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, $isTop);
+                $leftCell = null !== $cornerB64
+                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", $leftId, $cornerB64)
+                    : AnsiUtils::sliceByColumn($line, 0, $leftCol + 1);
+                $barB64 = $barCols > 0 ? self::buildHorizontalBarPngBase64($r, $g, $b, $bgR, $bgG, $bgB, $isTop) : null;
+                $lit = null !== $barB64
+                    ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=%d,r=1,C=1;%s\x1b\\", $barId, $barCols, $barB64) . str_repeat(' ', $barCols)
+                    : \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, str_repeat('━', $barCols));
+                if ($hasCorner) {
+                    $rcB64 = self::buildRightCornerPngBase64($r, $g, $b, $bgR, $bgG, $bgB, $isTop);
+                    $lit .= null !== $rcB64
+                        ? \sprintf("\x1b_Ga=T,f=100,q=2,i=%d,z=10,s=12,v=24,c=1,r=1,C=1;%s\x1b\\ ", $rightId, $rcB64)
+                        : \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, $isTop ? '┓' : '┛');
+                }
+            }
+
+            $restCount = max(0, $innerWidth - $litCols);
+            $rest = $restCount > 0 ? \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $bgR, $bgG, $bgB, str_repeat($capGlyph, $restCount)) : '';
+
+            return $indent . $leftCell . $lit . $rest . $trailing;
+        }
+
+        $leftGlyph = $isTop ? '┏' : '┗';
+        $rightGlyph = $isTop ? '┓' : '┛';
+        $prefix = $indent . \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, $leftGlyph);
+        $hasCorner = $litCols >= $innerWidth;
+        $barCount = $hasCorner ? max(0, $innerWidth - 1) : $litCols;
+        $litText = str_repeat('━', $barCount) . ($hasCorner ? $rightGlyph : '');
+        $lit = \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $r, $g, $b, $litText);
+        $restCount = max(0, $innerWidth - $litCols);
+        $rest = $restCount > 0 ? \sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[m", $bgR, $bgG, $bgB, str_repeat($capGlyph, $restCount)) : '';
+
+        return $prefix . $lit . $rest . $trailing;
+    }
+
+    /**
+     * @param array{
      *     type: string,
      *     startLine: int,
      *     endLine: int,
@@ -489,6 +692,7 @@ final class HoverBlock
      *     bgColor: array{0: int, 1: int, 2: int},
      *     hasTopCap: bool,
      *     hasBottomCap: bool,
+     *     vChar?: string,
      * } $block
      */
     private static function applyToCardLine(string $line, int $lineIndex, array $block, float $progress): string
@@ -579,25 +783,29 @@ final class HoverBlock
      */
     private static function colorsFromKittyBorderPng(string $b64): ?array
     {
+        $hash = md5($b64);
+        if (\array_key_exists($hash, self::$decodedBorderPngCache)) {
+            return self::$decodedBorderPngCache[$hash];
+        }
         if (!\function_exists('imagecreatefromstring')) {
-            return null;
+            return self::$decodedBorderPngCache[$hash] = null;
         }
         $raw = base64_decode($b64, true);
         if (false === $raw) {
-            return null;
+            return self::$decodedBorderPngCache[$hash] = null;
         }
         $img = @imagecreatefromstring($raw);
         if (false === $img) {
-            return null;
+            return self::$decodedBorderPngCache[$hash] = null;
         }
 
         $b = imagecolorat($img, 0, 18);
         $bg = imagecolorat($img, 6, 18);
         if (false === $b || false === $bg) {
-            return null;
+            return self::$decodedBorderPngCache[$hash] = null;
         }
 
-        return [
+        return self::$decodedBorderPngCache[$hash] = [
             [($b >> 16) & 0xFF, ($b >> 8) & 0xFF, $b & 0xFF],
             [($bg >> 16) & 0xFF, ($bg >> 8) & 0xFF, $bg & 0xFF],
         ];

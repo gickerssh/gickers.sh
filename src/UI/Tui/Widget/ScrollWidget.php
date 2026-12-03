@@ -30,7 +30,7 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
     use FocusableTrait;
     use KeybindingsTrait;
 
-    private const HOVER_ANIM_STEPS = 28;
+    private const HOVER_ANIM_STEPS = 14;
 
     /** @var list<string> */
     private array $lines = [];
@@ -38,6 +38,13 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
     private array $kittyImages = [];
     /** @var array<int, array{key: string, line: string}> */
     private array $transmittedImages = [];
+    /** @var array<int, array{hash: string, b64: string, seq: string, firstRow: ?int}> */
+    private array $borderSprites = [];
+    /** @var array<int, list<int>> absLine => list<canonicalSpriteId> */
+    private array $lineBorderSpriteIds = [];
+    /** @var array<int, string> canonicalSpriteId => md5(b64) */
+    private array $transmittedBorderSprites = [];
+    private ?string $transmittedHoverColorKey = null;
     private int $scroll = 0;
     private ?int $lastRenderedScroll = null;
     private bool $hasCodeBorderImages = false;
@@ -54,6 +61,11 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
     private ?array $hoverBlock = null;
     /** @var array<int, list<array{col: int, color: array{0: int, 1: int, 2: int}}>> */
     private array $hoverMarkerColors = [];
+    /** @var array<int, list<array{type: string, startLine: int, endLine: int, leftCol: int, rightCol: int, color: array{0: int, 1: int, 2: int}, bgColor: array{0: int, 1: int, 2: int}, hasTopCap: bool, hasBottomCap: bool}>>|null */
+    private ?array $hoverBlockIndex = null;
+    /** @var array<int, string> absLine => truncated ANSI line for $truncatedCacheCols */
+    private array $truncatedLineCache = [];
+    private int $truncatedCacheCols = 0;
     private int $hoverBlockStep = 0;
     private bool $needsKittyHoverClear = false;
 
@@ -87,7 +99,10 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
                 $span = ($this->hoverSpan)($line, $col);
             }
             if ($this->hoverBlocksEnabled) {
-                $block = HoverBlock::detectAt($this->lines, $line, $col, $this->hoverMarkerColors, true);
+                $this->ensureHoverBlockIndex();
+                $block = null !== $this->hoverBlockIndex
+                    ? HoverBlock::lookupIndex($this->hoverBlockIndex, $line, $col)
+                    : null;
                 if (TuiDebugTracer::isEnabled()) {
                     TuiDebugTracer::log('hover.detect', [
                         'line' => $line,
@@ -175,18 +190,17 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
     public function setLines(array $lines): static
     {
         [$lines, $this->hoverMarkerColors] = HoverBlock::extractAndStripMarkers($lines);
+        $lines = $this->normalizeCodeBorderSprites($lines);
         $this->lines = $lines;
         $this->kittyImages = ImageOverlayCompositor::extractKittyImagePlacements($lines);
         $this->transmittedImages = [];
+        $this->transmittedBorderSprites = [];
+        $this->transmittedHoverColorKey = null;
+        $this->hoverBlockIndex = null;
+        $this->truncatedLineCache = [];
+        $this->truncatedCacheCols = 0;
         $this->scroll = max(0, min($this->scroll, $this->maxScroll()));
         $this->lastRenderedScroll = null;
-        $this->hasCodeBorderImages = false;
-        foreach ($lines as $line) {
-            if (str_contains($line, ',i=500')) {
-                $this->hasCodeBorderImages = true;
-                break;
-            }
-        }
         $this->invalidate();
 
         return $this;
@@ -198,6 +212,8 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
     public function resetImageState(): void
     {
         $this->transmittedImages = [];
+        $this->transmittedBorderSprites = [];
+        $this->transmittedHoverColorKey = null;
     }
 
     /**
@@ -309,33 +325,216 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
         $cols = max(1, $context->getColumns());
         $this->rows = max(1, $context->getRows());
         $this->scroll = max(0, min($this->scroll, $this->maxScroll()));
+        if ($cols !== $this->truncatedCacheCols) {
+            $this->truncatedLineCache = [];
+            $this->truncatedCacheCols = $cols;
+        }
+
         $out = [];
         [$croppedByAbsLine, $deletePrefix] = $this->buildCroppedKittyLines($cols);
         if ($this->hasCodeBorderImages && $this->scroll !== $this->lastRenderedScroll) {
             $this->lastRenderedScroll = $this->scroll;
             $deletePrefix = TerminalEnhancer::KITTY_BORDER_CLEAR . $deletePrefix;
         }
+
+        $borderTransmitPrefix = $this->collectBorderSpriteTransmits();
+        $hoverTransmitPrefix = '';
+        $useHoverPlacementsOnly = false;
         $progress = null !== $this->hoverBlock ? ($this->hoverBlockStep / self::HOVER_ANIM_STEPS) : 0.0;
+        if (null !== $this->hoverBlock && HoverBlock::TYPE_CODE === $this->hoverBlock['type'] && $this->blockUsesKitty($this->hoverBlock)) {
+            $useHoverPlacementsOnly = true;
+            $colorKey = \sprintf(
+                '%d,%d,%d|%d,%d,%d',
+                $this->hoverBlock['color'][0],
+                $this->hoverBlock['color'][1],
+                $this->hoverBlock['color'][2],
+                $this->hoverBlock['bgColor'][0],
+                $this->hoverBlock['bgColor'][1],
+                $this->hoverBlock['bgColor'][2],
+            );
+            if ($colorKey !== $this->transmittedHoverColorKey) {
+                $this->transmittedHoverColorKey = $colorKey;
+                $hoverTransmitPrefix = HoverBlock::buildKittyTransmits($this->hoverBlock);
+            }
+        }
+
         foreach (\array_slice($this->lines, $this->scroll, $this->rows) as $i => $line) {
             $absLine = $this->scroll + $i;
-            if (isset($croppedByAbsLine[$absLine])) {
+            $isCropped = isset($croppedByAbsLine[$absLine]);
+            $isBlockHovered = null !== $this->hoverBlock && $absLine >= $this->hoverBlock['startLine'] && $absLine <= $this->hoverBlock['endLine'];
+            $isSpanHovered = null !== $this->hover && $this->hover['line'] === $absLine;
+
+            if (!$isCropped && !$isBlockHovered && !$isSpanHovered && isset($this->truncatedLineCache[$absLine])) {
+                $out[] = $this->truncatedLineCache[$absLine];
+                continue;
+            }
+
+            if ($isCropped) {
                 $line = $croppedByAbsLine[$absLine];
             }
-            if (null !== $this->hoverBlock && $absLine >= $this->hoverBlock['startLine'] && $absLine <= $this->hoverBlock['endLine']) {
-                $line = HoverBlock::applyToLine($line, $absLine, $this->hoverBlock, $progress);
+            if ($isBlockHovered) {
+                $line = HoverBlock::applyToLine($line, $absLine, $this->hoverBlock, $progress, $useHoverPlacementsOnly);
             }
-            if (null !== $this->hover && $this->hover['line'] === $absLine && !str_contains($line, "\x1b_G")) {
+            if ($isSpanHovered && !str_contains($line, "\x1b_G")) {
                 $line = Hover::range($line, $this->hover['start'], $this->hover['end']);
             }
-            $out[] = str_contains($line, "\x1b]66;")
+            $truncated = str_contains($line, "\x1b]66;")
                 ? Ansi::truncate($line, $cols)
                 : AnsiUtils::truncateToWidth($line, $cols, '');
+
+            if (!$isCropped && !$isBlockHovered && !$isSpanHovered) {
+                $this->truncatedLineCache[$absLine] = $truncated;
+            }
+            $out[] = $truncated;
         }
-        if ('' !== $deletePrefix && isset($out[0])) {
-            $out[0] = $deletePrefix . $out[0];
+
+        $prefix = $deletePrefix . $borderTransmitPrefix . $hoverTransmitPrefix;
+        if ('' !== $prefix && isset($out[0])) {
+            $out[0] = $prefix . $out[0];
         }
 
         return $out;
+    }
+
+    /**
+     * Deduplicate 500xxx Kitty code-border PNGs into a minimal set of `a=t`
+     * sprites and lightweight per-cell `a=p` placements on every row.
+     *
+     * @param list<string> $lines
+     *
+     * @return list<string>
+     */
+    private function normalizeCodeBorderSprites(array $lines): array
+    {
+        $this->borderSprites = [];
+        $this->lineBorderSpriteIds = [];
+        $this->hasCodeBorderImages = false;
+
+        /** @var array<string, int> $spriteByHash */
+        $spriteByHash = [];
+        /** @var array<int, int> $idRemap */
+        $idRemap = [];
+        $nextCanonicalId = 500000;
+        $nextPlacementId = 2;
+
+        foreach ($lines as $idx => $line) {
+            if (!str_contains($line, ',i=500') || !str_contains($line, "\x1b_G")) {
+                continue;
+            }
+
+            $this->hasCodeBorderImages = true;
+            $lineIds = [];
+
+            $line = (string) preg_replace_callback(
+                '/\x1b_Ga=(?:([Tt]),([^\x1b;]*),i=(500\d{3})([^\x1b;]*);([A-Za-z0-9+\/=]+)|p,i=(500\d{3}),([^\x1b;]*))\x1b\\\\/',
+                function (array $m) use (&$spriteByHash, &$idRemap, &$nextCanonicalId, &$nextPlacementId, &$lineIds, $idx): string {
+                    $isFirstTransmit = false;
+                    $sizeParams = 's=12,v=24';
+                    $b64 = '';
+                    if ('' !== $m[1]) {
+                        $oldId = (int) $m[3];
+                        $b64 = $m[5];
+                        $hash = md5($b64);
+                        $meta = $m[2] . ',' . $m[4];
+                        if (1 === preg_match('/\bs=(\d+),v=(\d+)/', $meta, $sm)) {
+                            $sizeParams = 's=' . $sm[1] . ',v=' . $sm[2];
+                        }
+
+                        if (!isset($spriteByHash[$hash])) {
+                            $canonicalId = $nextCanonicalId <= 500999 ? $nextCanonicalId++ : 500999;
+                            $spriteByHash[$hash] = $canonicalId;
+                            $this->borderSprites[$canonicalId] = [
+                                'hash' => $hash,
+                                'b64' => $b64,
+                                'seq' => \sprintf("\x1b_Ga=t,f=100,q=2,%s,i=%d;%s\x1b\\", $sizeParams, $canonicalId, $b64),
+                                'firstRow' => $idx,
+                            ];
+                            $isFirstTransmit = true;
+                        }
+
+                        $canonicalId = $spriteByHash[$hash];
+                        $idRemap[$oldId] = $canonicalId;
+                    } else {
+                        $oldId = (int) $m[6];
+                        $canonicalId = $idRemap[$oldId] ?? $oldId;
+                    }
+
+                    $lineIds[] = $canonicalId;
+
+                    if ($isFirstTransmit) {
+                        return \sprintf("\x1b_Ga=T,f=100,q=2,%s,c=1,r=1,C=1,i=%d;%s\x1b\\", $sizeParams, $canonicalId, $b64);
+                    }
+
+                    return \sprintf("\x1b_Ga=p,i=%d,p=%d,c=1,r=1,C=1,q=2\x1b\\", $canonicalId, $nextPlacementId++);
+                },
+                $line,
+            );
+
+            $lines[$idx] = $line;
+            if ([] !== $lineIds) {
+                $this->lineBorderSpriteIds[$idx] = array_values(array_unique($lineIds));
+            }
+        }
+
+        return $lines;
+    }
+
+    private function collectBorderSpriteTransmits(): string
+    {
+        if ([] === $this->borderSprites) {
+            return '';
+        }
+
+        $out = '';
+        $end = min(\count($this->lines), $this->scroll + $this->rows);
+        for ($absLine = $this->scroll; $absLine < $end; ++$absLine) {
+            if (!isset($this->lineBorderSpriteIds[$absLine])) {
+                continue;
+            }
+            foreach ($this->lineBorderSpriteIds[$absLine] as $sid) {
+                if (!isset($this->borderSprites[$sid])) {
+                    continue;
+                }
+                $sprite = $this->borderSprites[$sid];
+                if (($this->transmittedBorderSprites[$sid] ?? null) === $sprite['hash']) {
+                    continue;
+                }
+                $this->transmittedBorderSprites[$sid] = $sprite['hash'];
+                if ($sprite['firstRow'] === $absLine) {
+                    continue; // first row already transmits `a=T` inline
+                }
+                $out .= $sprite['seq'];
+            }
+        }
+
+        return $out;
+    }
+
+    private function ensureHoverBlockIndex(): void
+    {
+        if (null !== $this->hoverBlockIndex) {
+            return;
+        }
+
+        $borderPngs = [];
+        foreach ($this->borderSprites as $id => $sprite) {
+            $borderPngs[$id] = $sprite['b64'];
+        }
+        $this->hoverBlockIndex = HoverBlock::buildIndex($this->lines, $this->hoverMarkerColors, true, $borderPngs);
+    }
+
+    /**
+     * @param array{startLine: int, endLine: int} $block
+     */
+    private function blockUsesKitty(array $block): bool
+    {
+        for ($r = $block['startLine']; $r <= $block['endLine']; ++$r) {
+            if (isset($this->lines[$r]) && str_contains($this->lines[$r], "\x1b_G")) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
