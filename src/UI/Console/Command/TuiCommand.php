@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\UI\Console\Command;
 
 use App\UI\Ssh\SshSession;
+use App\UI\Tui\Debug\TuiDebugTracer;
 use App\UI\Tui\TuiAppFactory;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Tui\Terminal\Terminal;
 use Symfony\Component\Tui\Terminal\TerminalInterface;
@@ -39,10 +41,22 @@ final class TuiCommand extends Command
             'Initial Git repository to open',
             null,
         );
+        $this->addOption(
+            'debug-tui',
+            null,
+            InputOption::VALUE_OPTIONAL,
+            'Enable JSONL TUI interaction/hover debug logging (optional log path)',
+            false,
+        );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $debugOpt = $input->getOption('debug-tui');
+        if (false !== $debugOpt) {
+            TuiDebugTracer::enable(\is_string($debugOpt) && '' !== $debugOpt ? $debugOpt : null);
+        }
+
         $actor = $this->sshSession?->user();
         $app = $this->apps->create($this->terminal ?? new Terminal(), $actor, true);
 
