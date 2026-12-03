@@ -103,19 +103,7 @@ final class CodeHighlighter implements TerminalTheme
      */
     public static function languageFor(string $path): ?string
     {
-        $base = strtolower(basename($path));
-        if (str_ends_with($base, '.blade.php')) {
-            return 'blade';
-        }
-        if (isset(self::BY_BASENAME[$base])) {
-            return self::BY_BASENAME[$base];
-        }
-        if (str_starts_with($base, '.env.') || str_starts_with($base, 'dockerfile.')) {
-            return str_starts_with($base, '.env.') ? 'dotenv' : 'dockerfile';
-        }
-        $ext = pathinfo($base, \PATHINFO_EXTENSION);
-
-        return self::BY_EXTENSION[$ext] ?? null;
+        return \Termstrap\Renderer\CodeHighlighter::languageFor($path);
     }
 
     /**
