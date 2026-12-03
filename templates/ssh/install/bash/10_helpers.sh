@@ -117,19 +117,43 @@ sync_git_repo() {
         compose_guard="[ -f compose.yaml ] || { echo 'compose.yaml introuvable après mise à jour'; exit 1; }"
     fi
 
+    local repo_url
+    repo_url="$(resolve_gickers_repo_url)"
+
     run_logged_step "$step_title" "$log_file" "$target_dir" \
         bash -c "
-            git remote add origin https://github.com/gickerssh/gickers.sh.git 2>/dev/null || git remote set-url origin https://github.com/gickerssh/gickers.sh.git
+            git remote add origin '$repo_url' 2>/dev/null || git remote set-url origin '$repo_url'
             if ! git fetch --depth 1 origin main; then
                 echo 'Reconfiguration complète du dépôt Git...'
                 rm -rf .git
                 git init
-                git remote add origin https://github.com/gickerssh/gickers.sh.git
+                git remote add origin '$repo_url'
                 git fetch --depth 1 origin main
             fi
             git reset --hard origin/main 2>/dev/null || git checkout -f -B main origin/main
             ${compose_guard}
         "
+}
+
+resolve_gickers_repo_url() {
+    local candidate_host="${GICKERS_SOURCE_HOST:-${SOURCE_HOST:-}}"
+    local primary_mirror_url="https://gickers.sh/gickers.sh.git"
+    local fallback_url="https://github.com/gickerssh/gickers.sh.git"
+
+    if [ -n "$candidate_host" ] && [ "$candidate_host" != "github.com" ] && [ "$candidate_host" != "gickers.sh" ] && [ "$candidate_host" != "localhost" ] && [ "$candidate_host" != "127.0.0.1" ]; then
+        local host_url="https://${candidate_host}/gickers.sh.git"
+        if GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code "$host_url" HEAD >/dev/null 2>&1; then
+            printf '%s\n' "$host_url"
+            return 0
+        fi
+    fi
+
+    if GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code "$primary_mirror_url" HEAD >/dev/null 2>&1; then
+        printf '%s\n' "$primary_mirror_url"
+        return 0
+    fi
+
+    printf '%s\n' "$fallback_url"
 }
 
 # Installation partagée de Docker CE, Compose et des dépendances hôte

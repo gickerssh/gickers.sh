@@ -1,4 +1,4 @@
-
+﻿
 # Règles pare-feu si sélectionné en mode auto
 if ($stepFirewall -eq "auto") {
     try {
@@ -34,17 +34,19 @@ $deployLog = Join-Path $env:TEMP "gickers_deploy.log"
 
 Invoke-QuietNative { git config --global --add safe.directory $installDir }
 
+$repoUrl = Resolve-GickersRepoUrl
+
 if (Test-Path ".git") {
     Run-LoggedStep -StepLabel "Mise à jour du projet gickers.sh vers la dernière version" -LogFile $deployLog -WorkDir $installDir -CommandBlock {
-        Invoke-QuietNative { git remote add origin https://github.com/gickerssh/gickers.sh.git }
+        Invoke-QuietNative { git remote add origin $repoUrl }
         if ($LASTEXITCODE -ne 0) {
-            Invoke-QuietNative { git remote set-url origin https://github.com/gickerssh/gickers.sh.git }
+            Invoke-QuietNative { git remote set-url origin $repoUrl }
         }
         git fetch --depth 1 origin main
         if ($LASTEXITCODE -ne 0) {
             Remove-Item -Recurse -Force ".git" -ErrorAction SilentlyContinue
             git init
-            git remote add origin https://github.com/gickerssh/gickers.sh.git
+            git remote add origin $repoUrl
             git fetch --depth 1 origin main
         }
         git reset --hard origin/main
@@ -76,13 +78,13 @@ if (Test-Path ".git") {
             git fetch --depth 1 origin main
             git reset --hard origin/main
         } else {
-            git clone --depth 1 https://github.com/gickerssh/gickers.sh.git . 2>$null
+            git clone --depth 1 $repoUrl . 2>$null
             if ($LASTEXITCODE -ne 0 -or -not (Test-Path "compose.yaml")) {
                 git init
                 git config --global --add safe.directory $installDir
-                git remote add origin https://github.com/gickerssh/gickers.sh.git 2>$null
+                git remote add origin $repoUrl 2>$null
                 if ($LASTEXITCODE -ne 0) {
-                    git remote set-url origin https://github.com/gickerssh/gickers.sh.git
+                    git remote set-url origin $repoUrl
                 }
                 git fetch --depth 1 origin main
                 git checkout -f -B main origin/main

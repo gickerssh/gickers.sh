@@ -20,6 +20,7 @@ fi
 
 # Pre-seeded parameters from generator
 DOMAIN="__DOMAIN__"
+SOURCE_HOST="__SOURCE_HOST__"
 APP_NAME="__APP_NAME__"
 ACME_EMAIL="__ACME_EMAIL__"
 SSH_PORT="__SSH_PORT__"

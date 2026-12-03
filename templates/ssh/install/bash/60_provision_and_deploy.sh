@@ -97,17 +97,19 @@ if [ "${SKIP_APP_DEPLOY:-0}" -eq 0 ]; then
             run_logged_step "Copie des fichiers sources vers $INSTALL_DIR" "/tmp/gickers_source_copy.log" "$INSTALL_DIR" \
                 bash -c "tar --exclude='.git' --exclude='.data' --exclude='var' -cf - -C '$PROJECT_ROOT' . | tar -xf - -C '$INSTALL_DIR'"
         else
+            local repo_url
+            repo_url="$(resolve_gickers_repo_url)"
             run_logged_step "Téléchargement du projet gickers.sh" "/tmp/gickers_git_clone.log" "$INSTALL_DIR" \
                 bash -c "
                     command -v git >/dev/null 2>&1 || { echo 'git introuvable pour cloner le projet'; exit 1; }
                     if [ -d .git ]; then
-                        git remote add origin https://github.com/gickerssh/gickers.sh.git 2>/dev/null || git remote set-url origin https://github.com/gickerssh/gickers.sh.git
+                        git remote add origin '$repo_url' 2>/dev/null || git remote set-url origin '$repo_url'
                         git fetch --depth 1 origin main && (git reset --hard origin/main 2>/dev/null || git checkout -f -B main origin/main)
-                    elif git clone --depth 1 https://github.com/gickerssh/gickers.sh.git . 2>/dev/null; then
+                    elif git clone --depth 1 '$repo_url' . 2>/dev/null; then
                         true
                     else
                         git init
-                        git remote add origin https://github.com/gickerssh/gickers.sh.git 2>/dev/null || git remote set-url origin https://github.com/gickerssh/gickers.sh.git
+                        git remote add origin '$repo_url' 2>/dev/null || git remote set-url origin '$repo_url'
                         git fetch --depth 1 origin main
                         git checkout -f -B main origin/main
                     fi

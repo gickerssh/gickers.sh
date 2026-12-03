@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 #  gickers.sh — One-Shot Production Installer & Deployment Wizard (Windows PowerShell)
 #  Inspired by Charmbracelet Gum (TokyoNight High Contrast Theme)
 # ==============================================================================
@@ -12,6 +12,38 @@ __HEADER_CARD__
 '@ | Write-Host
 
 $domain = "__DOMAIN__"
+$sourceHost = "__SOURCE_HOST__"
+
+function Resolve-GickersRepoUrl {
+    $candidateHost = if ($env:GICKERS_SOURCE_HOST) { $env:GICKERS_SOURCE_HOST } else { $sourceHost }
+    $primaryMirrorUrl = "https://gickers.sh/gickers.sh.git"
+    $fallbackUrl = "https://github.com/gickerssh/gickers.sh.git"
+
+    $prevPrompt = $env:GIT_TERMINAL_PROMPT
+    $env:GIT_TERMINAL_PROMPT = "0"
+    try {
+        if ($candidateHost -and $candidateHost -notin @("github.com", "gickers.sh", "localhost", "127.0.0.1")) {
+            $hostUrl = "https://$candidateHost/gickers.sh.git"
+            $null = & git ls-remote --exit-code $hostUrl HEAD 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                return $hostUrl
+            }
+        }
+
+        $null = & git ls-remote --exit-code $primaryMirrorUrl HEAD 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            return $primaryMirrorUrl
+        }
+    } finally {
+        if ($null -eq $prevPrompt) {
+            Remove-Item Env:GIT_TERMINAL_PROMPT -ErrorAction SilentlyContinue
+        } else {
+            $env:GIT_TERMINAL_PROMPT = $prevPrompt
+        }
+    }
+
+    return $fallbackUrl
+}
 $appName = "__APP_NAME__"
 $acmeEmail = "__ACME_EMAIL__"
 $mode = "__MODE__"

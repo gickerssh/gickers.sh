@@ -1,4 +1,4 @@
-function Verify-CaddySsl {
+﻿function Verify-CaddySsl {
     param(
         [string]$Domain = "gickers.sh",
         [string]$HttpsPort = "443"
@@ -64,16 +64,17 @@ function Manage-InstanceUpdate {
     Write-Host "`n  $escBold${escCyan}🔄 Mise à jour de l'instance gickers.sh : $Dir$escReset`n"
 
     if (Test-Path (Join-Path $Dir ".git")) {
+        $repoUrl = Resolve-GickersRepoUrl
         Run-LoggedStep -StepLabel "Récupération du dernier code source (git pull)" -LogFile $logFile -WorkDir $Dir -CommandBlock {
-            Invoke-QuietNative { git remote add origin https://github.com/gickerssh/gickers.sh.git }
+            Invoke-QuietNative { git remote add origin $repoUrl }
             if ($LASTEXITCODE -ne 0) {
-                Invoke-QuietNative { git remote set-url origin https://github.com/gickerssh/gickers.sh.git }
+                Invoke-QuietNative { git remote set-url origin $repoUrl }
             }
             git fetch --depth 1 origin main
             if ($LASTEXITCODE -ne 0) {
                 Remove-Item -Recurse -Force (Join-Path $Dir ".git") -ErrorAction SilentlyContinue
                 git init
-                git remote add origin https://github.com/gickerssh/gickers.sh.git
+                git remote add origin $repoUrl
                 git fetch --depth 1 origin main
             }
             git reset --hard origin/main
