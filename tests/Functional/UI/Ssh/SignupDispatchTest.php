@@ -235,7 +235,8 @@ final class SignupDispatchTest extends KernelTestCase
         foreach (['signup '.$username, 'help', '--help', ''] as $cmd) {
             $tester = $this->dispatch($cmd, $key);
             self::assertSame(1, $tester->getStatusCode(), $cmd);
-            self::assertStringContainsString('Error: unauthorized', self::text($tester), $cmd);
+            self::assertStringContainsString('Public signups are closed on this server.', self::text($tester), $cmd);
+            self::assertStringContainsString('recover', self::text($tester), $cmd);
         }
 
         self::assertNull($this->userStore->byFingerprint(SshKey::parse($key)->fingerprint));

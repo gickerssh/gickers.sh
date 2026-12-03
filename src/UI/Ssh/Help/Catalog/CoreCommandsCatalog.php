@@ -196,7 +196,7 @@ Arguments:
 DESC;
         $recoverExample = <<<'EX'
   # Recover your account and register this machine's SSH key
-  {ssh} recover alice
+  {ssh-t} recover alice
 EX;
 
         return $this->factory->leaf('recover USERNAME', 'Recover account access with your backup password', $recoverLong, [], [

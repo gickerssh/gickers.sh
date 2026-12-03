@@ -948,4 +948,27 @@ final class SshEntrypointCommandTest extends KernelTestCase
             $serverPolicy->setAnonAccess(\App\Access\Domain\AccessLevel::ReadOnlyAccess);
         }
     }
+
+    public function testKeylessDeniedShowsPrivateInstanceBannerAndRespectsEarlyColor(): void
+    {
+        $serverPolicy = self::getContainer()->get(\App\Access\Application\ServerPolicy::class);
+        $serverPolicy->setAllowKeyless(false);
+
+        try {
+            $plainTester = $this->dispatch('help');
+            $this->assertSame(1, $plainTester->getStatusCode());
+            $plainOut = $this->getOutputText($plainTester);
+            $this->assertStringContainsString('Private instance', $plainOut);
+            $this->assertStringContainsString('Anonymous SSH connections are disabled on this server.', $plainOut);
+            $this->assertStringNotContainsString("\e[", $plainOut);
+
+            $coloredTester = $this->dispatch('help --color');
+            $this->assertSame(1, $coloredTester->getStatusCode());
+            $coloredOut = $this->getOutputText($coloredTester);
+            $this->assertStringContainsString('Anonymous SSH connections are disabled on this server.', $coloredOut);
+            $this->assertStringContainsString("\e[", $coloredOut);
+        } finally {
+            $serverPolicy->setAllowKeyless(true);
+        }
+    }
 }

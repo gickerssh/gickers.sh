@@ -277,8 +277,6 @@ abstract class AbstractSshCommand extends Command
             return '';
         }
 
-        $output->write($prompt, false, OutputInterface::OUTPUT_RAW);
-
         $hasStty = false;
         if (\function_exists('shell_exec') && !getenv('SSH_PIPED')) {
             $sttyMode = @shell_exec('stty -g 2>/dev/null');
@@ -287,6 +285,12 @@ abstract class AbstractSshCommand extends Command
                 $hasStty = true;
             }
         }
+
+        if (!$hasStty) {
+            throw new InvalidInput('Interactive password prompt requires a TTY so input is not echoed. Re-run with `ssh -t ...` or pass `--stdin` / `--password`.');
+        }
+
+        $output->write($prompt, false, OutputInterface::OUTPUT_RAW);
 
         try {
             $line = '';

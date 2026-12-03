@@ -577,7 +577,7 @@ if [ "$SETUP_PW_CHOICE" -eq 1 ]; then
         if [ -n "$BACKUP_PW" ]; then
             if ssh $PORT_OPT "$USERNAME@$HOST" user password --stdin <<< "$BACKUP_PW" >/dev/null 2>&1; then
                 printf "  %s✔%s %sMot de passe de secours configuré avec succès pour @%s%s\n" "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$USERNAME" "$C_RESET"
-                printf "    %sEn cas de perte de clé, restaurez votre compte avec : %sssh%s %s@%s recover%s\n" "$C_MUTED" "$C_CYAN" "$PORT_OPT" "$USERNAME" "$HOST" "$C_RESET"
+                printf "    %sEn cas de perte de clé, restaurez votre compte avec : %sssh -t%s %s@%s recover%s\n" "$C_MUTED" "$C_CYAN" "$PORT_OPT" "$USERNAME" "$HOST" "$C_RESET"
             else
                 printf "  %s!%s %sImpossible d'enregistrer le mot de passe via SSH%s\n" "$C_GOLD" "$C_RESET" "$C_MUTED" "$C_RESET"
             fi

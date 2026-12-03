@@ -456,7 +456,7 @@ if ($setPwChoice -match '^(o|oui|y|yes)$') {
         try {
             $plainPw | ssh $portOpt "$userName@$hostName" user password --stdin | Out-Null
             Write-Host "  $escGreen✔$escReset $escBold$escWhite Mot de passe de secours enregistré pour @$username$escReset"
-            Write-Host "    $escMuted En cas de perte de clé, restaurez votre accès avec : $escCyan ssh$portOpt $userName@$hostName recover$escReset"
+            Write-Host "    $escMuted En cas de perte de clé, restaurez votre accès avec : $escCyan ssh -t$portOpt $userName@$hostName recover$escReset"
         } catch {
             Write-Host "  $escGold!$escReset $escMuted Impossible d'enregistrer le mot de passe via SSH$escReset"
         }

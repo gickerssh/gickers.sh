@@ -468,10 +468,10 @@ Arguments:
 DESC;
         $passwordExample = <<<'EX'
   # Set your own backup password
-  {ssh} user password
+  {ssh-t} user password
 
   # Set backup password for another user (admin only)
-  {ssh} user password alice
+  {ssh-t} user password alice
 EX;
         $user->addChild($this->factory->leaf('password [USERNAME]', 'Set or update backup password for a user', $passwordLong, [], [
             new FlagSpec('p', 'password', 'string', 'plain password'),

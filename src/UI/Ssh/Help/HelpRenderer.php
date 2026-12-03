@@ -490,13 +490,14 @@ final class HelpRenderer
         }
 
         $activeUser = (null !== $username && '' !== trim($username)) ? trim($username) : $extractedUser;
+        $sshTCommand = preg_replace('/\bssh\b/', 'ssh -t', $sshCommand, 1) ?? $sshCommand;
         $httpBase = self::httpBaseFromSsh($sshCommand, $httpPublicUrl);
 
         $result = ltrim(rtrim($text), "\r\n");
 
         // 1. Resolve Twig dynamic variables: {{ username }}, {{ username|default('alice') }}, {{ host }}, {{ ssh }}, {{ http }}
         $twigPattern = '/\{\{\s*([a-zA-Z0-9_\-]+)(?:\s*\|\s*default\(\s*(?:([\'"])(.*?)\2|([^)\'"]*))\s*\))?\s*\}\}/';
-        $result = (string) preg_replace_callback($twigPattern, static function (array $m) use ($activeUser, $host, $sshCommand, $baseSsh, $httpBase): string {
+        $result = (string) preg_replace_callback($twigPattern, static function (array $m) use ($activeUser, $host, $sshCommand, $sshTCommand, $baseSsh, $httpBase): string {
             $var = strtolower($m[1]);
             $default = (isset($m[2]) && '' !== $m[2] && isset($m[3])) ? $m[3] : (isset($m[4]) && '' !== trim($m[4]) ? trim($m[4]) : null);
 
@@ -504,6 +505,7 @@ final class HelpRenderer
                 'username', 'user' => null !== $activeUser ? $activeUser : ($default ?? 'username'),
                 'host', 'domain', 'app_domain' => $host,
                 'ssh', 'sshprefix', 'ssh_prefix' => $sshCommand,
+                'ssh-t', 'ssh_t', 'ssht' => $sshTCommand,
                 'ssh-base', 'ssh_base', 'sshbase' => $baseSsh,
                 'http', 'httpprefix', 'http_prefix' => $httpBase,
                 'app', 'app_name', 'appname' => 'gickers.sh',
@@ -524,8 +526,8 @@ final class HelpRenderer
 
         // 4. Resolve explicit backward-compatible placeholders
         return str_replace(
-            ['{ssh-base}', '{ssh}', '{host}', '{http}', '{username}', '{app}', '{server_name}'],
-            [$baseSsh, $sshCommand, $httpBase, $host, null !== $activeUser ? $activeUser : 'username', 'gickers.sh', $host],
+            ['{ssh-base}', '{ssh-t}', '{ssh}', '{host}', '{http}', '{username}', '{app}', '{server_name}'],
+            [$baseSsh, $sshTCommand, $sshCommand, $httpBase, $host, null !== $activeUser ? $activeUser : 'username', 'gickers.sh', $host],
             $result
         );
     }

@@ -91,6 +91,11 @@ final class SshEntrypointCommand extends Command
 
         try {
             $commandLine = $this->resolveCommandLine($input);
+            $earlyTokens = '' !== $commandLine ? (new StringInput($commandLine))->getRawTokens(false) : [];
+            $decorated = $this->shouldDecorate($earlyTokens, $output);
+            $output->setDecorated($decorated);
+            $errOutput->setDecorated($decorated);
+
             [$commandLine, $tokenSecret] = $this->extractToken($input, $commandLine);
             $targetUsername = $this->resolveTargetUser($input);
 
@@ -152,13 +157,13 @@ final class SshEntrypointCommand extends Command
             // reach `signup`, `recover`, or `install`. Only truly keyless connections are gated by allow-keyless here.
             $hasFingerprint = null !== $fingerprint && '' !== $fingerprint;
             if (null === $user && !$hasFingerprint && !$isInstall && !$this->serverPolicy->allowKeyless()) {
-                throw new AccessDenied('unauthorized');
+                return $this->denyAccess($errOutput, keyless: true, targetUsername: $targetUsername);
             }
             // An unknown public key may recover an existing account, claim admin via token, or fetch installer
             // even when self-service signup is closed; all other surfaces stay closed when allow-signup=false.
             $unknownKey = null === $user && $hasFingerprint;
             if ($unknownKey && !$isRecover && !$isInstall && !$isClaimToken && !$this->serverPolicy->allowSignup()) {
-                throw new AccessDenied('unauthorized');
+                return $this->denyAccess($errOutput, keyless: false, targetUsername: $targetUsername);
             }
 
             // Fill SshSession and Security TokenStorage
@@ -279,12 +284,6 @@ final class SshEntrypointCommand extends Command
                 );
 
                 return Command::SUCCESS;
-            }
-
-            $decorated = $this->shouldDecorate($tokens, $output);
-            $output->setDecorated($decorated);
-            if ($output instanceof ConsoleOutputInterface) {
-                $output->getErrorOutput()->setDecorated($decorated);
             }
 
             // Help routing: `help [path…]`, a trailing `--help`/`-h`, or a bare
@@ -498,14 +497,14 @@ final class SshEntrypointCommand extends Command
             if ($decorated) {
                 $banner = \App\UI\Tui\Render\Theme::style('⚡ gickers.sh — Clé non autorisée', \App\UI\Tui\Render\Theme::SELECTOR, bold: true);
                 $sub = sprintf('Your SSH key is not registered for @%s. If this is your account, recover access with:', \App\UI\Tui\Render\Theme::style($targetUsername, \App\UI\Tui\Render\Theme::FG, bold: true));
-                $recCmd = \App\UI\Ssh\Help\CliHighlighter::highlightLine(sprintf('%s recover', $sshCommand));
+                $recCmd = \App\UI\Ssh\Help\CliHighlighter::highlightLine(sprintf('%s recover', preg_replace('/^ssh\b/', 'ssh -t', $sshCommand) ?? $sshCommand));
 
                 $msg = "\n"
                     . $banner . "\n\n"
                     . '  ' . $sub . "\n"
                     . '     ' . $recCmd . "\n";
             } else {
-                $msg = sprintf("Your SSH key is not registered for @%s. If this is your account, recover access with:\n  %s recover", $targetUsername, $sshCommand);
+                $msg = sprintf("Your SSH key is not registered for @%s. If this is your account, recover access with:\n  %s recover", $targetUsername, preg_replace('/^ssh\b/', 'ssh -t', $sshCommand) ?? $sshCommand);
             }
 
             $errOutput->writeln($msg, OutputInterface::OUTPUT_RAW);
@@ -521,6 +520,46 @@ final class SshEntrypointCommand extends Command
             'Your SSH key is not registered. Claim a username with:',
             false,
         );
+        $errOutput->writeln($msg, OutputInterface::OUTPUT_RAW);
+
+        return Command::FAILURE;
+    }
+
+    private function denyAccess(OutputInterface $errOutput, bool $keyless, ?string $targetUsername = null): int
+    {
+        $decorated = $errOutput->isDecorated();
+        $host = parse_url($this->serverSettings->sshPublicUrl, \PHP_URL_HOST);
+        $host = is_string($host) && '' !== $host ? $host : 'gits.run';
+        $sshCommand = Help\HelpRenderer::sshCommandFromPublicUrl($this->serverSettings->sshPublicUrl, $targetUsername ?? '<username>');
+        $recoverCommand = sprintf('%s recover', preg_replace('/^ssh\b/', 'ssh -t', $sshCommand) ?? $sshCommand);
+
+        if ($decorated) {
+            $banner = \App\UI\Tui\Render\Theme::style(sprintf('⚡ %s — Private instance', $host), \App\UI\Tui\Render\Theme::SELECTOR, bold: true);
+            if ($keyless) {
+                $line1 = \App\UI\Tui\Render\Theme::style('Anonymous SSH connections are disabled on this server.', \App\UI\Tui\Render\Theme::FG);
+                $line2 = \App\UI\Tui\Render\Theme::style('Please authenticate with a registered SSH key (', \App\UI\Tui\Render\Theme::MUTED)
+                    . \App\UI\Ssh\Help\CliHighlighter::highlightLine('ssh-add -l')
+                    . \App\UI\Tui\Render\Theme::style(').', \App\UI\Tui\Render\Theme::MUTED);
+                $msg = "\n" . $banner . "\n\n  " . $line1 . "\n  " . $line2 . "\n";
+            } else {
+                $line1 = \App\UI\Tui\Render\Theme::style('Public signups are closed on this server.', \App\UI\Tui\Render\Theme::FG);
+                $line2 = \App\UI\Tui\Render\Theme::style('Already have an account? Recover access with:', \App\UI\Tui\Render\Theme::MUTED);
+                $recCmd = \App\UI\Ssh\Help\CliHighlighter::highlightLine($recoverCommand);
+                $msg = "\n" . $banner . "\n\n  " . $line1 . "\n  " . $line2 . "\n     " . $recCmd . "\n";
+            }
+        } elseif ($keyless) {
+            $msg = sprintf(
+                "⚡ %s — Private instance\n\n  Anonymous SSH connections are disabled on this server.\n  Please authenticate with a registered SSH key (ssh-add -l).",
+                $host,
+            );
+        } else {
+            $msg = sprintf(
+                "⚡ %s — Private instance\n\n  Public signups are closed on this server.\n  Already have an account? Recover access with:\n    %s",
+                $host,
+                $recoverCommand,
+            );
+        }
+
         $errOutput->writeln($msg, OutputInterface::OUTPUT_RAW);
 
         return Command::FAILURE;

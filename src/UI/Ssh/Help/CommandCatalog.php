@@ -75,7 +75,7 @@ DESC;
   {ssh:<username>} signup | bash
 
   # Recover existing account with backup password
-  {ssh} recover <username>
+  {ssh-t} recover <username>
 EX;
         if ($canAnonRead) {
             $example .= <<<'EX'
