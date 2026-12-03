@@ -19,6 +19,7 @@ use App\UI\Tui\Widget\DocumentWidget;
 use App\UI\Tui\Widget\LinesWidget;
 use App\Wiki\Application\WikiContentInterpolator;
 use App\Wiki\Domain\Model\WikiPage;
+use Revolt\EventLoop;
 use Symfony\Component\Tui\Input\Key;
 use Symfony\Component\Tui\Render\RenderContext;
 use Symfony\Component\Tui\Widget\AbstractWidget;
@@ -33,11 +34,13 @@ final class WikiPageView extends View
     private ?string $lastIndicatorKey = null;
     private ?WikiPage $page = null;
     private ?string $flash = null;
+    private ?string $flashTimer = null;
     private bool $loaded = false;
 
     public function __construct(
         private readonly Views $views,
         private readonly string $slug,
+        private readonly ?string $initialAnchor = null,
     ) {
         $this->expandVertically(true);
 
@@ -56,6 +59,27 @@ final class WikiPageView extends View
 
             return [Ansi::fit($line, $cols), Chrome::rule($cols)];
         });
+        $this->crumb->onClickLine(function (int $line, int $col, bool $nav): bool {
+            $hit = $this->crumbTargetAt($line, $col);
+            if (null === $hit) {
+                return false;
+            }
+
+            return TuiLinkRouter::open(
+                $this->views,
+                $hit['url'],
+                null,
+                function (string $external): void {
+                    $this->setFlash('🔗 ' . $external);
+                },
+                fn (string $anchor) => $this->doc->scrollToAnchor($anchor),
+            );
+        });
+        $this->crumb->onHoverSpan(function (int $line, int $col): ?array {
+            $hit = $this->crumbTargetAt($line, $col);
+
+            return null === $hit ? null : [$hit['start'], $hit['end']];
+        });
 
         $this->doc = new DocumentWidget($this->views->renderer, $this->views->async());
         $this->doc->expandVertically(true);
@@ -65,9 +89,9 @@ final class WikiPageView extends View
                 $url,
                 null,
                 function (string $external): void {
-                    $this->flash = '🔗 ' . $external;
-                    $this->chrome->refresh();
+                    $this->setFlash('🔗 ' . $external);
                 },
+                fn (string $anchor) => $this->doc->scrollToAnchor($anchor),
             );
         });
         $this->doc->onCopyCode(function (string $code): void {
@@ -78,8 +102,7 @@ final class WikiPageView extends View
             if (\strlen($preview) > 60) {
                 $preview = substr($preview, 0, 57).'...';
             }
-            $this->flash = '📋 Copied: '.$preview;
-            $this->chrome->refresh();
+            $this->setFlash('📋 Copied: '.$preview);
         });
 
         $this->indicator = new class($this->doc) extends AbstractWidget {
@@ -127,7 +150,7 @@ final class WikiPageView extends View
         ]);
         $this->chrome->setStatus(function (int $cols): array {
             if (null !== $this->flash) {
-                return ["\e[7m".Ansi::fit(' '.trim($this->flash), $cols)."\e[0m"];
+                return [Chrome::flashLine($this->flash, $cols)];
             }
 
             return [Chrome::helpLine($this->keyHints(), $cols)];
@@ -206,8 +229,7 @@ final class WikiPageView extends View
     public function onAnyKey(string $data): bool
     {
         if (null !== $this->flash) {
-            $this->flash = null;
-            $this->chrome->refresh();
+            $this->setFlash(null);
 
             return true;
         }
@@ -258,10 +280,28 @@ final class WikiPageView extends View
     private function reload(): bool
     {
         $this->loadPage();
-        $this->flash = 'Refreshed '.$this->slug;
-        $this->chrome->refresh();
+        $this->setFlash('Refreshed '.$this->slug);
 
         return true;
+    }
+
+    private function setFlash(?string $message): void
+    {
+        if (null !== $this->flashTimer) {
+            EventLoop::cancel($this->flashTimer);
+            $this->flashTimer = null;
+        }
+
+        $this->flash = $message;
+        $this->chrome->refresh();
+
+        if (null !== $message) {
+            $this->flashTimer = EventLoop::delay(5.0, function (): void {
+                $this->flashTimer = null;
+                $this->flash = null;
+                $this->chrome->refresh();
+            });
+        }
     }
 
     private function loadPage(): void
@@ -299,8 +339,133 @@ final class WikiPageView extends View
         $interpolator = new WikiContentInterpolator();
         $username = $this->views->session()->actor?->username();
         $content = $interpolator->interpolate($content, $host, $sshCmd, $port, $username, $this->views->settings->name ?: $host);
+        $content = self::decorateCodeBlocksForTui($content, $page->category());
 
         $this->doc->setDocument($page->slugString().'.md', $content);
+        if (null !== $this->initialAnchor) {
+            $this->doc->scrollToAnchor($this->initialAnchor);
+        }
         $this->chrome->refresh();
+    }
+
+    /**
+     * @return array{url: string, start: int, end: int}|null
+     */
+    private function crumbTargetAt(int $line, int $col): ?array
+    {
+        if (0 !== $line) {
+            return null;
+        }
+
+        $page = $this->page;
+        $cat = null !== $page ? $page->category() : 'Wiki';
+        $title = null !== $page ? $page->title() : $this->slug;
+
+        $wikiStart = 2;
+        $wikiEnd = $wikiStart + Ansi::width('Wiki');
+        $catStart = $wikiEnd + 3;
+        $catEnd = $catStart + Ansi::width($cat);
+        $titleStart = $catEnd + 3;
+        $titleEnd = $titleStart + Ansi::width($title);
+
+        if ($col >= $wikiStart && $col < $wikiEnd) {
+            return ['url' => 'tui://tab/wiki', 'start' => $wikiStart, 'end' => $wikiEnd];
+        }
+        if ($col >= $catStart && $col < $catEnd) {
+            return ['url' => 'tui://tab/wiki?filter='.rawurlencode($cat), 'start' => $catStart, 'end' => $catEnd];
+        }
+        if ($col >= $titleStart && $col < $titleEnd) {
+            return ['url' => '#top', 'start' => $titleStart, 'end' => $titleEnd];
+        }
+
+        return null;
+    }
+
+    /**
+     * Convert top-level fenced code blocks into `<pre class="code-* hover-border-*">`
+     * colored by the current section's subject (or page category) for TUI rendering.
+     */
+    private static function decorateCodeBlocksForTui(string $markdown, string $category): string
+    {
+        $defaultColor = self::categoryAccentColor($category);
+        $currentColor = $defaultColor;
+        $lines = preg_split('/\r\n|\r|\n/', $markdown) ?: [];
+        $out = [];
+        $count = \count($lines);
+
+        for ($i = 0; $i < $count; ++$i) {
+            $line = $lines[$i];
+            if (1 === preg_match('/^#{1,6}\s+(.+)$/', $line, $hm)) {
+                $currentColor = self::headingAccentColor($hm[1]) ?? $defaultColor;
+                $out[] = $line;
+                continue;
+            }
+
+            if (1 === preg_match('/^```([a-zA-Z0-9_-]*)\s*$/', $line, $fm)) {
+                $lang = $fm[1];
+                $codeLines = [];
+                $closed = false;
+                for ($j = $i + 1; $j < $count; ++$j) {
+                    if (1 === preg_match('/^```\s*$/', $lines[$j])) {
+                        $closed = true;
+                        $i = $j;
+                        break;
+                    }
+                    $codeLines[] = $lines[$j];
+                }
+                if ($closed) {
+                    $escaped = htmlspecialchars(implode("\n", $codeLines), \ENT_NOQUOTES, 'UTF-8');
+                    $codeAttr = '' !== $lang ? ' class="language-'.$lang.'"' : '';
+                    $out[] = '<pre class="code-'.$currentColor.' hover-border-'.$currentColor.'"><code'.$codeAttr.'>'.$escaped.'</code></pre>';
+                    continue;
+                }
+            }
+
+            $out[] = $line;
+        }
+
+        return implode("\n", $out);
+    }
+
+    private static function categoryAccentColor(string $category): string
+    {
+        return match (strtolower(trim($category))) {
+            'overview', 'workflows' => 'cyan',
+            'signup' => 'purple',
+            'login' => 'warning',
+            'repo' => 'blue',
+            'deploy' => 'green',
+            'collab' => 'teal',
+            'admin' => 'orange',
+            default => 'blue',
+        };
+    }
+
+    private static function headingAccentColor(string $heading): ?string
+    {
+        $h = strtolower($heading);
+        if (str_contains($h, 'deploy') || str_contains($heading, '🚢')) {
+            return 'green';
+        }
+        if (str_contains($h, 'signup') || str_contains($heading, '🚀')) {
+            return 'purple';
+        }
+        if (str_contains($h, 'login') || str_contains($h, 'ssh-add') || str_contains($h, 'magic') || str_contains($heading, '🔑')) {
+            return 'warning';
+        }
+        if (str_contains($h, 'collab') || str_contains($heading, '👥')) {
+            return 'teal';
+        }
+        if (str_contains($h, 'admin') || str_contains($heading, '⚙️')) {
+            return 'orange';
+        }
+        if (str_contains($h, 'repo') || str_contains($h, 'branch') || str_contains($heading, '📦') || str_contains($heading, '🛡️')) {
+            return 'blue';
+        }
+        if (str_contains($h, 'install') || str_contains($h, 'cheat-sheet') || str_contains($h, 'workflow') || str_contains($heading, '⚡') || str_contains($heading, '🔗')) {
+            return 'cyan';
+        }
+
+        return null;
     }
 }

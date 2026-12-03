@@ -30,6 +30,7 @@ final class ReadmePane extends RepoScreen
                     $this->repo->flash = '🔗 ' . $external;
                     $this->repo->root()->refreshChrome();
                 },
+                fn (string $anchor) => $this->doc->scrollToAnchor($anchor),
             );
         });
 

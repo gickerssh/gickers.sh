@@ -1,10 +1,10 @@
 <div class="wiki-header" style="width: 100%;">
     <div class="breadcrumbs" style="padding-left: 1;">
-        <span style="color: #565f89;">Wiki</span>
+        <a href="tui://tab/wiki" style="color: #565f89;">Wiki</a>
         <span style="color: #3b4261;"> / </span>
-        <span style="color: #7dcfff;">{{ category }}</span>
+        <a href="tui://tab/wiki?filter={{ category|url_encode }}" style="color: #7dcfff;">{{ category }}</a>
         <span style="color: #3b4261;"> / </span>
-        <span style="color: #7aa2f7; font-weight: bold;">{{ title }}</span>
+        <a href="#top" style="color: #7aa2f7; font-weight: bold;">{{ title }}</a>
         <span style="color: #565f89;"> ({{ slug }})</span>
         {% if updated is defined and updated != '' %}
             <span style="color: #565f89;"> · Updated {{ updated }}</span>

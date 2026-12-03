@@ -53,6 +53,7 @@ final class AboutPane extends View
                         ($this->onFlash)('🔗 ' . $external);
                     }
                 },
+                fn (string $anchor) => $this->doc->scrollToAnchor($anchor),
             );
         });
         $this->doc->onCopyCode(fn (string $code) => $this->copyToClipboard($code));

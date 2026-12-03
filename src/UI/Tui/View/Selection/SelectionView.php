@@ -63,7 +63,7 @@ final class SelectionView extends View
 
         $this->chrome->setStatus(function (int $cols): array {
             if (null !== $this->flash) {
-                return ["\e[7m" . Ansi::fit(' ' . trim($this->flash), $cols) . "\e[0m"];
+                return [Chrome::flashLine($this->flash, $cols)];
             }
 
             $activePane = $this->panes[$this->activeTab];

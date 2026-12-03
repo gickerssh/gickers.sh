@@ -21,6 +21,7 @@ final class WikiPane extends View
     private readonly ListWidget $list;
     private bool $loaded = false;
     private int $savedIndex = 0;
+    private ?string $pendingFilter = null;
 
     /**
      * @param \Closure(int $dir): void $onTab
@@ -175,10 +176,35 @@ final class WikiPane extends View
         }
     }
 
+    public function filterBy(string $query): void
+    {
+        $query = trim($query);
+        if ('' === $query) {
+            if ($this->filterableList->isOpen()) {
+                $this->filterableList->close();
+            }
+
+            return;
+        }
+        if (!$this->loaded) {
+            $this->pendingFilter = $query;
+
+            return;
+        }
+        $this->savedIndex = $this->list->index();
+        $this->filterableList->open($query);
+    }
+
     protected function onActivate(): void
     {
         if (!$this->loaded) {
             $this->reload();
+        }
+        if (null !== $this->pendingFilter) {
+            $q = $this->pendingFilter;
+            $this->pendingFilter = null;
+            $this->savedIndex = $this->list->index();
+            $this->filterableList->open($q);
         }
         $this->focus($this->filterableList->isOpen() ? $this->filterableList->input() : $this->list);
     }
