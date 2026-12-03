@@ -115,6 +115,7 @@ final class TwigTuiRenderer
         MinimalProcessEnv::applyTerminalImageProtocolHint();
         $projectDir = \dirname(__DIR__, 4);
         $html = $this->resolveLocalAssetImages($html, $projectDir);
+        $html = HoverBorderHtmlInjector::inject($html);
 
         $stylesheets = [
             (string) file_get_contents($projectDir . '/assets/tui/theme.css'),

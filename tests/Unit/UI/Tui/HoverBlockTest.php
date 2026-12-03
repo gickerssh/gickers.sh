@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\UI\Tui;
 
 use App\UI\Tui\Format\HoverBlock;
+use App\UI\Tui\Render\HoverBorderHtmlInjector;
+use App\UI\Tui\Render\TerminalEnhancer;
 use PHPUnit\Framework\TestCase;
 use Termstrap\Termstrap;
 
@@ -81,30 +83,73 @@ final class HoverBlockTest extends TestCase
         self::assertStringContainsString("\e[38;2;122;162;247m╰────────────────────╯\e[39m", $botLit);
     }
 
-    public function testHoverBorderClassAndAttributeWorkOnDivElements(): void
+    public function testHoverBorderClassAndAttributeWorkOnAnyElementWithoutBreakingBorders(): void
     {
         $css = (string) file_get_contents(\dirname(__DIR__, 4) . '/assets/tui/termstrap.css');
+        $themeCss = (string) file_get_contents(\dirname(__DIR__, 4) . '/assets/tui/theme.css');
         $termstrap = new Termstrap();
 
-        $rendered = $termstrap->render(
-            '<div class="hover-border-cyan">Div with class</div><div data-hover-border="green">Div with attribute</div>',
-            [
-                'width' => 50,
-                'theme' => 'none',
-                'stylesheets' => [$css],
-            ],
+        $html = HoverBorderHtmlInjector::inject(
+            '<div class="border rounded p-1 hover-border-purple" style="border-color: #3d59a1;">'
+            . '<div class="mb-1"><span class="badge bg-primary">GIT</span> <strong class="text-primary">Git Forge</strong></div>'
+            . '<div>Body</div>'
+            . '</div>'
+            . '<div class="border p-1" data-hover-border="cyan">Square box</div>'
+            . '<pre class="code-cyan hover-border-purple">echo hello</pre>'
         );
+
+        $rendered = $termstrap->render($html, [
+            'width' => 50,
+            'theme' => 'none',
+            'stylesheets' => [$themeCss, $css],
+        ]);
         $lines = preg_split('/\r\n|\r|\n/', $rendered) ?: [];
 
-        $cyanBlock = HoverBlock::detectAt($lines, 1, 5);
-        self::assertNotNull($cyanBlock);
-        self::assertSame([125, 207, 255], $cyanBlock['color']);
+        // 1. Rounded card keeps its rounded border and animates in purple (#bb9af7), overriding the blue GIT badge
+        $cardLine = null;
+        foreach ($lines as $i => $line) {
+            if (str_contains($line, 'Git Forge')) {
+                $cardLine = $i;
+                break;
+            }
+        }
+        self::assertNotNull($cardLine);
+        $card = HoverBlock::detectAt($lines, $cardLine, 5);
+        self::assertNotNull($card);
+        self::assertSame(HoverBlock::TYPE_CARD, $card['type']);
+        self::assertSame([187, 154, 247], $card['color']);
+        $topCard = HoverBlock::applyToLine($lines[$card['startLine']], $card['startLine'], $card, 1.0);
+        self::assertStringContainsString("\e[38;2;187;154;247m╭", $topCard);
 
-        $greenBlock = HoverBlock::detectAt($lines, 5, 5);
-        self::assertNotNull($greenBlock);
-        self::assertSame([158, 206, 106], $greenBlock['color']);
+        // 2. Square-bordered div with data-hover-border="cyan"
+        $squareLine = null;
+        foreach ($lines as $i => $line) {
+            if (str_contains($line, 'Square box')) {
+                $squareLine = $i;
+                break;
+            }
+        }
+        self::assertNotNull($squareLine);
+        $square = HoverBlock::detectAt($lines, $squareLine, 5);
+        self::assertNotNull($square);
+        self::assertSame(HoverBlock::TYPE_CARD, $square['type']);
+        self::assertSame([125, 207, 255], $square['color']);
+        $topSquare = HoverBlock::applyToLine($lines[$square['startLine']], $square['startLine'], $square, 1.0);
+        self::assertStringContainsString("\e[38;2;125;207;255m┌", $topSquare);
 
-        $topAnimated = HoverBlock::applyToLine($lines[$greenBlock['startLine']], $greenBlock['startLine'], $greenBlock, 1.0);
-        self::assertStringContainsString("\e[38;2;158;206;106m┏\e[m", $topAnimated);
+        // 3. Code block with code-cyan + hover-border-purple animates in purple and extracts cleanly
+        $preLine = null;
+        foreach ($lines as $i => $line) {
+            if (str_contains($line, 'hello')) {
+                $preLine = $i;
+                break;
+            }
+        }
+        self::assertNotNull($preLine);
+        $pre = HoverBlock::detectAt($lines, $preLine, 5);
+        self::assertNotNull($pre);
+        self::assertSame(HoverBlock::TYPE_CODE, $pre['type']);
+        self::assertSame([187, 154, 247], $pre['color']);
+        self::assertSame('echo hello', TerminalEnhancer::extractCodeBlockAt($lines, $preLine, true));
     }
 }

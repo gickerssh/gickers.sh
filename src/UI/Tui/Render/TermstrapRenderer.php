@@ -69,7 +69,7 @@ CSS;
                 break;
             case '.html':
             case '.htm':
-                $input = $content;
+                $input = HoverBorderHtmlInjector::inject($content);
                 break;
             case '.gif':
                 $input = '<img src="' . htmlspecialchars($filename, \ENT_QUOTES, 'UTF-8') . '" alt="Animated GIF" />';

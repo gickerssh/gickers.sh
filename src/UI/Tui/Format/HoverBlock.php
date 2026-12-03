@@ -41,9 +41,54 @@ final class HoverBlock
     }
 
     /**
+     * Extract and strip zero-width hover-border color markers from rendered lines
+     * so no terminal ever renders a replacement glyph for U+200B / Variation Selectors.
+     *
+     * @param list<string> $lines
+     *
+     * @return array{0: list<string>, 1: array<int, list<array{col: int, color: array{0: int, 1: int, 2: int}}>>}
+     */
+    public static function extractAndStripMarkers(array $lines): array
+    {
+        $clean = [];
+        $markers = [];
+
+        foreach ($lines as $i => $line) {
+            if (!str_contains($line, "\u{200B}")) {
+                $clean[] = $line;
+                continue;
+            }
+
+            if (preg_match_all('/\x{200B}([\x{FE00}-\x{FE0F}]{6})/u', $line, $matches, \PREG_OFFSET_CAPTURE)) {
+                foreach ($matches[1] as $m) {
+                    $chars = preg_split('//u', $m[0], -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                    if (6 === \count($chars)) {
+                        $nibbles = array_map(static fn (string $c): int => (int) mb_ord($c, 'UTF-8') - 0xFE00, $chars);
+                        $prefix = substr($line, 0, $m[1]);
+                        $col = AnsiUtils::visibleWidth($prefix);
+                        $markers[$i][] = [
+                            'col' => $col,
+                            'color' => [
+                                ($nibbles[0] << 4) | $nibbles[1],
+                                ($nibbles[2] << 4) | $nibbles[3],
+                                ($nibbles[4] << 4) | $nibbles[5],
+                            ],
+                        ];
+                    }
+                }
+            }
+
+            $clean[] = self::stripZeroWidthMarkers($line);
+        }
+
+        return [$clean, $markers];
+    }
+
+    /**
      * Detect a code block or bordered card covering ($lineIndex, $col).
      *
      * @param list<string> $lines
+     * @param array<int, list<array{col: int, color: array{0: int, 1: int, 2: int}}>> $markerColors
      *
      * @return array{
      *     type: string,
@@ -57,18 +102,18 @@ final class HoverBlock
      *     hasBottomCap: bool,
      * }|null
      */
-    public static function detectAt(array $lines, int $lineIndex, int $col): ?array
+    public static function detectAt(array $lines, int $lineIndex, int $col, array $markerColors = [], bool $requireMarker = false): ?array
     {
         if (!isset($lines[$lineIndex])) {
             return null;
         }
 
-        $code = self::detectCodeBlock($lines, $lineIndex, $col);
+        $code = self::detectCodeBlock($lines, $lineIndex, $col, $markerColors, $requireMarker);
         if (null !== $code) {
             return $code;
         }
 
-        return self::detectCard($lines, $lineIndex, $col);
+        return self::detectCard($lines, $lineIndex, $col, $markerColors, $requireMarker);
     }
 
     /**
@@ -119,7 +164,7 @@ final class HoverBlock
      *     hasBottomCap: bool,
      * }|null
      */
-    private static function detectCodeBlock(array $lines, int $lineIndex, int $col): ?array
+    private static function detectCodeBlock(array $lines, int $lineIndex, int $col, array $markerColors = [], bool $requireMarker = false): ?array
     {
         $isBody = TerminalEnhancer::isCodeBlockLine($lines[$lineIndex]);
         $isTopCap = !$isBody && self::isTopCapLine($lines[$lineIndex]) && isset($lines[$lineIndex + 1]) && TerminalEnhancer::isCodeBlockLine($lines[$lineIndex + 1]);
@@ -176,6 +221,14 @@ final class HoverBlock
             $bgColor = [(int) $parts[0], (int) $parts[1], (int) $parts[2]];
         }
 
+        $markerColor = self::findMarkerColor($markerColors, $bodyStart, $bodyEnd, $leftCol, $rightCol)
+            ?? self::extractHoverMarkerColor($lines, $bodyStart, $bodyEnd, $leftCol, $rightCol);
+        if (null !== $markerColor) {
+            $color = $markerColor;
+        } elseif ($requireMarker && [122, 162, 247] === $color) {
+            return null;
+        }
+
         return [
             'type' => self::TYPE_CODE,
             'startLine' => $startLine,
@@ -188,6 +241,13 @@ final class HoverBlock
             'hasBottomCap' => $hasBottomCap,
         ];
     }
+
+    private const BOX_STYLES = [
+        '╭' => ['topRight' => '╮', 'botLeft' => '╰', 'botRight' => '╯', 'vertical' => '│'],
+        '┌' => ['topRight' => '┐', 'botLeft' => '└', 'botRight' => '┘', 'vertical' => '│'],
+        '╔' => ['topRight' => '╗', 'botLeft' => '╚', 'botRight' => '╝', 'vertical' => '║'],
+        '┏' => ['topRight' => '┓', 'botLeft' => '┗', 'botRight' => '┛', 'vertical' => '┃'],
+    ];
 
     /**
      * @param list<string> $lines
@@ -202,48 +262,48 @@ final class HoverBlock
      *     bgColor: array{0: int, 1: int, 2: int},
      *     hasTopCap: bool,
      *     hasBottomCap: bool,
+     *     vChar: string,
      * }|null
      */
-    private static function detectCard(array $lines, int $lineIndex, int $col): ?array
+    private static function detectCard(array $lines, int $lineIndex, int $col, array $markerColors = [], bool $requireMarker = false): ?array
     {
         $max = \count($lines) - 1;
 
-        // Scan upward (up to 16 rows) for a `╭...╮` top border spanning $col
+        // Scan upward (up to 16 rows) for any box-drawing top border spanning $col
         $topLine = null;
         $leftCol = 0;
         $rightCol = 0;
+        $boxStyle = null;
 
         for ($r = $lineIndex; $r >= max(0, $lineIndex - 16); --$r) {
-            $plain = AnsiUtils::stripAnsiCodes($lines[$r]);
-            if (!str_contains($plain, '╭')) {
-                continue;
-            }
+            $plain = self::stripZeroWidthMarkers(AnsiUtils::stripAnsiCodes($lines[$r]));
             $boxes = self::findBoxTopSpans($plain);
-            foreach ($boxes as [$l, $rr]) {
+            foreach ($boxes as [$l, $rr, $style]) {
                 if ($col >= $l && $col <= $rr) {
                     $topLine = $r;
                     $leftCol = $l;
                     $rightCol = $rr;
+                    $boxStyle = $style;
                     break 2;
                 }
             }
         }
 
-        if (null === $topLine) {
+        if (null === $topLine || null === $boxStyle) {
             return null;
         }
 
-        // Scan downward from $topLine + 1 to find the matching `╰...╯` at [$leftCol, $rightCol]
+        // Scan downward from $topLine + 1 to find the matching bottom corners at [$leftCol, $rightCol]
         $bottomLine = null;
         for ($r = $topLine + 1; $r <= min($max, $topLine + 20); ++$r) {
-            $plain = AnsiUtils::stripAnsiCodes($lines[$r]);
+            $plain = self::stripZeroWidthMarkers(AnsiUtils::stripAnsiCodes($lines[$r]));
             $leftChar = self::charAtCol($plain, $leftCol);
             $rightChar = self::charAtCol($plain, $rightCol);
-            if ('╰' === $leftChar && '╯' === $rightChar) {
+            if ($boxStyle['botLeft'] === $leftChar && $boxStyle['botRight'] === $rightChar) {
                 $bottomLine = $r;
                 break;
             }
-            if ('│' !== $leftChar || '│' !== $rightChar) {
+            if ($boxStyle['vertical'] !== $leftChar || ($boxStyle['vertical'] !== $rightChar && '' !== $rightChar && ' ' !== $rightChar)) {
                 return null;
             }
         }
@@ -252,8 +312,16 @@ final class HoverBlock
             return null;
         }
 
-        // Pick accent color from the first colored badge/heading inside the card
-        $color = self::extractCardAccentColor($lines, $topLine, $bottomLine, $leftCol, $rightCol);
+        // Prefer explicit `hover-border-*` / `data-hover-border` marker color,
+        // otherwise pick accent color from the first colored badge/heading inside the card.
+        $markerColor = self::findMarkerColor($markerColors, $topLine + 1, $bottomLine - 1, $leftCol + 1, $rightCol - 1)
+            ?? self::extractHoverMarkerColor($lines, $topLine + 1, $bottomLine - 1, $leftCol + 1, $rightCol - 1);
+        if ($requireMarker && null === $markerColor) {
+            return null;
+        }
+
+        $color = $markerColor
+            ?? self::extractCardAccentColor($lines, $topLine, $bottomLine, $leftCol, $rightCol);
 
         return [
             'type' => self::TYPE_CARD,
@@ -265,6 +333,7 @@ final class HoverBlock
             'bgColor' => [36, 40, 59],
             'hasTopCap' => false,
             'hasBottomCap' => false,
+            'vChar' => $boxStyle['vertical'],
         ];
     }
 
@@ -471,12 +540,18 @@ final class HoverBlock
             return $line;
         }
 
+        $vChar = $block['vChar'] ?? '│';
         $before = 0 === $leftCol ? '' : AnsiUtils::sliceByColumn($line, 0, $leftCol);
-        $leftEdge = $lightLeft ? ($fg . "│\x1b[39m") : AnsiUtils::sliceByColumn($line, $leftCol, 1);
-        $inner = ($rightCol - $leftCol - 1) > 0
-            ? AnsiUtils::sliceByColumn($line, $leftCol + 1, $rightCol - $leftCol - 1)
+        $leftEdge = $lightLeft ? ($fg . $vChar . "\x1b[39m") : AnsiUtils::sliceByColumn($line, $leftCol, 1);
+        $innerWidth = max(0, $rightCol - $leftCol - 1);
+        $inner = $innerWidth > 0
+            ? AnsiUtils::sliceByColumn($line, $leftCol + 1, $innerWidth)
             : '';
-        $rightEdge = $lightRight ? ($fg . "│\x1b[39m") : AnsiUtils::sliceByColumn($line, $rightCol, 1);
+        $actualInnerWidth = AnsiUtils::visibleWidth($inner);
+        if ($actualInnerWidth < $innerWidth) {
+            $inner .= str_repeat(' ', $innerWidth - $actualInnerWidth);
+        }
+        $rightEdge = $lightRight ? ($fg . $vChar . "\x1b[39m") : AnsiUtils::sliceByColumn($line, $rightCol, 1);
         $after = ($rightCol + 1) < $total ? AnsiUtils::sliceByColumn($line, $rightCol + 1, $total - ($rightCol + 1)) : '';
 
         return $before . $leftEdge . $inner . $rightEdge . $after;
@@ -716,23 +791,33 @@ final class HoverBlock
     }
 
     /**
-     * Find all `[leftCol, rightCol]` spans of `╭...╮` on a plain line.
+     * Find all `[leftCol, rightCol, style]` spans of box top borders on a plain line.
      *
-     * @return list<array{0: int, 1: int}>
+     * @return list<array{0: int, 1: int, 2: array{topRight: string, botLeft: string, botRight: string, vertical: string}}>
      */
     private static function findBoxTopSpans(string $plain): array
     {
+        if (1 !== preg_match('/[╭┌╔┏]/u', $plain)) {
+            return [];
+        }
+
         $spans = [];
         $chars = preg_split('//u', $plain, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $col = 0;
         $openCol = null;
+        $openStyle = null;
 
         foreach ($chars as $ch) {
-            if ('╭' === $ch) {
+            if ("\u{200B}" === $ch) {
+                continue;
+            }
+            if (isset(self::BOX_STYLES[$ch])) {
                 $openCol = $col;
-            } elseif ('╮' === $ch && null !== $openCol) {
-                $spans[] = [$openCol, $col];
+                $openStyle = self::BOX_STYLES[$ch];
+            } elseif (null !== $openStyle && $openStyle['topRight'] === $ch && null !== $openCol) {
+                $spans[] = [$openCol, $col, $openStyle];
                 $openCol = null;
+                $openStyle = null;
             }
             $col += max(0, mb_strwidth($ch, 'UTF-8'));
         }
@@ -740,11 +825,76 @@ final class HoverBlock
         return $spans;
     }
 
+    /**
+     * @param array<int, list<array{col: int, color: array{0: int, 1: int, 2: int}}>> $markerColors
+     *
+     * @return array{0: int, 1: int, 2: int}|null
+     */
+    private static function findMarkerColor(array $markerColors, int $startLine, int $endLine, int $leftCol, int $rightCol): ?array
+    {
+        for ($r = $startLine; $r <= $endLine; ++$r) {
+            if (!isset($markerColors[$r])) {
+                continue;
+            }
+            foreach ($markerColors[$r] as $entry) {
+                if ($entry['col'] >= $leftCol && $entry['col'] <= $rightCol) {
+                    return $entry['color'];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Extract explicit hover border color from zero-width marker `\u{200B}[\u{FE00}-\u{FE0F}]{6}`.
+     *
+     * @param list<string> $lines
+     *
+     * @return array{0: int, 1: int, 2: int}|null
+     */
+    private static function extractHoverMarkerColor(array $lines, int $startLine, int $endLine, int $leftCol, int $rightCol): ?array
+    {
+        $width = max(1, $rightCol - $leftCol + 1);
+        for ($r = $startLine; $r <= $endLine; ++$r) {
+            if (!isset($lines[$r]) || !str_contains($lines[$r], "\u{200B}")) {
+                continue;
+            }
+            $slice = AnsiUtils::sliceByColumn($lines[$r], $leftCol, $width);
+            if (1 === preg_match('/\x{200B}([\x{FE00}-\x{FE0F}]{6})/u', $slice, $m)) {
+                $chars = preg_split('//u', $m[1], -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                if (6 === \count($chars)) {
+                    $nibbles = array_map(static fn (string $c): int => (int) mb_ord($c, 'UTF-8') - 0xFE00, $chars);
+
+                    return [
+                        ($nibbles[0] << 4) | $nibbles[1],
+                        ($nibbles[2] << 4) | $nibbles[3],
+                        ($nibbles[4] << 4) | $nibbles[5],
+                    ];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static function stripZeroWidthMarkers(string $plain): string
+    {
+        if (!str_contains($plain, "\u{200B}")) {
+            return $plain;
+        }
+
+        return preg_replace('/[\x{200B}\x{FE00}-\x{FE0F}]/u', '', $plain) ?? $plain;
+    }
+
     private static function charAtCol(string $plain, int $targetCol): string
     {
         $chars = preg_split('//u', $plain, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $col = 0;
         foreach ($chars as $ch) {
+            if ("\u{200B}" === $ch) {
+                continue;
+            }
             if ($col === $targetCol) {
                 return $ch;
             }

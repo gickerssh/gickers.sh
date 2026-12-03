@@ -351,8 +351,8 @@ final class TerminalEnhancer
 
     private static function cleanCodeLine(string $line): string
     {
-        // Strip Kitty APC graphics, OSC, DCS, and CSI SGR sequences
-        $stripped = preg_replace('/\x1b_[^\x1b]*\x1b\\\\|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\\\)|\x1bP[^\x1b]*\x1b\\\\|\x1b\[[0-9;:?]*[A-Za-z]/', '', $line) ?? $line;
+        // Strip Kitty APC graphics, OSC, DCS, and CSI SGR sequences plus hover-border zero-width markers
+        $stripped = preg_replace('/\x1b_[^\x1b]*\x1b\\\\|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\\\)|\x1bP[^\x1b]*\x1b\\\\|\x1b\[[0-9;:?]*[A-Za-z]|[\x{200B}\x{FE00}-\x{FE0F}]/u', '', $line) ?? $line;
 
         return trim($stripped);
     }

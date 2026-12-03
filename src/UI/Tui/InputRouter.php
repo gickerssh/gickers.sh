@@ -67,17 +67,6 @@ final class InputRouter
             return true;
         }
 
-        // Kitty keeps inline graphics alive when the text row containing them
-        // is erased or scrolled. Remove only the code-border image range before
-        // ScrollWidget handles navigation; the changed viewport will transmit
-        // the currently visible borders again during the next render.
-        foreach (['up', 'down', 'half_down', 'half_up', 'page_down', 'page_up', 'top', 'bottom'] as $action) {
-            if ($this->parser->matches($data, $action)) {
-                $this->app->clearCodeBorderImages();
-                break;
-            }
-        }
-
         $tui = $this->app->tui();
         $focused = $tui->getFocus();
         if ($focused instanceof InputWidget || $focused instanceof EditorWidget) {
@@ -140,7 +129,6 @@ final class InputRouter
     private function mouse(MouseEvent $event): void
     {
         if (0 !== $event->wheel) {
-            $this->app->clearCodeBorderImages();
             $this->app->tui()->handleInput($event->wheel < 0 ? "\e[A" : "\e[B");
 
             return;

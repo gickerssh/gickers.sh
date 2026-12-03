@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\UI\Tui\Widget;
 
+use App\UI\Tui\Debug\TuiDebugTracer;
 use App\UI\Tui\Format\Ansi;
 use App\UI\Tui\Format\Hover;
 use App\UI\Tui\Format\HoverBlock;
 use App\UI\Tui\Render\ImageOverlayCompositor;
+use App\UI\Tui\Render\TerminalEnhancer;
 use Symfony\Component\Tui\Ansi\AnsiUtils;
 use Symfony\Component\Tui\Input\Key;
 use Symfony\Component\Tui\Render\RenderContext;
@@ -37,6 +39,8 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
     /** @var array<int, array{key: string, line: string}> */
     private array $transmittedImages = [];
     private int $scroll = 0;
+    private ?int $lastRenderedScroll = null;
+    private bool $hasCodeBorderImages = false;
     private int $rows = 20;
     private bool $expanded = true;
     /** @var \Closure(int, int, bool): bool|null */
@@ -48,6 +52,8 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
     private bool $hoverBlocksEnabled = false;
     /** @var array{type: string, startLine: int, endLine: int, leftCol: int, rightCol: int, color: array{0: int, 1: int, 2: int}, bgColor: array{0: int, 1: int, 2: int}, hasTopCap: bool, hasBottomCap: bool}|null */
     private ?array $hoverBlock = null;
+    /** @var array<int, list<array{col: int, color: array{0: int, 1: int, 2: int}}>> */
+    private array $hoverMarkerColors = [];
     private int $hoverBlockStep = 0;
     private bool $needsKittyHoverClear = false;
 
@@ -81,7 +87,15 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
                 $span = ($this->hoverSpan)($line, $col);
             }
             if ($this->hoverBlocksEnabled) {
-                $block = HoverBlock::detectAt($this->lines, $line, $col);
+                $block = HoverBlock::detectAt($this->lines, $line, $col, $this->hoverMarkerColors, true);
+                if (TuiDebugTracer::isEnabled()) {
+                    TuiDebugTracer::log('hover.detect', [
+                        'line' => $line,
+                        'col' => $col,
+                        'scroll' => $this->scroll,
+                        'block' => $block,
+                    ]);
+                }
             }
         }
 
@@ -142,6 +156,14 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
             return false;
         }
         ++$this->hoverBlockStep;
+        if (TuiDebugTracer::isEnabled()) {
+            TuiDebugTracer::log('hover.anim', [
+                'step' => $this->hoverBlockStep,
+                'maxSteps' => self::HOVER_ANIM_STEPS,
+                'progress' => round($this->hoverBlockStep / self::HOVER_ANIM_STEPS, 3),
+                'type' => $this->hoverBlock['type'],
+            ]);
+        }
         $this->invalidate();
 
         return true;
@@ -152,10 +174,19 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
      */
     public function setLines(array $lines): static
     {
+        [$lines, $this->hoverMarkerColors] = HoverBlock::extractAndStripMarkers($lines);
         $this->lines = $lines;
         $this->kittyImages = ImageOverlayCompositor::extractKittyImagePlacements($lines);
         $this->transmittedImages = [];
         $this->scroll = max(0, min($this->scroll, $this->maxScroll()));
+        $this->lastRenderedScroll = null;
+        $this->hasCodeBorderImages = false;
+        foreach ($lines as $line) {
+            if (str_contains($line, ',i=500')) {
+                $this->hasCodeBorderImages = true;
+                break;
+            }
+        }
         $this->invalidate();
 
         return $this;
@@ -280,6 +311,10 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
         $this->scroll = max(0, min($this->scroll, $this->maxScroll()));
         $out = [];
         [$croppedByAbsLine, $deletePrefix] = $this->buildCroppedKittyLines($cols);
+        if ($this->hasCodeBorderImages && $this->scroll !== $this->lastRenderedScroll) {
+            $this->lastRenderedScroll = $this->scroll;
+            $deletePrefix = TerminalEnhancer::KITTY_BORDER_CLEAR . $deletePrefix;
+        }
         $progress = null !== $this->hoverBlock ? ($this->hoverBlockStep / self::HOVER_ANIM_STEPS) : 0.0;
         foreach (\array_slice($this->lines, $this->scroll, $this->rows) as $i => $line) {
             $absLine = $this->scroll + $i;

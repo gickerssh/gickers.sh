@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Tui;
 
+use App\UI\Tui\Debug\TuiDebugTracer;
 use App\UI\Tui\Format\HoverBlock;
 use App\UI\Tui\Widget\Clickable;
 use App\UI\Tui\Widget\Hoverable;
@@ -80,6 +81,15 @@ final class HitTester
         $pointer = false;
         if ($best instanceof Hoverable && null !== $bestRect) {
             $rel = $bestRect->toRelative($row, $col);
+            if (TuiDebugTracer::isEnabled()) {
+                TuiDebugTracer::log('mouse.move', [
+                    'x' => $x,
+                    'y' => $y,
+                    'widget' => $best::class,
+                    'relRow' => $rel['row'],
+                    'relCol' => $rel['col'],
+                ]);
+            }
             $pointer = $best->hover($rel['row'], $rel['col']);
             if (method_exists($best, 'consumeKittyHoverClear') && $best->consumeKittyHoverClear()) {
                 $this->tui->getTerminal()->write(HoverBlock::kittyClearSequence());
