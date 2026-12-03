@@ -102,10 +102,10 @@ final class Chrome
             return $lines[0] ?? '';
         }
 
-        $divider = Theme::style(' • ', Theme::BORDER2);
+        $divider = Theme::style(' • ', Theme::MUTED);
         $segs = [];
         foreach ($pairs as [$k, $d]) {
-            $segs[] = Theme::style($k, Theme::MUTED).' '.Theme::style($d, Theme::MUTED2);
+            $segs[] = Theme::style($k, Theme::FG, bold: true).' '.Theme::style($d, Theme::FG_DIM);
         }
 
         return Ansi::fit(implode($divider, $segs), $width);
@@ -197,14 +197,14 @@ final class Chrome
     public static function statusBar(int $width, string $key, string $value, string $info, string $branch): string
     {
         $keySeg = Theme::style(' '.$key.' ', Theme::BG, Theme::HIGHLIGHT, bold: true);
-        $helpSeg = Theme::style(' ? Help ', Theme::MUTED, Theme::BORDER2);
+        $helpSeg = Theme::style(' ? Help ', Theme::FG_DIM, Theme::BORDER2);
         $infoSeg = '' !== $info ? Theme::style(' '.$info.' ', Theme::BG, Theme::BLUE) : '';
         $branchSeg = '' !== $branch ? Theme::style(' '.$branch.' ', Theme::BG, Theme::BLUE) : '';
 
         $used = Ansi::width($keySeg) + Ansi::width($infoSeg) + Ansi::width($branchSeg) + Ansi::width($helpSeg);
         $valueWidth = max(0, $width - $used);
         $inner = max(0, $valueWidth - 2);
-        $valueSeg = Theme::style(' '.Ansi::fit(Ansi::truncate($value, $inner), $inner).' ', Theme::MUTED, Theme::BORDER);
+        $valueSeg = Theme::style(' '.Ansi::fit(Ansi::truncate($value, $inner), $inner).' ', Theme::FG_DIM, Theme::BORDER);
 
         return Ansi::fit($keySeg.$valueSeg.$infoSeg.$branchSeg.$helpSeg, $width);
     }
