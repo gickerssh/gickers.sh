@@ -96,6 +96,7 @@ awk -v gum_path="$GUM_FILE" '
 # Apply standalone defaults matching InstallScriptGenerator
 sed \
     -e 's|__DOMAIN__|gickers.sh|g' \
+    -e "s|__SOURCE_HOST__|${GICKERS_SOURCE_HOST:-}|g" \
     -e 's|__APP_NAME__|Gickers.sh|g' \
     -e 's|__ACME_EMAIL__||g' \
     -e 's|__SSH_PORT__|22|g' \

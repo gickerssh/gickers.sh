@@ -54,6 +54,7 @@ $replacements = [ordered]@{
     "__GUM_LIB__"           = $gumContent
     "__HEADER_CARD__"       = $headerCard
     "__DOMAIN__"            = "gickers.sh"
+    "__SOURCE_HOST__"       = if ($env:GICKERS_SOURCE_HOST) { $env:GICKERS_SOURCE_HOST } else { "" }
     "__APP_NAME__"          = "Gickers.sh"
     "__ACME_EMAIL__"        = ""
     "__MODE__"              = "docker"
