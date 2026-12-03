@@ -6,6 +6,7 @@ namespace App\UI\Tui\Widget;
 
 use App\UI\Tui\AsyncLoader;
 use App\UI\Tui\Format\Ansi;
+use App\UI\Tui\Render\RemoteImageCache;
 use App\UI\Tui\Render\TerminalEnhancer;
 use App\UI\Tui\Render\TermstrapRenderer;
 use Symfony\Component\Process\Process;
@@ -27,9 +28,10 @@ final class DocumentWidget extends ContainerWidget
     private ?string $filename = null;
     private string $content = '';
     private string $message = 'Loading...';
-    /** Rendered-lines cache key: filename|md5(content)|width. */
+    /** Rendered-lines cache key: filename|md5(content)|width|overrides. */
     private ?string $key = null;
     private ?string $pendingKey = null;
+    private ?string $prefetchedContentKey = null;
     private int $chromeColumns = 2 * Ansi::MARGIN;
     /** @var \Closure(string): void|null */
     private ?\Closure $onLink = null;
@@ -148,6 +150,9 @@ final class DocumentWidget extends ContainerWidget
             return;
         }
         $this->cancelRender();
+        if ($filename !== $this->filename || $content !== $this->content) {
+            $this->prefetchedContentKey = null;
+        }
         $this->filename = $filename;
         $this->content = $content;
         $this->key = null;
@@ -175,10 +180,39 @@ final class DocumentWidget extends ContainerWidget
             return;
         }
         $width = max(1, ($this->getContext()?->getTerminalColumns() ?? 80) - $this->chromeColumns);
-        $key = $this->filename.'|'.md5($this->content).'|'.$width;
+        $renderWidth = max(20, $width - 2);
+        $contentSig = $filename . '|' . md5($this->content);
+
+        $imageCache = $this->renderer->remoteImageCache();
+        $urls = RemoteImageCache::extractRemoteImageUrls($this->content);
+        $imageState = [] !== $urls ? $imageCache->inspect($urls) : ['overrides' => [], 'missing' => []];
+        $overrides = $imageState['overrides'];
+        $missingUrls = $imageState['missing'];
+
+        $renderOptions = [
+            'text_sizing' => 'none',
+            'remote_images' => 'placeholder',
+            'image_path_overrides' => $overrides,
+        ];
+
+        $docCache = $this->renderer->documentCache();
+        $docCacheKey = $docCache->buildKey($filename, $this->content, $renderWidth, $renderOptions);
+        $key = $contentSig . '|' . $width . '|' . $docCacheKey;
         if ($key === $this->key || $key === $this->pendingKey) {
             return;
         }
+
+        $cachedLines = $docCache->get($docCacheKey);
+        if (null !== $cachedLines) {
+            $this->cancelRender();
+            $this->key = $key;
+            $this->setLoading(false);
+            $this->scroll->setLines($cachedLines);
+            $this->maybePrefetchRemoteImages($contentSig, $missingUrls);
+
+            return;
+        }
+
         $raw = self::rawLines($this->content);
         if (!$this->renderer->isAvailable()) {
             $this->key = $key;
@@ -187,41 +221,61 @@ final class DocumentWidget extends ContainerWidget
 
             return;
         }
-        $this->cancelRender();
-        try {
-            $process = $this->renderer->startRenderDocumentProcess($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
-        } catch (\Throwable) {
-            $this->key = $key;
-            $this->setLoading(false);
-            try {
-                $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
-                $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($rendered, "\n")) ?: []);
-            } catch (\Throwable) {
-                $this->scroll->setLines($raw);
-            }
 
-            return;
-        }
+        $this->cancelRender();
         $this->pendingKey = $key;
-        $this->setLoading(true);
-        $this->async->watch($this, $process, function (Process $p) use ($key, $filename, $width, $raw): void {
-            if ($key !== $this->pendingKey) {
-                return;
-            }
+        if ([] === $this->scroll->lines()) {
+            $this->setLoading(true);
+        }
+
+        try {
+            $this->renderer->renderDocumentAsync(
+                $this,
+                $this->async,
+                $filename,
+                $this->content,
+                $renderWidth,
+                $renderOptions,
+                function (bool $ok, string $output) use ($key, $filename, $renderWidth, $renderOptions, $docCache, $docCacheKey, $raw, $contentSig, $missingUrls): void {
+                    if ($key !== $this->pendingKey) {
+                        return;
+                    }
+                    $this->pendingKey = null;
+                    $this->key = $key;
+                    $this->setLoading(false);
+
+                    if ($ok) {
+                        $lines = preg_split('/\r\n|\r|\n/', rtrim($output, "\n")) ?: [];
+                        $docCache->put($docCacheKey, $lines);
+                        $this->scroll->setLines($lines);
+                    } else {
+                        try {
+                            $rendered = $this->renderer->renderDocument($filename, $this->content, $renderWidth, $renderOptions);
+                            $lines = preg_split('/\r\n|\r|\n/', rtrim($rendered, "\n")) ?: [];
+                            $docCache->put($docCacheKey, $lines);
+                            $this->scroll->setLines($lines);
+                        } catch (\Throwable) {
+                            $this->scroll->setLines($raw);
+                        }
+                    }
+
+                    $this->maybePrefetchRemoteImages($contentSig, $missingUrls);
+                },
+            );
+        } catch (\Throwable) {
             $this->pendingKey = null;
             $this->key = $key;
             $this->setLoading(false);
-            if ($p->isSuccessful()) {
-                $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($p->getOutput(), "\n")) ?: []);
-            } else {
-                try {
-                    $rendered = $this->renderer->renderDocument($filename, $this->content, max(20, $width - 2), ['text_sizing' => 'none']);
-                    $this->scroll->setLines(preg_split('/\r\n|\r|\n/', rtrim($rendered, "\n")) ?: []);
-                } catch (\Throwable) {
-                    $this->scroll->setLines($raw);
-                }
+            try {
+                $rendered = $this->renderer->renderDocument($filename, $this->content, $renderWidth, $renderOptions);
+                $lines = preg_split('/\r\n|\r|\n/', rtrim($rendered, "\n")) ?: [];
+                $docCache->put($docCacheKey, $lines);
+                $this->scroll->setLines($lines);
+            } catch (\Throwable) {
+                $this->scroll->setLines($raw);
             }
-        });
+            $this->maybePrefetchRemoteImages($contentSig, $missingUrls);
+        }
     }
 
     protected function onDetach(): void
@@ -323,9 +377,41 @@ final class DocumentWidget extends ContainerWidget
         return preg_split('/\r\n|\r|\n/', rtrim($content, "\n")) ?: [];
     }
 
+    /**
+     * @param list<string> $missingUrls
+     */
+    private function maybePrefetchRemoteImages(string $contentSig, array $missingUrls): void
+    {
+        if ([] === $missingUrls || $this->prefetchedContentKey === $contentSig) {
+            return;
+        }
+        $this->prefetchedContentKey = $contentSig;
+
+        try {
+            $proc = $this->renderer->remoteImageCache()->startPrefetchProcess($missingUrls);
+        } catch (\Throwable) {
+            return;
+        }
+
+        $this->async->watch($this, $proc, function (Process $p) use ($contentSig): void {
+            if (!$p->isSuccessful() || (int) trim($p->getOutput()) <= 0) {
+                return;
+            }
+            if (null === $this->filename) {
+                return;
+            }
+            $currentSig = $this->filename . '|' . md5($this->content);
+            if ($currentSig === $contentSig) {
+                $this->key = null;
+                $this->invalidate();
+            }
+        });
+    }
+
     private function cancelRender(): void
     {
         $this->pendingKey = null;
+        $this->renderer->cancelWorkerJobs($this);
         $this->async->cancel($this);
     }
 

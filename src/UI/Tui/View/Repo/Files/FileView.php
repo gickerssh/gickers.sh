@@ -266,15 +266,12 @@ final class FileView extends RepoScreen
         }
 
         if (\count($this->rawLines) > 150) {
-            $proc = $highlighter->startHighlightProcess($this->path, $content);
-            $this->repo->async()->watch($this, $proc, function (Process $hp): void {
-                if ($hp->isSuccessful()) {
-                    $lines = preg_split('/\r\n|\r|\n/', rtrim($hp->getOutput(), "\n")) ?: [];
-                    if (\count($lines) === \count($this->rawLines)) {
-                        $this->highlightedLines = $lines;
-                        $this->codeWidget->invalidate();
-                        $this->repo->root()->refreshChrome();
-                    }
+            $expectedCount = \count($this->rawLines);
+            $this->repo->views->renderer->highlightAsync($this, $this->repo->async(), $this->path, $content, function (bool $ok, ?array $lines) use ($expectedCount): void {
+                if ($ok && \is_array($lines) && \count($lines) === $expectedCount) {
+                    $this->highlightedLines = $lines;
+                    $this->codeWidget->invalidate();
+                    $this->repo->root()->refreshChrome();
                 }
             });
         } else {

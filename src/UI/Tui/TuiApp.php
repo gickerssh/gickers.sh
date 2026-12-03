@@ -159,6 +159,7 @@ final class TuiApp
         }
         $this->restored = true;
         $this->mouseEnabled = true;
+        $this->views->renderer->shutdownWorker();
         Widget\ChromeWidget::setSelectMode(false);
         $this->tui->getTerminal()->write(self::RESTORE_SEQUENCE);
     }

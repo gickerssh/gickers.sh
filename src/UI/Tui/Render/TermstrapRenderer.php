@@ -6,11 +6,14 @@ namespace App\UI\Tui\Render;
 
 use App\Shared\Infrastructure\Process\MinimalProcessEnv;
 use App\Shared\Infrastructure\Process\PhpBinary;
+use App\UI\Tui\AsyncLoader;
 use Symfony\Component\Process\Process;
 use Termstrap\Termstrap;
 
 final class TermstrapRenderer implements MarkdownRenderer
 {
+    private static ?string $overrideCssCache = null;
+
     public const THEME_OVERRIDE_CSS = <<<'CSS'
 h1 { margin-top: 0 !important; margin-bottom: 1 !important; padding: 0 !important; }
 h2 { margin-top: 1 !important; margin-bottom: 1 !important; padding: 0 !important; }
@@ -23,14 +26,21 @@ CSS;
 
     private static function loadOverrideCss(): string
     {
+        if (null !== self::$overrideCssCache) {
+            return self::$overrideCssCache;
+        }
+
         $path = \dirname(__DIR__, 4) . '/assets/tui/termstrap.css';
         $contents = is_file($path) ? @file_get_contents($path) : false;
 
-        return false !== $contents && '' !== trim($contents) ? $contents : self::THEME_OVERRIDE_CSS;
+        return self::$overrideCssCache = (false !== $contents && '' !== trim($contents) ? $contents : self::THEME_OVERRIDE_CSS);
     }
 
     private Termstrap $termstrap;
     private bool $termstrapAvailable = true;
+    private ?PersistentRenderWorker $worker = null;
+    private ?DocumentCache $docCache = null;
+    private ?RemoteImageCache $imageCache = null;
 
     public function __construct()
     {
@@ -111,6 +121,14 @@ CSS;
             }
         }
 
+        if ('placeholder' === ($termstrapOptions['remote_images'] ?? null) && ($isMarkdown || '.html' === $ext || '.htm' === $ext)) {
+            /** @var array<string, string> $overrides */
+            $overrides = \is_array($termstrapOptions['image_path_overrides'] ?? null)
+                ? $termstrapOptions['image_path_overrides']
+                : [];
+            $input = RemoteImageCache::rewriteInputRemoteImages($input, $isMarkdown, $overrides);
+        }
+
         try {
             [$rendered, $overlays] = $this->termstrap->renderWithOverlays($input, $termstrapOptions);
             if ([] !== $overlays) {
@@ -121,6 +139,102 @@ CSS;
         } catch (\Throwable) {
             return $this->fallbackRender($input, $width);
         }
+    }
+
+    public function documentCache(): DocumentCache
+    {
+        return $this->docCache ??= new DocumentCache();
+    }
+
+    public function remoteImageCache(): RemoteImageCache
+    {
+        return $this->imageCache ??= new RemoteImageCache();
+    }
+
+    /**
+     * Render asynchronously via the long-lived session worker, falling back to a one-shot
+     * process only if the persistent worker cannot be started.
+     *
+     * @param array<string, mixed>                     $options
+     * @param \Closure(bool $ok, string $output): void $onDone
+     */
+    public function renderDocumentAsync(
+        object $owner,
+        AsyncLoader $async,
+        string $filename,
+        string $content,
+        int $width,
+        array $options,
+        \Closure $onDone,
+    ): void {
+        try {
+            $this->worker ??= new PersistentRenderWorker();
+            $this->worker->requestDocument($owner, $async, $filename, $content, $width, $options, $onDone);
+
+            return;
+        } catch (\Throwable) {
+            $this->worker?->shutdown();
+            $this->worker = null;
+        }
+
+        $process = $this->startRenderDocumentProcess($filename, $content, $width, $options);
+        $async->watch($owner, $process, static function (Process $p) use ($onDone): void {
+            $onDone($p->isSuccessful(), $p->getOutput());
+        });
+    }
+
+    /**
+     * Highlight asynchronously via the long-lived session worker, falling back to a one-shot process.
+     *
+     * @param \Closure(bool $ok, ?list<string> $lines): void $onDone
+     */
+    public function highlightAsync(
+        object $owner,
+        AsyncLoader $async,
+        string $path,
+        string $content,
+        \Closure $onDone,
+    ): void {
+        try {
+            $this->worker ??= new PersistentRenderWorker();
+            $this->worker->requestHighlight($owner, $async, $path, $content, $onDone);
+
+            return;
+        } catch (\Throwable) {
+            $this->worker?->shutdown();
+            $this->worker = null;
+        }
+
+        $process = (new CodeHighlighter())->startHighlightProcess($path, $content);
+        $async->watch($owner, $process, static function (Process $p) use ($onDone): void {
+            if (!$p->isSuccessful()) {
+                $onDone(false, null);
+
+                return;
+            }
+            $raw = trim($p->getOutput());
+            /** @var mixed $decoded */
+            $decoded = json_decode($raw, true);
+            if (\is_array($decoded)) {
+                /** @var list<string> $lines */
+                $lines = array_values(array_filter($decoded, static fn (mixed $l): bool => \is_string($l)));
+                $onDone(true, $lines);
+
+                return;
+            }
+            $onDone(false, null);
+        });
+    }
+
+    public function cancelWorkerJobs(object $owner): void
+    {
+        $this->worker?->cancelOwner($owner);
+    }
+
+    public function shutdownWorker(): void
+    {
+        $this->worker?->shutdown();
+        $this->worker = null;
     }
 
     /**
