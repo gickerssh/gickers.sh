@@ -42,6 +42,10 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 ARG APP_ENV=prod
 ENV APP_ENV=${APP_ENV}
 
+RUN if [ "$APP_ENV" != "prod" ]; then \
+        printf "opcache.enable=0\nopcache.enable_cli=0\n" > /usr/local/etc/php/conf.d/opcache-dev.ini; \
+    fi
+
 # Install PHP dependencies first so Docker caches this layer across source edits.
 COPY composer.json composer.lock ./
 RUN if [ "$APP_ENV" = "prod" ]; then \
