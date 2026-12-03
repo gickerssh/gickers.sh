@@ -250,7 +250,7 @@ final class TuiFunctionalTest extends KernelTestCase
         // Ensure header and main selection page content remain visible above the helper
         $this->assertTrue(str_contains($screenText, 'Gickers.sh') || str_contains($screenText, 'Soft Serve'));
         $this->assertStringContainsString('About', $screenText);
-        $this->assertTrue(str_contains($screenText, '▀') || str_contains($screenText, 'a=T,f=100'));
+        $this->assertTrue(str_contains($screenText, '▀') || str_contains($screenText, 'a=T,f=100') || str_contains($screenText, "\x1b_Ga=p,i="));
 
         // Verify the help grid lines appear below the page header lines
         $headerLineIndex = null;
