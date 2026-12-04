@@ -147,12 +147,12 @@ sync_git_repo() {
     run_logged_step "$step_title" "$log_file" "$target_dir" \
         bash -c "
             git remote add origin '$repo_url' 2>/dev/null || git remote set-url origin '$repo_url'
-            if ! git fetch --depth 1 origin main; then
+            if ! git fetch --depth 1 --tags origin main; then
                 echo 'Reconfiguration complète du dépôt Git...'
                 rm -rf .git
                 git init
                 git remote add origin '$repo_url'
-                git fetch --depth 1 origin main
+                git fetch --depth 1 --tags origin main
             fi
             git reset --hard origin/main 2>/dev/null || git checkout -f -B main origin/main
             ${compose_guard}
