@@ -21,7 +21,7 @@ manage_instance_update() {
         run_logged_step "Application des migrations Doctrine" "$log_file" "$dir" \
             docker compose --env-file .env.docker run -T --rm init
         run_logged_step "Redémarrage de la stack applicative" "$log_file" "$dir" \
-            docker compose --env-file .env.docker up -d
+            docker compose --env-file .env.docker up -d --force-recreate --remove-orphans
 
         # Vérification SSL / HTTP et émission automatique Let's Encrypt / ZeroSSL
         local upd_dom upd_https
