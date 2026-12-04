@@ -261,7 +261,7 @@ abstract class AbstractSshCommand extends Command
         return $defaultFallback > 0 ? $defaultFallback : ($termCols > 0 ? $termCols : 80);
     }
 
-    protected function promptPassword(InputInterface $input, OutputInterface $output, string $prompt): string
+    protected function promptPassword(InputInterface $input, OutputInterface $output, string $prompt, string $placeholder = 'type password...'): string
     {
         $stream = $input instanceof StreamableInputInterface ? $input->getStream() : null;
         $stream ??= \defined('STDIN') ? \STDIN : null;
@@ -277,33 +277,99 @@ abstract class AbstractSshCommand extends Command
             return '';
         }
 
-        $hasStty = false;
+        $sttyMode = null;
         if (\function_exists('shell_exec') && !getenv('SSH_PIPED')) {
-            $sttyMode = @shell_exec('stty -g 2>/dev/null');
-            if (false !== $sttyMode && null !== $sttyMode && '' !== trim($sttyMode)) {
-                @shell_exec('stty -echo 2>/dev/null');
-                $hasStty = true;
+            $rawMode = @shell_exec('stty -g 2>/dev/null');
+            if (false !== $rawMode && null !== $rawMode && '' !== trim($rawMode)) {
+                $sttyMode = trim($rawMode);
             }
         }
 
-        if (!$hasStty) {
-            throw new InvalidInput('Interactive password prompt requires a TTY so input is not echoed. Re-run with `ssh -t ...` or pass `--stdin` / `--password`.');
+        if (null === $sttyMode) {
+            $cmdName = trim((string) $this->getName());
+            $sshT = '' !== $cmdName ? "ssh -t <host> {$cmdName}" : 'ssh -t <host>';
+            $flags = array_values(array_filter(
+                ['stdin', 'password', 'old-password'],
+                fn (string $opt): bool => $this->getDefinition()->hasOption($opt)
+            ));
+            $flagsText = [] !== $flags
+                ? ' or pass '.implode(' / ', array_map(static fn (string $f): string => "`--{$f}`", $flags))
+                : '';
+
+            throw new InvalidInput("Interactive password prompt requires a TTY so input is not echoed. Re-run with `{$sshT}`{$flagsText}.");
         }
 
-        $output->write($prompt, false, OutputInterface::OUTPUT_RAW);
+        if (!$this->isDecorated($output)) {
+            @shell_exec('stty -echo 2>/dev/null');
+            $output->write($prompt, false, OutputInterface::OUTPUT_RAW);
 
-        try {
-            $line = '';
-            if (null !== $stream && is_resource($stream) && !feof($stream)) {
-                $line = (string) fgets($stream, 4096);
-            }
+            try {
+                $line = '';
+                if (null !== $stream && is_resource($stream) && !feof($stream)) {
+                    $line = (string) fgets($stream, 4096);
+                }
 
-            return trim($line, "\r\n");
-        } finally {
-            if ($hasStty) {
+                return trim($line, "\r\n");
+            } finally {
                 @shell_exec('stty echo 2>/dev/null');
                 $output->writeln('', OutputInterface::OUTPUT_RAW);
             }
+        }
+
+        $label = rtrim($prompt, ": \t");
+        $cPink = "\033[1;38;2;247;118;142m";
+        $cGreen = "\033[1;38;2;115;218;202m";
+        $cWhite = "\033[1;38;2;192;202;245m";
+        $cDim = "\033[38;2;86;95;137m";
+        $bgInput = "\033[48;2;36;40;59m";
+        $bgBadge = "\033[48;2;59;66;97m";
+        $cReset = "\033[0m";
+
+        $redraw = static function (string $value) use ($output, $label, $placeholder, $cPink, $cWhite, $cDim, $bgInput, $cReset): void {
+            $prefix = "\r\033[2K  {$cPink}❯{$cReset} {$cWhite}{$label}{$cReset} : ";
+            if ('' === $value) {
+                $back = strlen($placeholder) + 2;
+                $output->write($prefix."{$bgInput} {$cDim}{$placeholder} {$cReset}\033[{$back}D", false, OutputInterface::OUTPUT_RAW);
+            } else {
+                $bullets = str_repeat('•', mb_strlen($value));
+                $output->write($prefix."{$bgInput} {$cPink}{$bullets} {$cReset}\033[1D", false, OutputInterface::OUTPUT_RAW);
+            }
+        };
+
+        @shell_exec('stty -icanon -echo min 1 time 0 2>/dev/null');
+        $redraw('');
+
+        $pw = '';
+        try {
+            if (null !== $stream && is_resource($stream)) {
+                while (!feof($stream)) {
+                    $ch = fgetc($stream);
+                    if (false === $ch || "\n" === $ch || "\r" === $ch) {
+                        break;
+                    }
+                    if ("\x7f" === $ch || "\x08" === $ch) {
+                        if ('' !== $pw) {
+                            $pw = mb_substr($pw, 0, -1);
+                        }
+                        $redraw($pw);
+                        continue;
+                    }
+                    if ("\x1b" === $ch) {
+                        continue;
+                    }
+                    if (ord($ch) >= 32) {
+                        $pw .= $ch;
+                        $redraw($pw);
+                    }
+                }
+            }
+
+            $disp = '' !== $pw ? $cPink.str_repeat('•', mb_strlen($pw)) : $cDim.'(empty)';
+            $output->write("\r\033[2K  {$cGreen}✔{$cReset} {$cWhite}{$label}{$cReset} : {$bgBadge} {$disp} {$cReset}\n", false, OutputInterface::OUTPUT_RAW);
+
+            return $pw;
+        } finally {
+            @shell_exec('stty '.escapeshellarg($sttyMode).' 2>/dev/null');
         }
     }
 

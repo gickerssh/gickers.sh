@@ -259,6 +259,14 @@ final readonly class CommandDocumentationRegistry
         } elseif ('server update' === $cmdPath) {
             $synopsis = trim($sshPrefix . ' server update | bash');
             $formalUse = trim($sshPrefix . ' server update | bash');
+        } elseif ('recover' === $cmdPath) {
+            $sshT = preg_replace('/^ssh\b/', 'ssh -t', $sshPrefix);
+            $synopsis = trim($sshT . ' recover');
+            $formalUse = trim($sshT . ' recover');
+        } elseif ('user password' === $cmdPath) {
+            $sshT = preg_replace('/^ssh\b/', 'ssh -t', $sshPrefix);
+            $synopsis = trim($sshT . ' user password');
+            $formalUse = trim($sshT . ' user password');
         }
 
         $tokens = array_values(array_filter(explode(' ', $cmdPath)));
