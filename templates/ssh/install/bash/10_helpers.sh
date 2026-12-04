@@ -14,6 +14,7 @@ sync_app_version_env() {
         ver=$(git -C "$dir" describe --tags --always --dirty 2>/dev/null | tr -d '\r\n' || true)
     fi
     [ -z "$ver" ] && ver="dev"
+    printf "  %sℹ%s Version gickers.sh : %s%s%s\n" "$C_BLUE" "$C_RESET" "$C_BOLD$C_WHITE" "$ver" "$C_RESET"
     if grep -q '^APP_VERSION=' "$env_file" 2>/dev/null; then
         sed -i.bak "s|^APP_VERSION=.*|APP_VERSION=${ver}|" "$env_file" && rm -f "${env_file}.bak"
     else
