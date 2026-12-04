@@ -11,7 +11,17 @@ sync_app_version_env() {
     [ -f "$env_file" ] || return 0
     local ver=""
     if [ -d "$dir/.git" ] && command -v git >/dev/null 2>&1; then
-        ver=$(git -C "$dir" describe --tags --always --dirty 2>/dev/null | tr -d '\r\n' || true)
+        ver=$(git -C "$dir" describe --tags --exact-match HEAD 2>/dev/null | tr -d '\r\n' || true)
+        if [ -z "$ver" ]; then
+            local short_hash latest_tag
+            short_hash=$(git -C "$dir" rev-parse --short HEAD 2>/dev/null | tr -d '\r\n' || true)
+            latest_tag=$(git -C "$dir" tag --sort=-v:refname 2>/dev/null | head -n 1 | tr -d '\r\n' || true)
+            if [ -n "$latest_tag" ] && [ -n "$short_hash" ]; then
+                ver="${latest_tag}-${short_hash}"
+            elif [ -n "$short_hash" ]; then
+                ver="$short_hash"
+            fi
+        fi
     fi
     [ -z "$ver" ] && ver="dev"
     printf "  %sℹ%s Version gickers.sh : %s%s%s\n" "$C_CYAN" "$C_RESET" "$C_BOLD$C_WHITE" "$ver" "$C_RESET"
