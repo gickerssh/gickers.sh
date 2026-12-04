@@ -158,6 +158,53 @@ WantedBy=multi-user.target' | $EXEC_SUDO tee /etc/systemd/system/gickers.service
             docker compose --env-file .env.docker up -d
     fi
 
+    # 5. Auto-déploiement (Webhook Option A : adnanh/webhook + systemd + Caddy)
+    if [ "${STEP_AUTO_DEPLOY:-skip}" = "skip" ] && [ "${NON_INTERACTIVE:-0}" -eq 0 ]; then
+        if gum_confirm "Activer l'auto-déploiement par webhook (adnanh/webhook + systemd + Caddy) ?" 0; then
+            STEP_AUTO_DEPLOY="auto"
+            AUTO_DEPLOY_DOMAIN="${AUTO_DEPLOY_DOMAIN:-deploy.$DOMAIN}"
+            AUTO_DEPLOY_DOMAIN=$(gum_input "Domaine du webhook d'auto-déploiement" "$AUTO_DEPLOY_DOMAIN" "$AUTO_DEPLOY_DOMAIN")
+        fi
+    fi
+
+    if [ "${STEP_AUTO_DEPLOY:-skip}" = "auto" ]; then
+        AUTO_DEPLOY_DOMAIN="${AUTO_DEPLOY_DOMAIN:-deploy.$DOMAIN}"
+        DEPLOY_SELF_DIR="$INSTALL_DIR/scripts/deploy-self"
+        if [ -d "$DEPLOY_SELF_DIR" ]; then
+            if ! command -v webhook >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+                $EXEC_SUDO apt-get update -qq >/dev/null 2>&1 || true
+                $EXEC_SUDO apt-get install -y -qq webhook >/dev/null 2>&1 || true
+            fi
+
+            if command -v webhook >/dev/null 2>&1; then
+                AUTO_DEPLOY_SECRET="$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+                chmod +x "$DEPLOY_SELF_DIR/deploy.sh" 2>/dev/null || true
+
+                sed \
+                    -e "s|/opt/gickers.sh/scripts/deploy-self/deploy.sh|$DEPLOY_SELF_DIR/deploy.sh|g" \
+                    -e "s|REMPLACER_PAR_SECRET_HMAC|$AUTO_DEPLOY_SECRET|g" \
+                    "$DEPLOY_SELF_DIR/hooks.json" > "$DEPLOY_SELF_DIR/hooks.local.json"
+
+                sed \
+                    -e "s|/opt/gickers.sh/scripts/deploy-self/hooks.json|$DEPLOY_SELF_DIR/hooks.local.json|g" \
+                    "$DEPLOY_SELF_DIR/gickers-deploy.service" | $EXEC_SUDO tee /etc/systemd/system/gickers-deploy.service >/dev/null
+
+                $EXEC_SUDO systemctl daemon-reload >/dev/null 2>&1 || true
+                $EXEC_SUDO systemctl enable --now gickers-deploy >/dev/null 2>&1 || true
+
+                if [ -f /etc/caddy/Caddyfile ] && ! grep -q "$AUTO_DEPLOY_DOMAIN" /etc/caddy/Caddyfile 2>/dev/null; then
+                    printf "\n%s {\n    reverse_proxy 127.0.0.1:9000\n}\n" "$AUTO_DEPLOY_DOMAIN" | $EXEC_SUDO tee -a /etc/caddy/Caddyfile >/dev/null
+                    $EXEC_SUDO systemctl reload caddy >/dev/null 2>&1 || true
+                fi
+
+                printf "  %s✓%s Auto-déploiement configuré sur %shttps://%s/hooks/deploy-gickers%s\n" "$C_GREEN" "$C_RESET" "$C_CYAN" "$AUTO_DEPLOY_DOMAIN" "$C_RESET"
+                printf "  %sℹ%s Secret HMAC : %s%s%s\n" "$C_CYAN" "$C_RESET" "$C_WHITE" "$AUTO_DEPLOY_SECRET" "$C_RESET"
+            else
+                printf "  %s!%s Paquet 'webhook' introuvable : auto-déploiement ignoré.\n" "$C_YELLOW" "$C_RESET"
+            fi
+        fi
+    fi
+
     # Bannière finale de succès
     printf "\n"
     printf "  %s✔ Gickers.sh — Intégration Système Hôte & Sudoers Terminée%s\n" "$C_BOLD$C_GREEN" "$C_RESET"
