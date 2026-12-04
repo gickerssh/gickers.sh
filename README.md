@@ -1,1050 +1,592 @@
 # Gickers.sh
 
-<p>
-    <img style="width: 451px" src="https://stuff.charm.sh/soft-serve/soft-serve-header.png?0" alt="A nice rendering of some melting ice cream with the words ‘Charm Soft Serve’ next to it"><br>
-    <a href="https://github.com/charmbracelet/soft-serve/releases"><img src="https://img.shields.io/github/release/charmbracelet/soft-serve.svg" alt="Latest Release"></a>
-    <a href="https://pkg.go.dev/github.com/charmbracelet/soft-serve?tab=doc"><img src="https://godoc.org/github.com/golang/gddo?status.svg" alt="GoDoc"></a>
-    <a href="https://github.com/charmbracelet/soft-serve/actions"><img src="https://github.com/charmbracelet/soft-serve/workflows/build/badge.svg" alt="Build Status"></a>
-    <a href="https://nightly.link/charmbracelet/soft-serve/workflows/nightly/main"><img src="https://shields.io/badge/-Nightly%20Builds-orange?logo=hackthebox&logoColor=fff&style=appveyor"/></a>
-</p>
+A terminal-first, self-hostable Git forge and isolated container deployment platform.
 
-A tasty, self-hostable Git server for the command line. 🍦
+Inspired by [Charmbracelet Soft Serve](https://github.com/charmbracelet/soft-serve), **gickers.sh** combines a pure-Go SSH gateway (`gickers-ssh`) with a modular **PHP 8.4+ / Symfony 8.1** application, **Doctrine ORM** (SQLite WAL or PostgreSQL 16), **FrankenPHP / Caddy**, a reactive **Terminal UI** (`symfony/tui` + Termstrap FFI), and a **gVisor-sandboxed Docker Compose deployment engine**.
 
-<picture>
-  <source media="(max-width: 750px)" srcset="https://github.com/charmbracelet/soft-serve/assets/42545625/c754c746-dc4c-44a6-9c39-28649264cbf2">
-  <source media="(min-width: 750px)" width="750" srcset="https://github.com/charmbracelet/soft-serve/assets/42545625/c754c746-dc4c-44a6-9c39-28649264cbf2">
-  <img src="https://github.com/charmbracelet/soft-serve/assets/42545625/c754c746-dc4c-44a6-9c39-28649264cbf2" alt="Soft Serve screencast">
-</picture>
+---
 
-- Easy to navigate TUI available over SSH
-- Clone repos over SSH, HTTP, or Git protocol
-- Git LFS support with both HTTP and SSH backends
-- Manage repos with SSH
-- Create repos on demand with SSH or `git push`
-- Self-service signup over SSH for new users with an unregistered key
-- Browse repos, files and commits with SSH-accessible UI
-- Print files over SSH with or without syntax highlighting and line numbers
-- Easy access control
-  - SSH authentication using public keys
-  - Allow/disallow anonymous access
-  - Add collaborators with SSH public keys
-  - Repos can be public or private
-  - User access tokens
+## Highlights
 
-## Where can I see it?
+- **SSH-First CLI & Interactive TUI** — Manage users, keys, tokens, repositories, governance rules, wiki pages, and deployments entirely over SSH, or browse repositories interactively in a Tokyo Night TUI (`ssh <host>` or locally via `bin/soft browse`).
+- **Git & Git LFS over SSH and HTTP(S)** — Full Git smart/dumb HTTP, SSH transport (`git-upload-pack`, `git-receive-pack`, `git-upload-archive`), Go module discovery (`?go-get=1`), raw blob streaming (`GET /{repo}/raw/{ref}/{path}`), push-to-create, repository forking & mirroring (with hourly scheduled sync), and built-in Git LFS (HTTP batch/objects/locks + `git-lfs-authenticate` over SSH).
+- **Zero-Password Identity & Granular Tokens** — SSH public key authentication, unified `signup | bash` / `signup | iex` client onboarding (`~/.ssh/config` with `ControlMaster` multiplexing and `RequestTTY auto`), backup-password recovery (`recover`), single-use magic links for the web UI (`web login`), and scoped/repo-restricted/single-use Personal Access Tokens (`ss_...`).
+- **Namespace Isolation & Governance** — Four access levels (`no-access`, `read-only`, `read-write`, `admin-access`), per-repo collaborators, private/hidden repositories (`404` privacy on unreadable repos), `<username>/<repo>` namespace isolation for non-admin users, glob-based branch protections (`--no-force`, `--no-delete`, `--admins-only`), and server-side SSH/GPG commit signature verification.
+- **Isolated Container Deployment Engine** — Turn any repository with a `Dockerfile` or `compose.yaml` into live containers inside an isolated Docker-in-Docker engine (`deploy-dockerd`) hardened with **gVisor (`runsc`)**, an outbound anti-SSRF `DOCKER-USER` iptables firewall, `CAP_DROP ALL`, CPU/RAM/PID quotas, libsodium-encrypted env vars, automatic Caddy HTTPS (Let's Encrypt / ZeroSSL), and auto-deploy on `git push`.
+- **Hooks, Webhooks, Built-in Wiki & Web UI** — Server-side Git hooks, async HMAC-signed HTTP webhooks with SSRF protection and retries, a built-in Markdown wiki accessible over SSH / TUI / Web, and a lightweight Tokyo Night web UI with strict CSP and zero external trackers.
 
-Just run `ssh git.charm.sh` for an example. You can also try some of the following commands:
+---
+
+## Quick Start & Installation
+
+### 1. One-Shot Production Deployment (VPS or Local)
+
+Deploy a full production **gickers.sh** stack (Docker CE & Compose, PostgreSQL 16, FrankenPHP/Caddy with automatic HTTPS, `gickers-ssh`, `deploy-dockerd`, OpenSSH transition to port `2222`, UFW firewall, and systemd service) with the interactive wizard:
 
 ```bash
-# Jump directly to a repo in the TUI
-ssh git.charm.sh -t soft-serve
-
-# Print out a directory tree for a repo
-ssh git.charm.sh repo tree soft-serve
-
-# Print a specific file
-ssh git.charm.sh repo blob soft-serve cmd/soft/main.go
-
-# Print a file with syntax highlighting and line numbers
-ssh git.charm.sh repo blob soft-serve cmd/soft/main.go -c -l
-```
-
-Or you can use Soft Serve to browse local repositories using `soft browse
-[directory]` or running `soft` within a Git repository.
-
-## Installation
-
-Soft Serve is a single binary called `soft`. You can get it from a package
-manager:
-
-```bash
-# macOS or Linux
-brew install charmbracelet/tap/soft-serve
-
-# Windows (with Winget)
-winget install charmbracelet.soft-serve
-
-# Arch Linux
-pacman -S soft-serve
-
-# Nix
-nix-env -iA nixpkgs.soft-serve
-
-# Debian/Ubuntu
-sudo mkdir -p /etc/apt/keyrings
-curl -fsSL https://repo.charm.sh/apt/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/charm.gpg
-echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | sudo tee /etc/apt/sources.list.d/charm.list
-sudo apt update && sudo apt install soft-serve
-
-# Fedora/RHEL
-echo '[charm]
-name=Charm
-baseurl=https://repo.charm.sh/yum/
-enabled=1
-gpgcheck=1
-gpgkey=https://repo.charm.sh/yum/gpg.key' | sudo tee /etc/yum.repos.d/charm.repo
-sudo yum install soft-serve
-```
-
-You can also download a binary from the [releases][releases] page. Packages are
-available in Alpine, Debian, and RPM formats. Binaries are available for Linux,
-macOS, and Windows.
-
-[releases]: https://github.com/charmbracelet/soft-serve/releases
-
-Or just install it with `go`:
-
-```bash
-go install github.com/charmbracelet/soft-serve/cmd/soft@latest
-```
-
-A [Docker image][docker] is also available.
-
-[docker]: https://github.com/charmbracelet/soft-serve/blob/main/docker.md
-
-## Setting up a server
-
-### 🚀 One-Shot Automated Installation & Deployment
-
-Deploy your production-ready **gickers.sh** server (Git forge, isolated containers, auto-HTTPS via Caddy, database migrations, systemd service) in a single command with an interactive TokyoNight-styled wizard:
-
-#### 1. Bootstrap on a Fresh VPS (Without Cloning & Without PHP)
-You can bootstrap a completely fresh Linux VPS or Windows Server using curl/irm without needing PHP installed on the host:
-```bash
-# Linux / macOS (Ubuntu, Debian)
+# Fresh Linux / macOS host (no PHP or clone required)
 curl -fsSL https://raw.githubusercontent.com/gickerssh/gickers.sh/main/scripts/install.sh | bash
 
-# Windows Server (PowerShell)
+# Fresh Windows host (PowerShell)
 irm https://raw.githubusercontent.com/gickerssh/gickers.sh/main/scripts/install.ps1 | iex
 ```
 
-#### 2. Remote One-Shot (Over SSH)
+You can also fetch the installer directly from any running **gickers.sh** instance:
+
 ```bash
-# Linux / macOS
-ssh gickers.sh server install | bash
+# Over SSH
+ssh gickers.sh install | bash
+ssh gickers.sh install --domain code.example.com --yes | bash
 
-# Windows (PowerShell)
-ssh gickers.sh server install | iex
-
-# Stream directly from your local dev machine to a target VPS:
-bin/console server:install --bash | ssh root@votre-vps.com bash
+# Over HTTP(S)
+curl -fsSL https://gickers.sh/install | bash
+irm https://gickers.sh/install | iex
 ```
 
-#### 3. Local One-Shot (After cloning the repository)
-```bash
-# Using Symfony Console
-bin/console server:install
+Or run it locally from a cloned checkout:
 
-# Or using Makefile
+```bash
+php bin/console server:install
+# Equivalently:
 make server-install
+# Or:
+./scripts/deploy-vps.sh
+```
+
+> Pass `--dry-run` to preview the deployment steps without modifying the system, or `--help` to inspect all installer flags (`--domain`, `--dir`, `--mode docker|native`, `--ssh-port`, `--http-port`, `--https-port`, `--admin-key`, `--admin-user`, `--skip-docker`, `--skip-sshd-switch`, `--skip-firewall`, `--skip-systemd`).
+
+---
+
+### 2. Docker Compose Stack
+
+[compose.yaml](compose.yaml) builds one shared container image (Go `gickers-ssh` gateway + PHP 8.4 / FrankenPHP) plus an isolated Docker-in-Docker deploy engine (`docker/deploy-engine`), orchestrated into six services:
+
+| Service | Role |
+| :--- | :--- |
+| `postgres` | PostgreSQL 16 database (`gickers-db` volume) |
+| `init` | One-shot bootstrap (`serve --only=init`: data dirs, migrations, cache warmup, admin/wiki seed, Caddy route reconciliation) |
+| `http` | FrankenPHP worker mode serving the Web UI, Git/LFS HTTP, and Caddy automatic TLS (`:80`, `:443`) |
+| `ssh` | Pure-Go `gickers-ssh` gateway (`${SSH_PORT:-22}:2223`) |
+| `worker` | Symfony Messenger consumer (`async` webhooks/deploys + `scheduler_default` mirror sync & health checks) |
+| `deploy-dockerd` | Isolated DinD daemon running user deployments under **gVisor (`runsc`)** with an anti-SSRF `DOCKER-USER` firewall |
+
+```bash
+# 1. Create .env.docker from the template and edit APP_SECRET, APP_DOMAIN, and SOFT_SERVE_INITIAL_ADMIN_KEYS
+make docker-env
+
+# 2. Build and start the full stack
+make docker-up
+
+# Useful Docker Compose targets
+make docker-watch    # Hot-reload watch mode for development
+make docker-ps       # Check service status
+make docker-logs     # Tail logs (optional: SERVICE=http|ssh|worker|init|postgres|deploy-dockerd)
+make docker-migrate  # Apply Doctrine migrations in Postgres
+make docker-down     # Stop the stack (add ARGS=-v to remove volumes)
+```
+
+If you are migrating from a local SQLite setup (`.data/gickers-sh.db` + `.data/repos`), start the Docker stack and run:
+
+```bash
+make docker-import
 ```
 
 ---
 
-Make sure `git` is installed, then run `soft serve`. That’s it.
+### 3. Local Development (Host / SQLite)
 
-This will create a `data` directory that will store all the repos, ssh keys,
-and database.
+#### Prerequisites
 
-By default, program configuration is stored within the `data` directory. But,
-this can be overridden by setting a custom path to a config file with `SOFT_SERVE_CONFIG_LOCATION`
-that is pre-created. If a config file pointed to by `SOFT_SERVE_CONFIG_LOCATION`,
-the default location within the `data` dir is used for generating a default config.
+- **PHP `>= 8.4`** with extensions: `ffi`, `mbstring`, `pcntl`, `posix` (plus `pdo_sqlite` or `pdo_pgsql`)
+- **Composer 2**
+- **Go `>= 1.22`** (to compile `bin/gickers-ssh` from `cmd/gickers-ssh`)
+- **`git`** (optional: `git-lfs`, `gpg`, `frankenphp`, `bore`)
 
-To change the default data path use `SOFT_SERVE_DATA_PATH` environment variable.
+#### Run Locally
 
-```sh
-SOFT_SERVE_DATA_PATH=/var/lib/soft-serve soft serve
+```bash
+# Check toolchain (and optionally install bore)
+make setup
+
+# Install PHP dependencies
+make install
+
+# Build bin/gickers-ssh, run migrations, and launch SSH + HTTP + Messenger worker
+make run
 ```
 
-When you run Soft Serve for the first time, make sure you have the
-`SOFT_SERVE_INITIAL_ADMIN_KEYS` environment variable is set to your ssh
-authorized key. Any added key to this variable will be treated as admin with
-full privileges.
+By default (configured in [.env](.env), override in `.env.local`), `make run` starts:
+- **SSH (`gickers-ssh`)** on `127.0.0.1:2223` (`ssh://localhost:2223`)
+- **HTTP** on `127.0.0.1:23232` (`http://localhost:23232`, using `frankenphp` if installed or PHP's built-in server fallback)
+- **Messenger worker** (`async` + `scheduler_default`)
+- **SQLite database & data directory** under `.data/` (`.data/gickers-sh.db`, `.data/repos/`, `.data/lfs/`, `.data/ssh/`, `.data/hooks/`)
 
-Using this environment variable, Soft Serve will create a new `admin` user that
-has full privileges. You can rename and change the user settings later.
+`make run` automatically registers your local `~/.ssh/id_ed25519.pub` or `~/.ssh/id_rsa.pub` as the initial `admin` user key via `SOFT_SERVE_INITIAL_ADMIN_KEYS`.
 
-If you'd like a repository to exist the moment the server finishes booting,
-with no human logging in to run `repo create`, set `SOFT_SERVE_DEFAULT_REPO`
-to a repository name. This is useful for GitOps tools like ArgoCD that need a
-git remote to point at as part of their own bootstrap (e.g. from a Helm chart
-or Terraform apply):
+Other useful host commands:
 
-```sh
-SOFT_SERVE_INITIAL_ADMIN_KEYS="$(cat ~/.ssh/id_ed25519.pub)" \
-SOFT_SERVE_DEFAULT_REPO=gitops \
-  soft serve
+```bash
+make debug       # Run with LOG_LEVEL=debug and verbose process command lines
+make browse      # Open the local repository in the interactive TUI (bin/soft browse)
+make publish     # Expose local SSH publicly via bore.pub (ports 2220–2229)
 ```
 
-The repository is created empty and public, exactly as if a human had run
-`repo create gitops` with no flags; only its *existence* is guaranteed on
-boot, not its reachability, which is still governed entirely by the
-`anon-access`/`allow-keyless` settings described below. Booting again against
-the same data directory is a no-op if the repository already exists.
-
-Check out [Systemd][systemd] on how to run Soft Serve as a service using
-Systemd. Soft Serve packages in our Apt/Yum repositories come with Systemd
-service units.
-
-[systemd]: https://github.com/charmbracelet/soft-serve/blob/main/systemd.md
-
-### Server Configuration
-
-Once you start the server for the first time, the settings will be in
-`config.yaml` under your data directory. The default `config.yaml` is
-self-explanatory and will look like this:
-
-```yaml
-# Soft Serve Server configurations
-
-# The name of the server.
-# This is the name that will be displayed in the UI.
-name: "Soft Serve"
-
-# Log format to use. Valid values are "json", "logfmt", and "text".
-log_format: "text"
-
-# The SSH server configuration.
-ssh:
-  # The address on which the SSH server will listen.
-  listen_addr: ":23231"
-
-  # The public URL of the SSH server.
-  # This is the address that will be used to clone repositories.
-  public_url: "ssh://localhost:23231"
-
-  # The path to the SSH server's private key.
-  key_path: "ssh/soft_serve_host"
-
-  # The path to the SSH server's client private key.
-  # This key will be used to authenticate the server to make git requests to
-  # ssh remotes.
-  client_key_path: "ssh/soft_serve_client"
-
-  # How the server's ssh client verifies host keys of ssh remotes it imports
-  # or mirrors from, checked against <data_path>/ssh/known_hosts.
-  # "accept-new" records a host key on first contact and refuses a changed
-  # one (needs OpenSSH 7.6 or newer). "yes" refuses any host that is not
-  # already in known_hosts; use it with a pre-seeded known_hosts file.
-  client_strict_host_key_checking: "accept-new"
-
-  # The ssh hosts that repositories may be imported from or mirrored. The
-  # client key above is presented to every host a user imports from, so list
-  # only hosts you trust that key with. Entries are hostnames, IP addresses,
-  # or CIDR ranges, each with an optional port. When the list is empty, only
-  # server admins may import from or mirror ssh remotes.
-  # CIDR entries are checked against DNS only at import or sync time and ssh
-  # resolves the name again, so prefer hostnames for anything you do not
-  # control. The list is matched against the name given to ssh; your
-  # ssh_config still applies to it.
-  client_allowed_hosts: []
-    # - "git.internal.example"
-    # - "gitlab.corp:2222"
-    # - "10.0.0.0/8"
-
-  # The maximum number of seconds a connection can take.
-  # A value of 0 means no timeout.
-  max_timeout: 0
-
-  # The number of seconds a connection can be idle before it is closed.
-  idle_timeout: 120
-
-# The HTTP server configuration.
-http:
-  # The address on which the HTTP server will listen.
-  listen_addr: ":23232"
-
-  # The path to the TLS private key.
-  tls_key_path: ""
-
-  # The path to the TLS certificate.
-  tls_cert_path: ""
-
-  # The public URL of the HTTP server.
-  # This is the address that will be used to clone repositories.
-  # Make sure to use https:// if you are using TLS.
-  public_url: "http://localhost:23232"
-
-  # The cross-origin request security options
-  cors:
-    # The allowed cross-origin headers
-    allowed_headers:
-      - "Accept"
-      - "Accept-Language"
-      - "Content-Language"
-      - "Content-Type"
-      - "Origin"
-      - "X-Requested-With"
-      - "User-Agent"
-      - "Authorization"
-      - "Access-Control-Request-Method"
-      - "Access-Control-Allow-Origin"
-
-    # The allowed cross-origin URLs
-    allowed_origins:
-      - "http://localhost:23232" # always allowed
-      # - "https://example.com"
-
-    # The allowed cross-origin methods
-    allowed_methods:
-      - "GET"
-      - "HEAD"
-      - "POST"
-      - "PUT"
-      - "OPTIONS"
-
-# The database configuration.
-db:
-  # The database driver to use.
-  # Valid values are "sqlite" and "postgres".
-  driver: "sqlite"
-  # The database data source name.
-  # This is driver specific and can be a file path or connection string.
-  # Make sure foreign key support is enabled when using SQLite.
-  data_source: "soft-serve.db?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
-
-# Git LFS configuration.
-lfs:
-  # Enable Git LFS.
-  enabled: true
-  # Enable Git SSH transfer.
-  ssh_enabled: false
-
-# Cron job configuration
-jobs:
-  mirror_pull: "@every 10m"
-
-# The stats server configuration.
-stats:
-  # The address on which the stats server will listen.
-  listen_addr: ":23233"
-# Additional admin keys.
-#initial_admin_keys:
-#  - "ssh-rsa AAAAB3NzaC1yc2..."
-
-# Override the anon-access and allow-keyless settings below (normally
-# managed at runtime via the `settings` command and stored in the
-# database). If set, these always take precedence over the database, for
-# as long as they remain set -- not just on first run. This is intended for
-# scripted, non-production bootstrapping (e.g. spinning up a throwaway
-# server for local dev tooling), not for production use.
-#anon_access: "admin-access"
-#allow_keyless: true
-
-# Repository name to create on boot if it does not already exist.
-# Leave empty to disable.
-#default_repo: ""
-```
-
-You can also use environment variables, to override these settings. All server
-settings environment variables start with `SOFT_SERVE_` followed by the setting
-name all in uppercase. Here are some examples:
-
-- `SOFT_SERVE_NAME`: The name of the server that will appear in the TUI
-- `SOFT_SERVE_SSH_LISTEN_ADDR`: SSH listen address
-- `SOFT_SERVE_SSH_KEY_PATH`: SSH host key-pair path
-- `SOFT_SERVE_HTTP_LISTEN_ADDR`: HTTP listen address
-- `SOFT_SERVE_HTTP_PUBLIC_URL`: HTTP public URL used for cloning
-- `SOFT_SERVE_ANON_ACCESS`: Overrides the `anon-access` setting (see [Authentication](#authentication))
-- `SOFT_SERVE_ALLOW_KEYLESS`: Overrides the `allow-keyless` setting (see [Authentication](#authentication))
-- `SOFT_SERVE_DEFAULT_REPO`: Repository name to create on boot if missing
-
-#### Database Configuration
-
-Soft Serve supports both SQLite and Postgres for its database. Like all other Soft Serve settings, you can change the database _driver_ and _data source_ using either `config.yaml` or environment variables. The default config uses SQLite as the default database driver.
-
-To use Postgres as your database, first create a Soft Serve database:
-
-```sh
-psql -h<hostname> -p<port> -U<user> -c 'CREATE DATABASE soft_serve'
-```
-
-Then set the database _data source_ to point to your Postgres database. For instance, if you're running Postgres locally, using the default user `postgres` and using a database name `soft_serve`, you would have this config in your config file or environment variable:
-
-```
-db:
-  driver: "postgres"
-  data_source: "postgres://postgres@localhost:5432/soft_serve?sslmode=disable"
-```
-
-Environment variables equivalent:
-
-```sh
-SOFT_SERVE_DB_DRIVER=postgres \
-SOFT_SERVE_DB_DATA_SOURCE="postgres://postgres@localhost:5432/soft_serve?sslmode=disable" \
-soft serve
-```
-
-You can specify a database connection password in the _data source_ url. For example, `postgres://myuser:dbpass@localhost:5432/my_soft_serve_db`.
-
-#### LFS Configuration
-
-Soft Serve supports both Git LFS [HTTP](https://github.com/git-lfs/git-lfs/blob/main/docs/api/README.md) and [SSH](https://github.com/git-lfs/git-lfs/blob/main/docs/proposals/ssh_adapter.md) protocols out of the box, there is no need to do any extra set up.
-
-Use the `lfs` config section to customize your Git LFS server.
-
-> **Note**: The pure-SSH transfer is disabled by default.
-
-## Server Access
-
-Soft Serve at its core manages your server authentication and authorization. Authentication verifies the identity of a user, while authorization determines their access rights to a repository.
-
-To manage the server users, access, and repos, you can use the SSH command line
-interface. `gickers-ssh` authenticates solely by SSH public key: no local Unix
-account is needed and any SSH username works (`ssh <host>` or
-`ssh anyuser@<host>`).
-
-Try `ssh localhost -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -p 23231 help` for more info. Make sure
-you use your key here.
-
-> **Note** The `IdentitiesOnly` option is used to prevent SSH from using any
-> other keys in your `~/.ssh` directory. This is useful when you have multiple
-> keys, and you want to use a specific key for Soft Serve.
-
-For ease of use, instead of specifying the key, port, and hostname every time
-you SSH into Soft Serve, add your own Soft Serve instance entry to your SSH
-config. For instance, to use `ssh soft` instead of typing `ssh localhost -i
-~/.ssh/id_ed25519 -o IdentitiesOnly=yes -p 23231`, we can define a `soft` entry in our SSH config
-file `~/.ssh/config`.
-
-```conf
-Host soft
-  HostName localhost
-  Port 23231
-  IdentityFile ~/.ssh/id_ed25519
-  IdentitiesOnly yes
-```
-
-Now, we can do `ssh soft` to SSH into Soft Serve. Since `git` is also aware of
-this config, you can use `soft` as the hostname for your clone commands.
-
-```sh
-git clone ssh://soft/dotfiles
-# make changes
-# add & commit
-git push origin main
-```
-
-> **Note** The `-i` and `-o` parts will be omitted in the examples below for brevity. You
-> can add your server settings to your sshconfig for quicker access.
-
-### Authentication
-
-Everything that needs authentication is done using SSH. Make sure you have
-added an entry for your Soft Serve instance in your `~/.ssh/config` file.
-
-By default, Soft Serve gives read-only permission to anonymous connections to
-any of the above protocols. This is controlled by two settings `anon-access`
-and `allow-keyless`.
-
-- `anon-access`: Defines the access level for anonymous users. Available
-  options are `no-access`, `read-only`, `read-write`, and `admin-access`.
-  Default is `read-only`.
-- `allow-keyless`: Whether to allow connections that doesn't use keys to pass.
-  Setting this to `false` would disable access to SSH keyboard-interactive,
-  HTTP, and Git protocol connections. Default is `true`.
-
-```sh
-$ ssh -p 23231 localhost settings
-Manage server settings
-
-Usage:
-  ssh -p 23231 localhost settings [command]
-
-Available Commands:
-  allow-keyless Set or get allow keyless access to repositories
-  anon-access   Set or get the default access level for anonymous users
-
-Flags:
-  -h, --help   help for settings
-
-Use "ssh -p 23231 localhost settings [command] --help" for more information about a command.
-```
-
-> **Note** These settings can only be changed by admins.
-
-When `allow-keyless` is disabled, connections that don't use SSH Public Key
-authentication will get denied. This means cloning repos over HTTP(s)
-will get denied.
-
-Meanwhile, `anon-access` controls the access level granted to connections that
-use SSH Public Key authentication but are not registered users. The default
-setting for this is `read-only`. This will grant anonymous connections that use
-SSH Public Key authentication `read-only` access to public repos.
-
-`anon-access` is also used in combination with `allow-keyless` to determine the
-access level for HTTP(s) clone requests.
-
-#### Local/dev bootstrap
-
-`anon-access` and `allow-keyless` are normally admin-only runtime settings,
-which means scripting a fully open server from a cold start would otherwise
-require booting with an admin key, waiting for the server to come up, then
-SSHing in as that admin to run `settings` commands. For local development
-tooling (e.g. standing up a throwaway Git remote for something like Argo CD
-to pull from in a dev environment), you can instead set the `SOFT_SERVE_ANON_ACCESS`
-and `SOFT_SERVE_ALLOW_KEYLESS` environment variables (or the equivalent
-`anon_access`/`allow_keyless` `config.yaml` fields) to grant full,
-unauthenticated access from the moment the server starts, with no admin key
-and no `settings` command required:
+---
+
+## Configuration
+
+**gickers.sh** is configured via environment variables (`.env` / `.env.local` on host, `.env.docker` in Docker) mapped into `App\Shared\Infrastructure\Config\ServerSettings` ([config/packages/gickers_sh.yaml](config/packages/gickers_sh.yaml)).
+
+### Environment Variables
+
+#### Core & Identity
+
+| Variable | Description | Local Default (`.env`) |
+| :--- | :--- | :--- |
+| `SOFT_SERVE_NAME` | Server display name shown in TUI and Web UI | `"Gickers.sh"` |
+| `SOFT_SERVE_DATA_PATH` | Root directory for repos, LFS, keys, hooks, logs, and SQLite DB | `.data` |
+| `SOFT_SERVE_SSH_LISTEN_ADDR` | TCP listen address for `gickers-ssh` | `127.0.0.1:2223` |
+| `SOFT_SERVE_SSH_PUBLIC_URL` | Public SSH URL advertised to clients | `ssh://localhost:2223` |
+| `SOFT_SERVE_HTTP_LISTEN_ADDR` | TCP listen address for HTTP server | `127.0.0.1:23232` |
+| `SOFT_SERVE_HTTP_PUBLIC_URL` | Public HTTP(S) URL for cloning, LFS, and `go-get` | `http://localhost:23232` |
+| `SOFT_SERVE_INITIAL_ADMIN_KEYS` | Newline-separated SSH public keys seeded onto `admin` | `""` |
+| `SOFT_SERVE_INITIAL_ADMIN_TOKEN` | Optional one-time bootstrap token to claim `admin` via `signup -t` | `""` |
+
+#### Access, LFS & Webhook Policy
+
+| Variable | Description | Default |
+| :--- | :--- | :--- |
+| `SOFT_SERVE_ANON_ACCESS` | Fallback anonymous access (`no-access`, `read-only`, `read-write`, `admin-access`) | `read-only` |
+| `SOFT_SERVE_ALLOW_KEYLESS` | Fallback setting for keyless HTTP / anonymous access (`true`/`false`) | `true` |
+| `SOFT_SERVE_ALLOW_SIGNUP` | Fallback setting for self-service SSH signup (`true`/`false`) | `true` |
+| `SOFT_SERVE_LFS_ENABLED` | Enable Git LFS batch, transfer, and locking endpoints | `true` |
+| `SOFT_SERVE_WEBHOOK_ALLOW_LIST` | Comma-separated IPs/CIDRs permitted for private webhook targets | `""` |
+
+> **Runtime policy precedence:** Once configured at runtime via SSH (`settings ...`) or console (`bin/console server:settings ...`), policy settings are stored in the `server_settings` database table and take precedence over the `SOFT_SERVE_ANON_ACCESS`, `SOFT_SERVE_ALLOW_KEYLESS`, `SOFT_SERVE_ALLOW_SIGNUP`, and `deploy-policy` defaults.
+
+#### Database, Web / TLS & Deploy Engine
+
+| Variable | Description | Notes |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | Doctrine DBAL connection string | `sqlite:///%kernel.project_dir%/.data/gickers-sh.db` (or Postgres 16 in Docker) |
+| `MESSENGER_TRANSPORT_DSN` | Symfony Messenger transport DSN | `doctrine://default?auto_setup=0` |
+| `APP_DOMAIN` | Production domain used by Caddy & `HostResolver` | `gickers.sh` in [.env.docker.example](.env.docker.example) |
+| `HTTP_PORT` / `HTTPS_PORT` / `SSH_PORT` | Host port mappings in [compose.yaml](compose.yaml) | `80` / `443` / `22` |
+| `CADDY_TLS` / `ACME_EMAIL` / `ACME_CA` | Caddy TLS directive and ACME settings | Automatic Let's Encrypt + ZeroSSL fallback when `CADDY_TLS=""` |
+| `DOCKER_HOST` | Docker socket/TCP endpoint used by the deploy orchestrator | `tcp://deploy-dockerd:2375` |
+| `DEPLOY_GATEWAY_HOST` | Gateway host Caddy routes deployed container ports to | `deploy-dockerd` |
+| `DEPLOY_DOCKER_RUNTIME` | OCI runtime enforced on user containers | `runsc` (gVisor) |
+| `DEPLOY_GVISOR_PLATFORM` | gVisor interception platform inside `deploy-dockerd` | `systrap` |
+| `DEPLOY_AUTO_RECONCILE_ON_BOOT` | Requeue active deployments for reconciliation on startup | `true` |
+| `GICKERS_SSH_BIN` | Override path to `gickers-ssh` binary | Auto-detected (`/usr/local/bin/gickers-ssh` or `bin/gickers-ssh`) |
+| `GICKERS_TUI_*` | Override terminal capability detection (`KITTY_GRAPHICS`, `SYNC_OUTPUT`, `OSC52`, `STYLED_UNDERLINES`, `TEXT_SIZING`) | Auto-detected |
+
+#### Local/Dev Throwaway Open-Access Bootstrap
+
+For isolated local development tooling (e.g., an unauthenticated local Git remote), you can launch the server with full anonymous access:
 
 ```sh
 SOFT_SERVE_ANON_ACCESS=admin-access \
 SOFT_SERVE_ALLOW_KEYLESS=true \
-  soft serve
+  ./bin/soft serve
 ```
 
-> **Warning** This grants anyone who can reach the server full admin access
-> with no authentication at all. It is intended strictly for local/dev use on
-> a machine or network you trust — never expose a server configured this way
-> to an untrusted network. The server logs a warning banner on startup
-> whenever this combination is active.
->
-> Unlike the `settings` command, these overrides always take precedence over
-> the database for as long as they're set — not just on first run. If you
-> also try to tighten access via `ssh soft settings ...` while an override is
-> active, the change is saved but has no effect until the override is
-> removed; the `settings` command will warn you when this happens.
-
-#### SSH
-
-Soft Serve doesn't allow duplicate SSH public keys for users. A public key can be associated with one user only. This makes SSH authentication simple and straight forward, add your public key to your Soft Serve user to be able to access Soft Serve.
-
-#### HTTP & Unified Tokens
-
-gickers.sh provides a unified **Token** system for all operations (Git clone/push, Git Large File Storage (LFS), automated CI/CD pipelines, and web authentication).
-
-You can generate tokens with granular control over expiration, permissions (scopes), repository restrictions, and single-use constraints:
-
-```sh
-# Create a standard token
-ssh -p 23231 localhost token create "ci-pipeline"
-
-# Create a token with an expiration time
-ssh -p 23231 localhost token create --expires-in 30d "ci-runner"
-
-# Create a scoped token restricted to Git LFS and read access on a specific repository
-ssh -p 23231 localhost token create --scope lfs,repo:read --repo my-repo "lfs-sync"
-
-# Create a single-use token (automatically revoked after first successful use)
-ssh -p 23231 localhost token create --single-use "deploy-job"
-
-# Add an optional description
-ssh -p 23231 localhost token create -d "GitHub Actions deploy key" "gha-deploy"
-```
-
-##### Using your token:
-Tokens work interchangeably across protocols:
-
-- **Git over HTTP**:
-```sh
-git clone http://ss_98fghi1234abc56789012345678901234de246d7@localhost:23232/my-private-repo.git
-```
-- **Git LFS transfers**:
-Tokens are accepted in `Authorization: Bearer <token>` headers by all LFS batch and object transfer endpoints.
-
-- **Listing & Instant Revocation**:
-```sh
-# List all your tokens with their scopes, repository restrictions, and expiry status
-ssh -p 23231 localhost token list
-
-# Instantly revoke a token by its name or numeric ID
-ssh -p 23231 localhost token delete "ci-runner"
-ssh -p 23231 localhost token delete 1
-```
-
-#### Web Login (Single-Use Magic Link)
-
-To log into the web interface, generate a temporary magic link from SSH:
-```sh
-ssh -p 23231 localhost web login
-```
-Opening this link sets a secure `gickers_session` cookie in your browser. For maximum security, the magic link token is **strictly single-use**: it is permanently consumed and invalidated upon first click. Run `web logout` anytime to invalidate all active web sessions.
-
-### Authorization
-
-Soft Serve offers a simple access control. There are four access levels,
-no-access, read-only, read-write, and admin-access.
-
-`admin-access` has full control of the server and can make changes to users and repos.
-
-`read-write` access gets full control of repos.
-
-`read-only` can read public repos.
-
-`no-access` denies access to all repos.
-
-## Self-service signup
-
-A brand-new user does not need an admin to get started. Everything is unified into a single command that handles account registration and client configuration (`~/.ssh/config`, multiplexing, multi-account setup):
-
-```sh
-# Unified signup & client onboarding in one command:
-# Linux / macOS:
-ssh gickers.sh signup | bash
-
-# Windows (PowerShell):
-ssh gickers.sh signup | iex
-
-# You can also pass your desired username directly:
-ssh gickers.sh signup beatrice | bash
-
-# Or direct non-interactive CLI registration:
-ssh -p 23231 localhost signup beatrice
-
-# Or register a different public key than the one you connected with:
-ssh -p 23231 localhost signup beatrice -k "ssh-ed25519 AAAA..."
-```
-
-Once registered you get `read-only` access to public repos and can create and
-push your own repositories immediately:
-
-```sh
-git remote add origin ssh://localhost:23231/my-project
-git push origin main
-```
-
-Admins can disable self-service registration at any time; new accounts then have
-to be created with `user create`:
-
-```sh
-# Get or set whether unregistered keys may self-register
-ssh -p 23231 localhost settings allow-signup
-ssh -p 23231 localhost settings allow-signup false
-```
-
-## User Management
-
-Admins can manage users and their keys using the `user` command. Once a user is
-created and has access to the server, they can manage their own keys and
-settings.
-
-To create a new user simply use `user create`:
-
-```sh
-# Create a new user
-ssh -p 23231 localhost user create beatrice
-
-# Add user keys
-ssh -p 23231 localhost user add-pubkey beatrice ssh-rsa AAAAB3Nz...
-ssh -p 23231 localhost user add-pubkey beatrice ssh-ed25519 AAAA...
-
-# Create another user with public key
-ssh -p 23231 localhost user create frankie '-k "ssh-ed25519 AAAATzN..."'
-
-# Need help?
-ssh -p 23231 localhost user help
-```
-
-Once a user is created, they get `read-only` access to public repositories.
-They can also create new repositories on the server.
-
-Users can manage their keys using the `pubkey` command:
-
-```sh
-# List user keys
-ssh -p 23231 localhost pubkey list
-
-# Add key
-ssh -p 23231 localhost pubkey add ssh-ed25519 AAAA...
-
-# Wanna change your username?
-ssh -p 23231 localhost set-username yolo
-
-# To display user info
-ssh -p 23231 localhost info
-```
-
-## Repositories
-
-You can manage repositories using the `repo` command.
-
-```sh
-# Run repo help
-$ ssh -p 23231 localhost repo help
-Manage repositories
-
-Usage:
-  ssh -p 23231 localhost repo [command]
-
-Aliases:
-  repo, repos, repository, repositories
-
-Available Commands:
-  blob         Print out the contents of file at path
-  branch       Manage repository branches
-  collab       Manage collaborators
-  create       Create a new repository
-  delete       Delete a repository
-  description  Set or get the description for a repository
-  hide         Hide or unhide a repository
-  import       Import a new repository from remote
-  info         Get information about a repository
-  list         List repositories
-  mirror       Set or get a repository mirror property
-  private      Set or get a repository private property
-  project-name Set or get the project name for a repository
-  rename       Rename an existing repository
-  tag          Manage repository tags
-  tree         Print repository tree at path
-
-Flags:
-  -h, --help   help for repo
-
-Use "ssh -p 23231 localhost repo [command] --help" for more information about a command.
-```
-
-To use any of the above `repo` commands, a user must be a collaborator in the repository. More on this below.
-
-### Creating Repositories
-
-To create a repository, first make sure you are a registered user. Use the
-`repo create <repo>` command to create a new repository:
-
-```sh
-# Create a new repository
-ssh -p 23231 localhost repo create icecream
-
-# Create a repo with description
-ssh -p 23231 localhost repo create icecream '-d "This is an Ice Cream description"'
-
-# ... and project name
-ssh -p 23231 localhost repo create icecream '-d "This is an Ice Cream description"' '-n "Ice Cream"'
-
-# I need my repository private!
-ssh -p 23231 localhost repo create icecream -p '-d "This is an Ice Cream description"' '-n "Ice Cream"'
-
-# Help?
-ssh -p 23231 localhost repo create -h
-```
-
-Or you can add your Soft Serve server as a remote to any existing repo, given
-you have write access, and push to remote:
-
-```
-git remote add origin ssh://localhost:23231/icecream
-```
-
-After you’ve added the remote just go ahead and push. If the repo doesn’t exist
-on the server it’ll be created.
-
-```
-git push origin main
-```
-
-### Nested Repositories
-
-Repositories can be nested too:
-
-```sh
-# Create a new nested repository
-ssh -p 23231 localhost repo create charmbracelet/icecream
-
-# Or ...
-git remote add charm ssh://localhost:23231/charmbracelet/icecream
-git push charm main
-```
-
-### Mirrors
-
-You can also *import* repositories from any public remote. Use the `repo import` command.
-
-```sh
-ssh -p 23231 localhost repo import soft-serve https://github.com/charmbracelet/soft-serve
-```
-
-Use `--mirror` or `-m` to mark the repository as a *pull* mirror.
-
-### Deleting Repositories
-
-You can delete repositories using the `repo delete <repo>` command.
-
-```sh
-ssh -p 23231 localhost repo delete icecream
-```
-
-### Renaming Repositories
-
-Use the `repo rename <old> <new>` command to rename existing repositories.
-
-```sh
-ssh -p 23231 localhost repo rename icecream vanilla
-```
-
-### Repository Collaborators
-
-Sometimes you want to restrict write access to certain repositories. This can
-be achieved by adding a collaborator to your repository.
-
-Use the `repo collab <command> <repo>` command to manage repo collaborators.
-
-```sh
-# Add collaborator to soft-serve
-ssh -p 23231 localhost repo collab add soft-serve frankie
-
-# Add collaborator with a specific access level
-ssh -p 23231 localhost repo collab add soft-serve beatrice read-only
-
-# Remove collaborator
-ssh -p 23231 localhost repo collab remove soft-serve beatrice
-
-# List collaborators
-ssh -p 23231 localhost repo collab list soft-serve
-```
-
-### Repository Metadata
-
-You can also change the repo's description, project name, whether it's private,
-etc using the `repo <command>` command.
-
-```sh
-# Set description for repo
-ssh -p 23231 localhost repo description icecream "This is a new description"
-
-# Hide repo from listing
-ssh -p 23231 localhost repo hidden icecream true
-
-# List repository info (branches, tags, description, etc)
-ssh -p 23231 localhost repo icecream info
-```
-
-To make a repository private, use `repo private <repo> [true|false]`. Private
-repos can only be accessed by admins and collaborators.
-
-```sh
-ssh -p 23231 localhost repo private icecream true
-```
-
-### Repository Branches & Tags
-
-Use `repo branch` and `repo tag` to list, and delete branches or tags. You can
-also use `repo branch default` to set or get the repository default branch.
-
-### Branch Protection & Signed Commits
-
-Protect refs from force-pushes, deletion, or non-admin writes with
-`repo branch protect`, and lift a rule with `repo branch unprotect`:
-
-```sh
-# Reject force-pushes and deletions on main
-ssh -p 23231 localhost repo branch protect icecream main --no-force --no-delete
-
-# Only admins may update release/* refs
-ssh -p 23231 localhost repo branch protect icecream 'release/*' --admins-only
-
-# Remove a rule
-ssh -p 23231 localhost repo branch unprotect icecream main
-```
-
-Require every pushed commit to carry a verified signature with
-`repo signatures`:
-
-```sh
-# Require signed commits on push
-ssh -p 23231 localhost repo signatures icecream true
-
-# Check the current setting
-ssh -p 23231 localhost repo signatures icecream
-```
-
-Both rules are enforced server-side by the `pre-receive` hook: a rejected push
-reports the offending ref and reason and leaves the repository unchanged.
-
-### HTML Repository Browser
-
-Open `http://localhost:23232/icecream` (using your HTTP URL and repository name) to browse a repository in a web browser. The Twig-rendered page uses a Tokyo Night terminal-inspired layout and shows the clone command with 1-click copy, an interactive SSH CLI command palette (`ssh gickers.sh <cmd>`), repository description, and README. Code blocks throughout the interface and README support 1-click clipboard copying. README content is rendered as GitHub-flavored Markdown; raw HTML is stripped and unsafe links are disabled. Private repositories use the same HTTP read authorization. The page uses lightweight local assets, no external dependencies or trackers, and enforces a strict Content Security Policy. The HTTP root `/` does not list repositories.
-
-### Repository Tree
-
-To print a file tree for the project, just use the `repo tree` command along with
-the repo name as the SSH command to your Soft Serve server:
-
-```sh
-ssh -p 23231 localhost repo tree soft-serve
-```
-
-You can also specify the sub-path and a specific reference or branch.
-
-```sh
-ssh -p 23231 localhost repo tree soft-serve server/config
-ssh -p 23231 localhost repo tree soft-serve main server/config
-```
-
-From there, you can print individual files using the `repo blob` command:
-
-```sh
-ssh -p 23231 localhost repo blob soft-serve cmd/soft/main.go
-```
-
-You can add the `-c` flag to enable syntax coloring and `-l` to print line
-numbers:
-
-```sh
-ssh -p 23231 localhost repo blob soft-serve cmd/soft/main.go -c -l
-
-```
-
-Use `--raw` to print raw file contents. This is useful for dumping binary data.
-
-The same file can be fetched over HTTP at `GET /{repo}/raw/{ref}/{path}`, resolved
-straight from git with no checkout and gated by the repository's read access:
-
-```sh
-curl http://localhost:23232/soft-serve/raw/main/cmd/soft/main.go
-```
-
-### Searching, README & Diffs
-
-Search a repository's text files with `repo grep` (also spelled `repo search`).
-The pattern is a regular expression as understood by `git grep`, and the optional
-last argument is the reference to search (default `HEAD`). Each match prints as
-`REFERENCE:PATH:LINE:TEXT`, and no match prints nothing:
-
-```sh
-ssh -p 23231 localhost repo grep soft-serve 'func main'
-ssh -p 23231 localhost repo grep soft-serve TODO v0.8.0
-```
-
-Use `repo readme` to print the README at a reference (default `HEAD`); nothing
-is printed when the reference has none:
-
-```sh
-ssh -p 23231 localhost repo readme soft-serve
-ssh -p 23231 localhost repo readme soft-serve main
-```
-
-`repo diff` prints the diff between two references, or, given a single commit,
-the changes it introduced:
-
-```sh
-ssh -p 23231 localhost repo diff soft-serve v0.7.0 v0.8.0
-ssh -p 23231 localhost repo diff soft-serve 4e8b9c1
-```
-
-## The Soft Serve TUI
-
-<img src="https://stuff.charm.sh/soft-serve/soft-serve-demo-commit.png" width="750" alt="TUI example showing a diff">
-
-Soft Serve TUI is mainly used to browse repos over SSH. You can also use it to
-browse local repositories with `soft browse` or running `soft` within a Git
-repository.
-
-```sh
-ssh localhost -p 23231
-```
-
-It's also possible to “link” to a specific repo:
-
-```sh
-ssh -p 23231 localhost -t soft-serve
-```
-
-You can copy text to your clipboard over SSH. For instance, you can press
-<kbd>c</kbd> on the highlighted repo in the menu to copy the clone command
-[^osc52].
-
-[^osc52]:
-    Copying over SSH depends on your terminal support of OSC52. Refer to
-    [go-osc52](https://github.com/aymanbagabas/go-osc52) for more information.
-
-## Hooks
-
-gickers.sh uses Git's native server-side hooks `pre-receive`, `update`,
-`post-update`, and `post-receive` for pushes. It installs dispatchers in each
-bare repository; executable per-repository hook scripts can be placed in that
-hook's `.d` directory (for example, `hooks/update.d/`).
-
-You can also define a global hook at
-`$SOFT_SERVE_DATA_PATH/hooks/<hook-name>` to run for every repository. For
-example, `<data path>/hooks/update` runs for each updated ref. These are local
-Git hook scripts executed by the server; they are not outbound HTTP webhooks.
-
-Here's an example of sending a message after receiving a push event. Create an
-executable file `<data path>/hooks/update`:
-
-```sh
-#!/bin/sh
-#
-# An example hook script to echo information about the push
-# and send it to the client.
-
-refname="$1"
-oldrev="$2"
-newrev="$3"
-
-# Safety check
-if [ -z "$GIT_DIR" ]; then
-        echo "Don't run this script from the command line." >&2
-        echo " (if you want, you could supply GIT_DIR then run" >&2
-        echo "  $0 <ref> <oldrev> <newrev>)" >&2
-        exit 1
-fi
-
-if [ -z "$refname" -o -z "$oldrev" -o -z "$newrev" ]; then
-        echo "usage: $0 <ref> <oldrev> <newrev>" >&2
-        exit 1
-fi
-
-# Check types
-# if $newrev is 0000...0000, it's a commit to delete a ref.
-zero=$(git hash-object --stdin </dev/null | tr '[0-9a-f]' '0')
-if [ "$newrev" = "$zero" ]; then
-        newrev_type=delete
-else
-        newrev_type=$(git cat-file -t $newrev)
-fi
-
-echo "Hi from Soft Serve update hook!"
-echo
-echo "RefName: $refname"
-echo "Change Type: $newrev_type"
-echo "Old SHA1: $oldrev"
-echo "New SHA1: $newrev"
-
-exit 0
-```
-
-Now, you should get a message after pushing changes to any repository.
-
-### HTTP webhooks
-
-Repository webhooks send event payloads to an HTTP endpoint asynchronously.
-Create, list, or delete them over SSH:
-
-```sh
-ssh -p 23231 localhost repo webhook create demo https://example.net/hooks -s secret -e push
-ssh -p 23231 localhost repo webhook list demo
-ssh -p 23231 localhost repo webhook delete demo 1
-```
-
-Supported events include `push`, `branch_tag_create`, `branch_tag_delete`,
-`collaborator`, `repository`, and `repository_visibility_change`. Deliveries are
-signed with the configured secret. For private destination networks, configure
-`SOFT_SERVE_WEBHOOK_ALLOW_LIST` with the allowed IPs or CIDRs.
-
-## Contributing
-
-See [contributing][contribute].
-
-[contribute]: https://github.com/charmbracelet/soft-serve/contribute
-
-## Feedback
-
-We’d love to hear your thoughts on this project. Feel free to drop us a note!
-
-- [Twitter](https://twitter.com/charmcli)
-- [The Fediverse](https://mastodon.social/@charmcli)
-- [Discord](https://charm.sh/chat)
-
-## License
-
-[MIT](https://github.com/charmbracelet/soft-serve/raw/main/LICENSE)
+> **Warning:** Never expose a server configured this way to an untrusted network. Startup logs display a warning banner whenever keyless access is paired with anonymous `admin-access`.
 
 ---
 
-Part of [Charm](https://charm.sh).
+## Authentication, Onboarding & Access Control
 
-<a href="https://charm.sh/"><img alt="The Charm logo" src="https://stuff.charm.sh/charm-badge.jpg" width="400"></a>
+### Self-Service Signup & Client Setup
 
-Charm热爱开源 • Charm loves open source
+`gickers-ssh` authenticates exclusively by SSH public key—no Unix account is created on the server. When self-service signup is enabled, new users can register and configure their local `~/.ssh/config` in a single piped command:
+
+```bash
+# Linux / macOS (interactive wizard)
+ssh -p 2223 localhost signup | bash
+
+# Windows (PowerShell)
+ssh -p 2223 localhost signup | iex
+
+# Pass a desired username directly
+ssh -p 2223 localhost signup alice | bash
+# or target the username in the SSH connection:
+ssh -p 2223 alice@localhost signup | bash
+
+# Already registered? Configure your SSH client on a new machine:
+ssh -p 2223 localhost setup | bash
+
+# Or output only the raw ~/.ssh/config snippet (ControlMaster multiplexing, RequestTTY auto, key binding)
+ssh -p 2223 localhost setup --raw >> ~/.ssh/config
+```
+
+Once `~/.ssh/config` has an entry (for example `Host gickers`), you can drop `-p 2223 localhost` and simply run `ssh gickers ...` and `git clone ssh://gickers/<repo>.git`.
+
+Admins can close or reopen self-registration at any time:
+
+```bash
+ssh -p 2223 localhost settings allow-signup false
+```
+
+### Account Recovery (Backup Password)
+
+Users can set an optional backup password (stored hashed) to recover their account if they lose their SSH key:
+
+```bash
+# Set or update your backup password (interactive TTY or --stdin)
+ssh -t -p 2223 localhost user password
+cat ~/.recovery-pass | ssh -p 2223 localhost user password alice --stdin
+
+# Recover an account from a new machine and bind its SSH key
+ssh -t -p 2223 localhost recover alice
+```
+
+### User & SSH Public Key Management
+
+```bash
+# Inspect your identity, role, and registered SSH keys
+ssh -p 2223 localhost info
+
+# Change your username
+ssh -p 2223 localhost set-username alice
+
+# Manage your own SSH public keys (duplicate keys across accounts are rejected)
+ssh -p 2223 localhost pubkey list
+ssh -p 2223 localhost pubkey add "ssh-ed25519 AAAA... alice@laptop"
+ssh -p 2223 localhost pubkey remove "ssh-ed25519 AAAA... old-key"
+```
+
+Server admins manage users with `user`:
+
+```bash
+ssh -p 2223 localhost user list
+ssh -p 2223 localhost user info alice
+ssh -p 2223 localhost user create bob -k "ssh-ed25519 AAAA... bob@work" --admin
+ssh -p 2223 localhost user set-admin bob false
+ssh -p 2223 localhost user set-username bob bob-new
+ssh -p 2223 localhost user add-pubkey bob "ssh-ed25519 AAAA... bob@laptop"
+ssh -p 2223 localhost user remove-pubkey bob "ssh-ed25519 AAAA... old-key"
+ssh -p 2223 localhost user deploy-allow bob true
+ssh -p 2223 localhost user delete bob
+```
+
+### Personal Access Tokens (`ss_...`)
+
+Personal Access Tokens work across Git over HTTP(S), Git LFS (`Authorization: Bearer <token>`), and SSH (`GICKERS_TOKEN` / `--token`), and support expirations, scopes, repository allowlists, and single-use execution:
+
+```bash
+# Create a token (secret is printed once to stdout)
+ssh -p 2223 localhost token create "ci-pipeline"
+
+# Create a scoped, expiring, repo-restricted, or single-use token
+ssh -p 2223 localhost token create "ci-runner" \
+  --expires-in 30d \
+  --scope repo:read,lfs \
+  --repo alice/my-app \
+  --description "CI read + LFS sync" \
+  --single-use
+
+# List and revoke tokens (by name or numeric ID)
+ssh -p 2223 localhost token list
+ssh -p 2223 localhost token delete "ci-runner"
+ssh -p 2223 localhost token delete 1
+```
+
+Available scopes: `*` / `all`, `admin`, `repo:read` (`read`), `repo:write` (`write`), `repo:admin`, `lfs`.
+
+Using a token with Git over HTTP:
+
+```bash
+# Basic auth (token as username or password)
+git clone http://ss_98fghi1234abc56789012345678901234de246d7@localhost:23232/alice/my-repo.git
+
+# Or Authorization header: "Authorization: Token <token>" / "Authorization: Bearer <token>"
+```
+
+### Passwordless Web Login
+
+Generate a single-use magic link (valid 10 minutes) over SSH to sign into the web UI:
+
+```bash
+ssh -p 2223 localhost web login
+```
+
+Opening the link sets a `gickers_session` cookie and permanently invalidates the magic link token. Run `ssh -p 2223 localhost web logout` at any time to revoke all active browser sessions.
+
+### Access Levels & Namespace Isolation
+
+- **Access Levels:** `no-access`, `read-only`, `read-write`, `admin-access`.
+- **Namespace Policy (`RepoNamespacePolicy`):** Non-admin users must create, fork, import, and rename repositories under their own namespace (`<username>/<repo>`). Root-level names and dot-prefixed names (such as `.soft-serve`) are reserved for server administrators.
+- **Privacy (`denyRead`):** Private repositories are invisible in listings and return `404 Not Found` to authenticated users without read access (and `401` auth challenges to anonymous HTTP Git clients).
+- **Global Server Settings (Admin):**
+  - `settings anon-access [no-access|read-only|read-write|admin-access]`
+  - `settings allow-keyless [true|false]`
+  - `settings allow-signup [true|false]`
+  - `settings deploy-policy [admins-only|authorized|repo-admins]`
+
+---
+
+## Repositories & Git Operations
+
+### Create, Push-to-Create, Fork & Mirror
+
+```bash
+# Create a repository explicitly
+ssh -p 2223 localhost repo create alice/my-app --private -d "Core backend" -n "My App"
+
+# Or push directly to create on the fly
+git remote add origin ssh://localhost:2223/alice/my-app.git
+git push origin main
+
+# Fork an existing server repo or external URL
+ssh -p 2223 localhost repo fork upstream-project
+ssh -p 2223 localhost repo fork https://github.com/org/project.git alice/my-fork --private
+
+# Import or mirror an external repository (with optional Git LFS fetch & SSRF checks)
+ssh -p 2223 localhost repo import alice/lib https://github.com/org/lib.git --lfs
+ssh -p 2223 localhost repo mirror https://github.com/org/upstream.git alice/upstream-mirror
+```
+
+Mirrored repositories are automatically refreshed **hourly** by Symfony Scheduler (`MirrorSyncSchedule` in the `worker` process), or manually via:
+
+```bash
+./bin/console soft:repo:sync-mirrors
+```
+
+### Repository Management & Collaborators
+
+```bash
+# List & inspect (includes clone/fetch counters and disk usage)
+ssh -p 2223 localhost repo list          # add -a as admin to include private/hidden
+ssh -p 2223 localhost repo info alice/my-app
+
+# Update metadata & visibility
+ssh -p 2223 localhost repo description alice/my-app "Updated description"
+ssh -p 2223 localhost repo project-name alice/my-app "My App"
+ssh -p 2223 localhost repo private alice/my-app true
+ssh -p 2223 localhost repo hidden alice/my-app true
+ssh -p 2223 localhost repo rename alice/my-app alice/my-app-v2
+ssh -p 2223 localhost repo delete alice/my-app-v2
+
+# Collaborators (levels: no-access, read-only, read-write, admin-access)
+ssh -p 2223 localhost repo collab add alice/my-app bob read-write
+ssh -p 2223 localhost repo collab list alice/my-app
+ssh -p 2223 localhost repo collab remove alice/my-app bob
+```
+
+### Branches, Tags, Branch Protection & Signed Commits
+
+```bash
+# Branches & tags
+ssh -p 2223 localhost repo branch list alice/my-app
+ssh -p 2223 localhost repo branch default alice/my-app main
+ssh -p 2223 localhost repo branch delete alice/my-app feature-old
+ssh -p 2223 localhost repo tag list alice/my-app
+ssh -p 2223 localhost repo tag delete alice/my-app v1.0.0-rc1
+
+# Protect branches against force-pushes, deletion, or non-admin pushes
+ssh -p 2223 localhost repo branch protect alice/my-app main --no-force --no-delete
+ssh -p 2223 localhost repo branch protect alice/my-app 'release/*' --admins-only
+ssh -p 2223 localhost repo branch unprotect alice/my-app main
+
+# Require cryptographically verified signed commits (SSH or GPG) on push
+ssh -p 2223 localhost repo signatures alice/my-app true
+```
+
+Both branch protection rules and commit signature verification (checked against registered trusted SSH/GPG keys) are enforced server-side in `pre-receive`. Rejected pushes report the offending ref and reason without mutating the repository.
+
+### Inspecting Files, Commits, Diffs & Search
+
+```bash
+# Directory tree & file contents (with syntax highlighting, line numbers, or raw bytes)
+ssh -p 2223 localhost repo tree alice/my-app main src/
+ssh -p 2223 localhost repo blob alice/my-app main src/Kernel.php -c -l
+ssh -p 2223 localhost repo blob alice/my-app main composer.json --raw > composer.json
+
+# Commits, patches, diffs, regex grep & README
+ssh -p 2223 localhost repo commit alice/my-app HEAD -c
+ssh -p 2223 localhost repo commit alice/my-app HEAD -p > latest.patch
+ssh -p 2223 localhost repo diff alice/my-app v1.0.0 v1.1.0
+ssh -p 2223 localhost repo grep alice/my-app "TODO:" main
+ssh -p 2223 localhost repo readme alice/my-app
+ssh -p 2223 localhost about
+```
+
+Over HTTP:
+- **Raw file endpoint:** `GET /{repo}/raw/{ref}/{path}` (no checkout, gated by read permissions).
+- **Go module discovery:** `GET /{repo}?go-get=1` returns `go-import` meta tags.
+
+### Git LFS
+
+Git LFS works out of the box over HTTP (`/{repo}.git/info/lfs/...`) and SSH (`git-lfs-authenticate` issues an ephemeral 1-hour `lfs:download` / `lfs:upload` token pointing at `SOFT_SERVE_HTTP_PUBLIC_URL`), including object verification and LFS file locking (`locks`, `locks/verify`, `locks/{id}/unlock`).
+
+---
+
+## Container Deployment Engine (`repo deploy`)
+
+**gickers.sh** includes a built-in container deployment platform that builds and runs applications directly from Git branches or tags inside an isolated **Docker-in-Docker** daemon (`deploy-dockerd`):
+
+- **Supported specs:** A root `Dockerfile` (synthesizes a single `app` service) or `compose.yaml` (+ optional `compose.override.yaml`) validated by `ComposeAllowlistParser`.
+- **Sandboxing & Security:**
+  - Containers execute under **gVisor (`runsc`)** (`DEPLOY_DOCKER_RUNTIME=runsc`).
+  - `deploy-dockerd` enforces an outbound anti-SSRF `DOCKER-USER` iptables firewall blocking traffic from deployed builds/containers to private RFC 1918 networks, loopback, CGNAT, link-local / cloud metadata (`169.254.169.254`), and the control plane, while blocking cross-bridge container traffic.
+  - Hardened generated Compose manifests enforce `no-new-privileges:true`, `cap_drop: [ALL]` with minimal safe capabilities, per-environment networks, bounded restart policies (`on-failure:5` default, `on-failure:10` max), and disallow `privileged`, `cap_add`, `network_mode`, `devices`, and host bind-mounts.
+- **Quotas & Secrets:** Configurable CPU, memory, PIDs, max environments, and max services (`DeployQuota` defaults: `1.0` CPU, `512m` RAM, `128` PIDs, `3` environments, `4` services). Secrets are stored encrypted with **libsodium** (`SodiumEnvVarEncryptor`).
+- **Automatic HTTPS & Lifecycle:** Custom domains bound to a service and internal container port automatically configure **Caddy** reverse-proxy routes with Let's Encrypt / ZeroSSL TLS. Enabled branches auto-deploy on `git push`, tear down automatically when the branch/tag is deleted, and undergo health reconciliation every 30 seconds.
+
+```bash
+# Enable auto-deployment on main
+ssh -p 2223 localhost repo deploy enable alice/my-app main
+
+# Store encrypted environment secrets
+ssh -p 2223 localhost repo deploy env set alice/my-app main APP_ENV=prod API_KEY=secret
+ssh -p 2223 localhost repo deploy env list alice/my-app main
+ssh -p 2223 localhost repo deploy env get alice/my-app main API_KEY --reveal
+ssh -p 2223 localhost repo deploy env unset alice/my-app main API_KEY
+
+# Attach a custom domain with automatic Caddy TLS
+ssh -p 2223 localhost repo deploy domain add alice/my-app main app.example.com --service web --port 80
+ssh -p 2223 localhost repo deploy domain list alice/my-app
+
+# Inspect status, stream build/container logs, or control lifecycle
+ssh -p 2223 localhost repo deploy status alice/my-app
+ssh -p 2223 localhost repo deploy logs alice/my-app main --service web --follow
+ssh -p 2223 localhost repo deploy trigger alice/my-app main
+ssh -p 2223 localhost repo deploy redeploy alice/my-app main
+ssh -p 2223 localhost repo deploy restart alice/my-app main
+ssh -p 2223 localhost repo deploy stop alice/my-app main
+ssh -p 2223 localhost repo deploy disable alice/my-app main
+
+# Server Admin controls
+ssh -p 2223 localhost repo deploy allow alice/my-app true -r "release/*"
+ssh -p 2223 localhost repo deploy quota alice/my-app -r main --cpus 1.5 --memory 1g --pids 256
+ssh -p 2223 localhost repo deploy exec alice/my-app main web php bin/console doctrine:migrations:migrate -n
+```
+
+Inspect deployments, release history, quotas, and logs in the browser at `GET /{repo}/deployments/{ref}`.
+
+---
+
+## Interactive TUI & Web Interface
+
+### Terminal User Interface (`symfony/tui` + Termstrap)
+
+Connect over SSH with no command to launch the full multi-repository TUI, jump straight to a repo with `-t`, or browse any local checkout:
+
+```bash
+ssh -p 2223 localhost
+ssh -p 2223 localhost -t alice/my-app
+
+# Local repository browser
+./bin/soft browse /path/to/repo
+```
+
+- **Selection view tabs:** `About`, `Feed`, `My Repositories`, `Profile`, `Wiki`
+- **Repository view tabs (`1`–`8`):** `Readme`, `Files`, `Commits`, `Branches`, `Tags`, `Deployments`, `Profile`, `Settings`
+- **Shortcuts:** `tab` / `shift+tab` (switch tabs), `1`–`8` (jump to repo tab), `j`/`k`/`↑`/`↓` (navigate), `g`/`G` (top/bottom), `/` (fuzzy search), `w` (open contextual Wiki guide), `m` (toggle mouse mode vs native terminal text selection), `?` (help overlay), `q`/`esc` (back/quit).
+- **Rendering:** Tokyo Night styling, persistent Termstrap FFI render worker for Markdown/CSV/TSV/HTML, syntax highlighting (`tempest/highlight`), Kitty graphics/border overlays where supported, and OSC 52 clipboard copying.
+
+### Web Interface
+
+The Twig-rendered web interface uses lightweight local assets (Tokyo Night aesthetic), zero external dependencies or trackers, and a strict Content Security Policy:
+
+| Route | Description |
+| :--- | :--- |
+| `/` | Onboarding showcase, quick-start SSH commands, and gateway cards |
+| `/repos` (`/repositories`) | Public repository catalog |
+| `/@{username}` & `/my-repositories` | User repository listing |
+| `/{repo}` | Repository README (GFM-rendered, sanitized), 1-click clone bar, interactive SSH CLI palette, and deployment summary |
+| `/{repo}/deployments/{ref}` | Deployment status, quotas, domains, env var keys, release history, and logs |
+| `/docs` (`/help`) | Interactive documentation for all SSH commands |
+| `/wiki` | Built-in server Markdown wiki (with search and admin web editor) |
+
+---
+
+## Server Wiki, Hooks & Webhooks
+
+### Server Wiki
+
+Browse the built-in knowledge base from SSH, TUI, or `/wiki`:
+
+```bash
+ssh -p 2223 localhost wiki list
+ssh -p 2223 localhost wiki show deploy-guide
+ssh -p 2223 localhost wiki search "ssh key"
+
+# Admins can author pages directly via stdin or inline Markdown
+cat docs/runbook.md | ssh -p 2223 localhost wiki set ops/runbook --title "Runbook" --category "Ops"
+ssh -p 2223 localhost wiki delete ops/runbook
+```
+
+### Server-Side Git Hooks
+
+**gickers.sh** installs `pre-receive`, `update`, `post-receive`, and `post-update` dispatchers (`bin/console soft:hook:*`) in every bare repository (re-sync all repos with `make sync-hooks` or `bin/soft admin sync-hooks`).
+
+You can also place global executable hook scripts at `$SOFT_SERVE_DATA_PATH/hooks/<hook-name>` (a starter `update.sample` is created automatically on boot). Hook scripts receive `SOFT_SERVE_REPO_NAME`, `SOFT_SERVE_USERNAME`, `SOFT_SERVE_PUBLIC_KEY`, and `SOFT_SERVE_DATA_PATH`.
+
+### HTTP Webhooks
+
+Configure asynchronous HTTP POST webhooks delivered via Symfony Messenger (up to 3 retries with ×2 exponential backoff):
+
+```bash
+ssh -p 2223 localhost repo webhook create alice/my-app https://ci.example.com/hooks -s "my-secret" -e push,branch_tag_create
+ssh -p 2223 localhost repo webhook list alice/my-app
+ssh -p 2223 localhost repo webhook delete alice/my-app 1
+```
+
+- **Events:** `push`, `branch_tag_create`, `branch_tag_delete`, `collaborator`, `repository`, `repository_visibility_change`
+- **Headers:** `User-Agent: SoftServe/1.0`, `X-SoftServe-Event`, `X-SoftServe-Delivery` (UUIDv7), and `X-SoftServe-Signature` (`sha256=` HMAC when a secret is set)
+- **SSRF Protection:** Outbound requests use Symfony's `NoPrivateNetworkHttpClient` and reject private/loopback targets unless explicitly allowlisted in `SOFT_SERVE_WEBHOOK_ALLOW_LIST`.
+
+---
+
+## Architecture & Development
+
+### Project Layout
+
+```text
+cmd/gickers-ssh/          # Pure-Go SSH gateway (Ed25519 host keys, PTY/exec forwarding, SetEnv isolation)
+bin/
+  soft                    # CLI wrapper (`soft serve`, `soft browse`, `soft admin ...`, `soft hook ...`)
+  console                 # Symfony Console entrypoint
+docker/deploy-engine/     # Isolated Docker-in-Docker image with gVisor (runsc) + anti-SSRF iptables
+scripts/                  # Standalone install.sh, install.ps1, and deploy-vps.sh
+src/
+  Access/                 # AccessLevel, ServerPolicy, RepoVoter, ServerAdminVoter
+  Deploy/                 # ComposeAllowlistParser, GeneratedComposeBuilder, DockerContainerOrchestrator, CaddyReverseProxyRouter, SodiumEnvVarEncryptor
+  Identity/               # Users, SSH public keys, scoped AccessTokens, WebLoginTickets, Login/Signup throttlers
+  Lfs/                    # Git LFS batch, object storage, ephemeral tokens, locks
+  Repo/                   # BareRepositoryStorage, Git reader/writer, branch protection, signature verification, mirror sync, stats
+  Shared/                 # ServerSettings, HostResolver, SsrfGuard, ProcessSupervisor, Scheduler
+  UI/                     # Console commands, SSH CLI & SshEntrypointCommand, HTTP controllers, Terminal forms, TUI (symfony/tui + Termstrap)
+  Webhook/                # Async webhook delivery, HMAC signing, delivery history
+  Wiki/                   # Server wiki entities, interpolation, sandboxed Markdown rendering
+templates/                # Twig templates for Web UI, TUI, SSH onboarding/installers, and default Wiki pages
+```
+
+Module boundaries (`Domain` → `Application` → `Infrastructure` → `UI`, plus ensuring `UI/Http` never imports `UI/Tui` / `libtermstrap`) are strictly enforced with **Deptrac** ([deptrac.yaml](deptrac.yaml)).
+
+### Testing & Static Analysis
+
+```bash
+# Run Go tests + PHPUnit suite
+make test
+
+# Run end-to-end smoke suite on throwaway ports/data (signup, repo create, SSH push, HTTP clone)
+make e2e
+
+# Run all static checks (php-cs-fixer dry-run, PHPStan max, Deptrac, Symfony container/YAML lint)
+make lint
+
+# Fix coding style (@Symfony)
+make cs
+
+# Smoke-test the Termstrap FFI rendering bridge
+make test-render
+```
+
+---
+
+## License
+
+[MIT](composer.json)
