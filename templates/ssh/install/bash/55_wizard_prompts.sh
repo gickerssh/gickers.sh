@@ -30,7 +30,7 @@
         if gum_confirm "Activer l'auto-déploiement par webhook (adnanh/webhook + systemd + Caddy) ?" 0; then
             STEP_AUTO_DEPLOY="auto"
             AUTO_DEPLOY_DOMAIN="${AUTO_DEPLOY_DOMAIN:-deploy.$DOMAIN}"
-            AUTO_DEPLOY_DOMAIN=$(gum_input "Domaine du webhook d'auto-déploiement" "$AUTO_DEPLOY_DOMAIN" "$AUTO_DEPLOY_DOMAIN")
+            gum_input "Domaine du webhook d'auto-déploiement" "$AUTO_DEPLOY_DOMAIN" AUTO_DEPLOY_DOMAIN
         fi
     fi
 
