@@ -54,42 +54,7 @@ final readonly class BootstrapServer
             }
         }
 
-        if (null !== $this->wikiStore) {
-            foreach (DefaultWikiPages::all() as $seed) {
-                $slug = new WikiSlug($seed['slug']);
-                $existing = $this->wikiStore->bySlug($slug);
-                if (null === $existing) {
-                    $this->wikiStore->save(new WikiPage(
-                        slug: $slug,
-                        title: $seed['title'],
-                        content: $seed['content'],
-                        category: $seed['category'],
-                        position: $seed['position'],
-                        author: $admin,
-                        createdAt: $now,
-                    ));
-                } elseif ($existing->author()?->id() === $admin->id() && 'signup' === $slug->value && str_contains($existing->content(), 'signup alice')) {
-                    if (!str_contains($existing->content(), 'signup alice | bash')) {
-                        $existing->update(
-                            title: $seed['title'],
-                            content: $seed['content'],
-                            category: $seed['category'],
-                            position: $seed['position'],
-                            now: $now,
-                        );
-                        $this->wikiStore->save($existing);
-                    }
-                } elseif ($existing->author()?->id() === $admin->id() && 'home' === $slug->value && str_starts_with($existing->title(), 'gickers.sh')) {
-                    $existing->update(
-                        title: $seed['title'],
-                        content: $seed['content'],
-                        category: $seed['category'],
-                        position: $seed['position'],
-                        now: $now,
-                    );
-                    $this->wikiStore->save($existing);
-                }
-            }
-        }
+        // Default wiki pages are served directly from DefaultWikiPages (.md.twig)
+        // and only persisted in the database when explicitly modified.
     }
 }

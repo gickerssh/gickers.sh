@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Wiki\Application\Query;
 
+use App\Wiki\Application\DefaultWikiPages;
 use App\Wiki\Domain\Model\WikiPage;
 use App\Wiki\Domain\WikiSlug;
 use App\Wiki\Domain\WikiStore;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final readonly class WikiQuery
 {
     public function __construct(
         private WikiStore $wikiStore,
+        #[Autowire('%kernel.environment%')]
+        private string $appEnv = 'prod',
     ) {
     }
 
@@ -20,7 +24,7 @@ final readonly class WikiQuery
      */
     public function all(?string $category = null): array
     {
-        $pages = $this->wikiStore->all();
+        $pages = $this->mergedPages();
         if (null === $category || '' === trim($category)) {
             return $pages;
         }
@@ -36,8 +40,13 @@ final readonly class WikiQuery
     public function find(WikiSlug|string $slug): ?WikiPage
     {
         $slugObj = $slug instanceof WikiSlug ? $slug : WikiSlug::fromInput($slug);
+        $defaults = $this->defaultPagesBySlug();
 
-        return $this->wikiStore->bySlug($slugObj);
+        if ('dev' === $this->appEnv && isset($defaults[$slugObj->value])) {
+            return $defaults[$slugObj->value];
+        }
+
+        return $this->wikiStore->bySlug($slugObj) ?? ($defaults[$slugObj->value] ?? null);
     }
 
     /**
@@ -48,7 +57,7 @@ final readonly class WikiQuery
     public function groupedByCategory(): array
     {
         $groups = [];
-        foreach ($this->wikiStore->all() as $page) {
+        foreach ($this->all() as $page) {
             $groups[$page->category()][] = $page;
         }
 
@@ -71,7 +80,7 @@ final readonly class WikiQuery
         $lowerQ = mb_strtolower($q);
         $results = [];
 
-        foreach ($this->wikiStore->all() as $page) {
+        foreach ($this->all() as $page) {
             $inTitle = str_contains(mb_strtolower($page->title()), $lowerQ);
             $inSlug = str_contains(mb_strtolower($page->slugString()), $lowerQ);
             $inCat = str_contains(mb_strtolower($page->category()), $lowerQ);
@@ -107,5 +116,54 @@ final readonly class WikiQuery
         }
 
         return '';
+    }
+
+    /**
+     * @return list<WikiPage>
+     */
+    private function mergedPages(): array
+    {
+        $bySlug = [];
+        foreach ($this->defaultPagesBySlug() as $slug => $page) {
+            $bySlug[$slug] = $page;
+        }
+
+        foreach ($this->wikiStore->all() as $page) {
+            $slug = $page->slugString();
+            if ('dev' === $this->appEnv && isset($bySlug[$slug])) {
+                continue;
+            }
+            $bySlug[$slug] = $page;
+        }
+
+        $pages = array_values($bySlug);
+        usort(
+            $pages,
+            static fn (WikiPage $a, WikiPage $b): int => $a->position() <=> $b->position() ?: strcmp($a->title(), $b->title()),
+        );
+
+        return $pages;
+    }
+
+    /**
+     * @return array<string, WikiPage>
+     */
+    private function defaultPagesBySlug(): array
+    {
+        $now = new \DateTimeImmutable();
+        $pages = [];
+        foreach (DefaultWikiPages::all() as $seed) {
+            $pages[$seed['slug']] = new WikiPage(
+                slug: new WikiSlug($seed['slug']),
+                title: $seed['title'],
+                content: $seed['content'],
+                category: $seed['category'],
+                position: $seed['position'],
+                author: null,
+                createdAt: $now,
+            );
+        }
+
+        return $pages;
     }
 }
