@@ -287,6 +287,7 @@ EOF
         deploy_log="$(gickers_log_path deploy)"
 
         # A. Build des conteneurs avec affichage complet BuildKit & live streaming
+        sync_app_version_env "$INSTALL_DIR"
         run_logged_step "Construction des conteneurs Docker (PHP, gickers-ssh, FrankenPHP)" "$deploy_log" "$INSTALL_DIR" \
             docker compose --env-file .env.docker build
 

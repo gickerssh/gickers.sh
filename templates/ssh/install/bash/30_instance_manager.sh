@@ -15,7 +15,8 @@ manage_instance_update() {
             echo "ACME_EMAIL=admin@${dom}" >> "$dir/.env.docker"
         fi
 
-        run_logged_step "Construction / Mise à jour des images Docker" "$log_file" "$dir" \
+        sync_app_version_env "$dir"
+        run_logged_step "Construction / Mise à jour des images Docker" "$(gickers_log_path update)" "$dir" \
             docker compose --env-file .env.docker build
         run_logged_step "Application des migrations Doctrine" "$log_file" "$dir" \
             docker compose --env-file .env.docker run -T --rm init
@@ -68,6 +69,7 @@ manage_instance_rebuild() {
     printf "\n  %s🏗️  Reconstruction complète des conteneurs : %s%s\n\n" "$C_BOLD$C_CYAN" "$dir" "$C_RESET"
 
     if [ -f "$dir/compose.yaml" ] && command -v docker >/dev/null 2>&1; then
+        sync_app_version_env "$dir"
         run_logged_step "Reconstruction des images Docker (--no-cache)" "$log_file" "$dir" \
             docker compose --env-file .env.docker build --no-cache
         run_logged_step "Redémarrage des conteneurs avec les nouvelles images" "$log_file" "$dir" \

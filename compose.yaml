@@ -17,6 +17,7 @@ x-app: &app
     context: .
     args:
       APP_ENV: ${APP_ENV:-prod}
+      APP_VERSION: ${APP_VERSION:-dev}
   image: gickers-sh:latest
   env_file:
     - path: .env

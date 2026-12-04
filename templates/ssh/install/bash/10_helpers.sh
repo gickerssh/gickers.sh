@@ -4,6 +4,23 @@ gickers_log_path() {
     printf "/tmp/gickers_%s_%s.log" "${EUID:-$(id -u)}" "$name"
 }
 
+# Sync APP_VERSION in .env.docker from host git describe (since .git is excluded from Docker builds).
+sync_app_version_env() {
+    local dir="$1"
+    local env_file="$dir/.env.docker"
+    [ -f "$env_file" ] || return 0
+    local ver=""
+    if [ -d "$dir/.git" ] && command -v git >/dev/null 2>&1; then
+        ver=$(git -C "$dir" describe --tags --always --dirty 2>/dev/null | tr -d '\r\n' || true)
+    fi
+    [ -z "$ver" ] && ver="dev"
+    if grep -q '^APP_VERSION=' "$env_file" 2>/dev/null; then
+        sed -i.bak "s|^APP_VERSION=.*|APP_VERSION=${ver}|" "$env_file" && rm -f "${env_file}.bak"
+    else
+        echo "APP_VERSION=${ver}" >> "$env_file"
+    fi
+}
+
 # Package Name Resolver per Package Manager
 pkg_resolve() {
     local generic_pkg="$1"

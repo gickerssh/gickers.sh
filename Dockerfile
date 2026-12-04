@@ -41,6 +41,8 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 ARG APP_ENV=prod
 ENV APP_ENV=${APP_ENV}
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
 
 RUN if [ "$APP_ENV" != "prod" ]; then \
         printf "opcache.enable=0\nopcache.enable_cli=0\n" > /usr/local/etc/php/conf.d/opcache-dev.ini; \
