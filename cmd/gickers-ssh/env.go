@@ -110,7 +110,7 @@ func isAllowedBaseEnvVar(name string) bool {
 	}
 	switch name {
 	case "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TZ", "LANG", "LC_ALL",
-		"APP_ENV", "APP_DEBUG", "APP_SECRET", "DATABASE_URL", "MESSENGER_TRANSPORT_DSN",
+		"APP_ENV", "APP_VERSION", "APP_DEBUG", "APP_SECRET", "DATABASE_URL", "MESSENGER_TRANSPORT_DSN",
 		"DOCKER_HOST", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH",
 		"NO_COLOR", "CLICOLOR_FORCE", "COMPOSER_HOME",
 		"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy":
