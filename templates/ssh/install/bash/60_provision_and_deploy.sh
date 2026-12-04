@@ -419,6 +419,47 @@ fi
 sleep 1
 echo ""
 
+# ------------------------------------------------------------------------------
+# 9. Auto-déploiement (Webhook Option A : adnanh/webhook + systemd + Caddy)
+# ------------------------------------------------------------------------------
+AUTO_DEPLOY_SECRET=""
+if [ "$STEP_AUTO_DEPLOY" = "auto" ] && [ -n "$EXEC_SUDO" -o "$IS_ROOT" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
+    AUTO_DEPLOY_DOMAIN="${AUTO_DEPLOY_DOMAIN:-deploy.$DOMAIN}"
+    DEPLOY_SELF_DIR="$INSTALL_DIR/scripts/deploy-self"
+    if [ -d "$DEPLOY_SELF_DIR" ]; then
+        if ! command -v webhook >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+            $EXEC_SUDO apt-get update -qq >/dev/null 2>&1 || true
+            $EXEC_SUDO apt-get install -y -qq webhook >/dev/null 2>&1 || true
+        fi
+
+        if command -v webhook >/dev/null 2>&1; then
+            AUTO_DEPLOY_SECRET="$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+            chmod +x "$DEPLOY_SELF_DIR/deploy.sh" 2>/dev/null || true
+
+            sed \
+                -e "s|/opt/gickers.sh/scripts/deploy-self/deploy.sh|$DEPLOY_SELF_DIR/deploy.sh|g" \
+                -e "s|REMPLACER_PAR_SECRET_HMAC|$AUTO_DEPLOY_SECRET|g" \
+                "$DEPLOY_SELF_DIR/hooks.json" > "$DEPLOY_SELF_DIR/hooks.local.json"
+
+            sed \
+                -e "s|/opt/gickers.sh/scripts/deploy-self/hooks.json|$DEPLOY_SELF_DIR/hooks.local.json|g" \
+                "$DEPLOY_SELF_DIR/gickers-deploy.service" | $EXEC_SUDO tee /etc/systemd/system/gickers-deploy.service >/dev/null
+
+            $EXEC_SUDO systemctl daemon-reload >/dev/null 2>&1 || true
+            $EXEC_SUDO systemctl enable --now gickers-deploy >/dev/null 2>&1 || true
+
+            if [ -f /etc/caddy/Caddyfile ] && ! grep -q "$AUTO_DEPLOY_DOMAIN" /etc/caddy/Caddyfile 2>/dev/null; then
+                printf "\n%s {\n    reverse_proxy 127.0.0.1:9000\n}\n" "$AUTO_DEPLOY_DOMAIN" | $EXEC_SUDO tee -a /etc/caddy/Caddyfile >/dev/null
+                $EXEC_SUDO systemctl reload caddy >/dev/null 2>&1 || true
+            fi
+
+            printf "  %s✓%s Auto-déploiement configuré sur %shttps://%s/hooks/deploy-gickers%s\n" "$C_GREEN" "$C_RESET" "$C_CYAN" "$AUTO_DEPLOY_DOMAIN" "$C_RESET"
+        else
+            printf "  %s!%s Paquet 'webhook' introuvable : auto-déploiement ignoré.\n" "$C_YELLOW" "$C_RESET"
+        fi
+    fi
+fi
+
 FINAL_SSH_URL="ssh://${DOMAIN}"
 FINAL_SSH_CMD="ssh ${DOMAIN}"
 if [ "$SSH_PORT" != "22" ] && [ -n "$SSH_PORT" ]; then

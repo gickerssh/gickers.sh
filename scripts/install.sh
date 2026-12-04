@@ -120,6 +120,8 @@ sed \
     -e 's|__STEP_SSHD__|auto|g' \
     -e 's|__STEP_FIREWALL__|auto|g' \
     -e 's|__STEP_SYSTEMD__|auto|g' \
+    -e 's|__STEP_AUTO_DEPLOY__|skip|g' \
+    -e 's|__AUTO_DEPLOY_DOMAIN__||g' \
     -e 's|__SYSTEM_USER__||g' \
     -e 's|__SYSTEM_ONLY__|0|g' \
     -e 's|__HARD_RESET__|0|g' \

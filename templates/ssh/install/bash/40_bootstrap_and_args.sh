@@ -44,6 +44,8 @@ STEP_DOCKER="__STEP_DOCKER__"
 STEP_SSHD="__STEP_SSHD__"
 STEP_FIREWALL="__STEP_FIREWALL__"
 STEP_SYSTEMD="__STEP_SYSTEMD__"
+STEP_AUTO_DEPLOY="__STEP_AUTO_DEPLOY__"
+AUTO_DEPLOY_DOMAIN="__AUTO_DEPLOY_DOMAIN__"
 SYSTEM_USER="__SYSTEM_USER__"
 SYSTEM_ONLY="__SYSTEM_ONLY__"
 HARD_RESET="${HARD_RESET:-__HARD_RESET__}"
@@ -83,6 +85,10 @@ while [ $# -gt 0 ]; do
         --step-sshd) STEP_SSHD="$2"; shift 2 ;;
         --step-firewall) STEP_FIREWALL="$2"; shift 2 ;;
         --step-systemd) STEP_SYSTEMD="$2"; shift 2 ;;
+        --step-auto-deploy) STEP_AUTO_DEPLOY="$2"; shift 2 ;;
+        --auto-deploy) STEP_AUTO_DEPLOY="auto"; shift ;;
+        --skip-auto-deploy) STEP_AUTO_DEPLOY="skip"; shift ;;
+        --auto-deploy-domain) AUTO_DEPLOY_DOMAIN="$2"; shift 2 ;;
         --system-user) SYSTEM_USER="$2"; shift 2 ;;
         --system-only) SYSTEM_ONLY=1; shift ;;
         --skip-docker) STEP_DOCKER="skip"; shift ;;
@@ -119,6 +125,10 @@ while [ $# -gt 0 ]; do
             echo "  --step-sshd <mode>        SSH switch step: auto, skip, or show"
             echo "  --step-firewall <mode>    Firewall step: auto, skip, or show"
             echo "  --step-systemd <mode>     Systemd step: auto, skip, or show"
+            echo "  --step-auto-deploy <mode> Auto-deploy webhook step: auto or skip (default: skip)"
+            echo "  --auto-deploy             Enable self-update webhook listener (Option A)"
+            echo "  --skip-auto-deploy        Skip self-update webhook listener"
+            echo "  --auto-deploy-domain <d>  Public domain for auto-deploy webhook (default: deploy.<domain>)"
             echo "  --skip-docker             Skip Docker CE installation"
             echo "  --skip-sshd-switch        Do not switch host sshd port from 22"
             echo "  --skip-firewall           Skip UFW firewall rules configuration"

@@ -238,6 +238,12 @@
     printf "    • %sBascule SSHD :%s         %s%s%s\n" "$C_MUTED" "$C_RESET" "$C_WHITE" "$STEP_SSHD" "$C_RESET"
     printf "    • %sPare-feu UFW :%s         %s%s%s\n" "$C_MUTED" "$C_RESET" "$C_WHITE" "$STEP_FIREWALL" "$C_RESET"
     printf "    • %sService Systemd :%s      %s%s%s\n" "$C_MUTED" "$C_RESET" "$C_WHITE" "$STEP_SYSTEMD" "$C_RESET"
+    if [ "$STEP_AUTO_DEPLOY" = "auto" ]; then
+        AUTO_DEPLOY_DOMAIN="${AUTO_DEPLOY_DOMAIN:-deploy.$DOMAIN}"
+        printf "    • %sAuto-déploiement :%s     %sauto (%s)%s\n" "$C_MUTED" "$C_RESET" "$C_GREEN" "$AUTO_DEPLOY_DOMAIN" "$C_RESET"
+    else
+        printf "    • %sAuto-déploiement :%s     %sskip%s\n" "$C_MUTED" "$C_RESET" "$C_WHITE" "$C_RESET"
+    fi
     if [ "${HARD_RESET:-0}" -eq 1 ]; then
         printf "    • %sRéinitialisation :%s     %s⚠️  HARD RESET ACTIF (Suppression totale des données)%s\n" "$C_MUTED" "$C_RESET" "$C_BOLD$C_PINK" "$C_RESET"
     fi
