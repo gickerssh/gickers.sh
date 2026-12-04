@@ -14,7 +14,8 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 $args = array_slice($_SERVER['argv'], 1);
 
 if ($args === ['-v'] || in_array('--version', $args, true)) {
-    echo "soft version 1.0.0 (gickers.sh)\n";
+    require_once dirname(__DIR__).'/src/Shared/Version/AppVersion.php';
+    echo 'soft version '.\App\Shared\Version\AppVersion::resolve(dirname(__DIR__))." (gickers.sh)\n";
     exit(0);
 }
 

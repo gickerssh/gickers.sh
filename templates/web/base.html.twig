@@ -27,7 +27,7 @@
             {% block main %}{% endblock %}
 
             {% block footer %}
-                <footer class="status{% block footer_class %}{% endblock %}"{% block footer_attrs %}{% endblock %}><span class="status-name">{% block footer_name %}{{ serverName }}{% endblock %}</span><span class="status-summary"{% block footer_summary_attrs %}{% endblock %}>{% block footer_summary %}{% endblock %}</span><span class="status-meta">{% block footer_meta %}HTTP · {{ serverName }}{% endblock %}</span></footer>
+                <footer class="status{% block footer_class %}{% endblock %}"{% block footer_attrs %}{% endblock %}><span class="status-name">{% block footer_name %}{{ serverName }}{% endblock %}</span><span class="status-summary"{% block footer_summary_attrs %}{% endblock %}>{% block footer_summary %}{% endblock %}</span><span class="status-meta">{% block footer_meta %}HTTP · {{ serverName }} · {{ app_version|default('dev') }}{% endblock %}</span></footer>
             {% endblock %}
         </main>
     {% endblock %}

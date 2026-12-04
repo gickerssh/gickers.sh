@@ -12,6 +12,7 @@
         <span class="badge bg-primary">Git Forge</span>
         <span class="badge bg-info text-dark">SSH-First</span>
         <span class="badge bg-success text-dark">Container PaaS</span>
+        <span class="badge bg-secondary">{{ app_version|default('dev') }}</span>
         {% if username is defined and username %}
             <span class="badge bg-warning text-dark">{{ username }}</span>
             {% if is_admin|default(false) %}
