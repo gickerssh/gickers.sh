@@ -172,7 +172,9 @@ sync_git_repo() {
 resolve_gickers_repo_url() {
     local candidate_host="${GICKERS_SOURCE_HOST:-${SOURCE_HOST:-}}"
     local primary_mirror_url="https://gickers.sh/gickers.sh.git"
+    local primary_mirror_ssh="ssh://gickers.sh/gickers.sh.git"
     local fallback_url="https://github.com/gickerssh/gickers.sh.git"
+    local ssh_cmd="ssh -o BatchMode=yes -o ConnectTimeout=5"
 
     if [ -n "$candidate_host" ] && [ "$candidate_host" != "github.com" ] && [ "$candidate_host" != "gickers.sh" ] && [ "$candidate_host" != "localhost" ] && [ "$candidate_host" != "127.0.0.1" ]; then
         local host_url="https://${candidate_host}/gickers.sh.git"
@@ -180,10 +182,20 @@ resolve_gickers_repo_url() {
             printf '%s\n' "$host_url"
             return 0
         fi
+        local host_ssh="ssh://${candidate_host}/gickers.sh.git"
+        if GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$ssh_cmd" git ls-remote --exit-code "$host_ssh" HEAD >/dev/null 2>&1; then
+            printf '%s\n' "$host_ssh"
+            return 0
+        fi
     fi
 
     if GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code "$primary_mirror_url" HEAD >/dev/null 2>&1; then
         printf '%s\n' "$primary_mirror_url"
+        return 0
+    fi
+
+    if GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$ssh_cmd" git ls-remote --exit-code "$primary_mirror_ssh" HEAD >/dev/null 2>&1; then
+        printf '%s\n' "$primary_mirror_ssh"
         return 0
     fi
 
