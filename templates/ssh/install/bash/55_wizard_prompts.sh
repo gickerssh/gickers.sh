@@ -24,6 +24,17 @@
     fi
 
     # --------------------------------------------------------------------------
+    # ÉTAPE SYSTÈME 5 : Auto-déploiement (Webhook Option A)
+    # --------------------------------------------------------------------------
+    if [ "$STEP_AUTO_DEPLOY" = "skip" ] && { [ "$IS_ROOT" -eq 1 ] || [ "$USE_SUDO" = "1" ]; }; then
+        if gum_confirm "Activer l'auto-déploiement par webhook (adnanh/webhook + systemd + Caddy) ?" 0; then
+            STEP_AUTO_DEPLOY="auto"
+            AUTO_DEPLOY_DOMAIN="${AUTO_DEPLOY_DOMAIN:-deploy.$DOMAIN}"
+            AUTO_DEPLOY_DOMAIN=$(gum_input "Domaine du webhook d'auto-déploiement" "$AUTO_DEPLOY_DOMAIN" "$AUTO_DEPLOY_DOMAIN")
+        fi
+    fi
+
+    # --------------------------------------------------------------------------
     # Formulaire de configuration applicative
     # --------------------------------------------------------------------------
     if [ "${SKIP_APP_DEPLOY:-0}" -eq 1 ]; then
