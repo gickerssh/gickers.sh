@@ -59,6 +59,9 @@ final class ServerUpdateCommand extends Command
 
         foreach ($steps as $step) {
             $io->section($step['title']);
+            if ($step['title'] === 'Docker Build (app + gickers-ssh + deploy-dockerd)') {
+                $this->syncAppVersionEnv($io);
+            }
             $process = new Process($step['cmd']);
             $process->setTimeout(600);
             $process->run(static function (string $type, string $buffer) use ($output): void {
@@ -102,7 +105,7 @@ final class ServerUpdateCommand extends Command
         if (!$noPull) {
             $steps[] = [
                 'title' => 'Git Fetch',
-                'cmd' => ['git', 'fetch', '--all', '--prune'],
+                'cmd' => ['git', 'fetch', '--all', '--prune', '--tags', '--force'],
                 'allowFailure' => false,
             ];
             $steps[] = [
@@ -155,5 +158,54 @@ final class ServerUpdateCommand extends Command
         ];
 
         return $steps;
+    }
+
+    private function syncAppVersionEnv(SymfonyStyle $io): void
+    {
+        $envFile = getcwd() . '/.env.docker';
+        if (!is_file($envFile) || !is_dir(getcwd() . '/.git')) {
+            return;
+        }
+
+        $ver = $this->runGitOutput(['git', 'describe', '--tags', '--exact-match', 'HEAD']);
+        if ('' === $ver) {
+            $shortHash = $this->runGitOutput(['git', 'rev-parse', '--short', 'HEAD']);
+            $tagsRaw = $this->runGitOutput(['git', 'tag', '--sort=-v:refname']);
+            $latestTag = '' !== $tagsRaw ? trim(explode("\n", $tagsRaw)[0]) : '';
+            if ('' !== $latestTag && '' !== $shortHash) {
+                $ver = $latestTag . '-' . $shortHash;
+            } elseif ('' !== $shortHash) {
+                $ver = $shortHash;
+            } else {
+                $ver = 'dev';
+            }
+        }
+
+        $content = file_get_contents($envFile);
+        if (false === $content) {
+            return;
+        }
+
+        if (1 === preg_match('/^APP_VERSION=.*$/m', $content)) {
+            $updated = preg_replace('/^APP_VERSION=.*$/m', 'APP_VERSION=' . $ver, $content);
+        } else {
+            $updated = rtrim($content, "\r\n") . "\nAPP_VERSION=" . $ver . "\n";
+        }
+
+        if (is_string($updated)) {
+            file_put_contents($envFile, $updated);
+            $io->text(sprintf('Version gickers.sh synchronisée dans .env.docker : %s', $ver));
+        }
+    }
+
+    /**
+     * @param list<string> $cmd
+     */
+    private function runGitOutput(array $cmd): string
+    {
+        $process = new Process($cmd);
+        $process->run();
+
+        return $process->isSuccessful() ? trim($process->getOutput()) : '';
     }
 }

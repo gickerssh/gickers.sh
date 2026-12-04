@@ -92,10 +92,30 @@ fi
 
 echo "==> [1/4] Récupération des dernières modifications Git..."
 if [ -d ".git" ]; then
-    git fetch --all --prune
+    git fetch --all --prune --tags --force
     git pull --ff-only
 else
     echo "ℹ️  Aucun dépôt .git détecté à la racine d'installation."
+fi
+
+if [ -f ".env.docker" ] && [ -d ".git" ] && command -v git >/dev/null 2>&1; then
+    APP_VER=\$(git describe --tags --exact-match HEAD 2>/dev/null | tr -d '\r\n' || true)
+    if [ -z "\$APP_VER" ]; then
+        SHORT_HASH=\$(git rev-parse --short HEAD 2>/dev/null | tr -d '\r\n' || true)
+        LATEST_TAG=\$(git tag --sort=-v:refname 2>/dev/null | head -n 1 | tr -d '\r\n' || true)
+        if [ -n "\$LATEST_TAG" ] && [ -n "\$SHORT_HASH" ]; then
+            APP_VER="\${LATEST_TAG}-\${SHORT_HASH}"
+        elif [ -n "\$SHORT_HASH" ]; then
+            APP_VER="\$SHORT_HASH"
+        fi
+    fi
+    [ -z "\$APP_VER" ] && APP_VER="dev"
+    if grep -q '^APP_VERSION=' .env.docker 2>/dev/null; then
+        sed -i.bak "s|^APP_VERSION=.*|APP_VERSION=\${APP_VER}|" .env.docker && rm -f .env.docker.bak
+    else
+        echo "APP_VERSION=\${APP_VER}" >> .env.docker
+    fi
+    echo "ℹ Version gickers.sh : \$APP_VER"
 fi
 
 if [ -f "compose.yaml" ] && command -v docker >/dev/null 2>&1; then
@@ -176,8 +196,31 @@ if (-not (Test-Path 'compose.yaml')) {
 
 Write-Host "==> [1/4] Récupération des dernières modifications Git..."
 if (Test-Path '.git') {
-    git fetch --all --prune
+    git fetch --all --prune --tags --force
     git pull --ff-only
+}
+
+if ((Test-Path '.env.docker') -and (Test-Path '.git')) {
+    \$appVer = (git describe --tags --exact-match HEAD 2>\$null | Out-String).Trim()
+    if ([string]::IsNullOrWhiteSpace(\$appVer)) {
+        \$shortHash = (git rev-parse --short HEAD 2>\$null | Out-String).Trim()
+        \$latestTag = (git tag --sort=-v:refname 2>\$null | Select-Object -First 1 | Out-String).Trim()
+        if (\$latestTag -and \$shortHash) {
+            \$appVer = "\$latestTag-\$shortHash"
+        } elseif (\$shortHash) {
+            \$appVer = \$shortHash
+        } else {
+            \$appVer = 'dev'
+        }
+    }
+    \$envLines = Get-Content '.env.docker' -ErrorAction SilentlyContinue
+    if (\$envLines -match '^APP_VERSION=') {
+        \$envLines = \$envLines -replace '^APP_VERSION=.*', "APP_VERSION=\$appVer"
+    } else {
+        \$envLines += "APP_VERSION=\$appVer"
+    }
+    Set-Content -Path '.env.docker' -Value \$envLines
+    Write-Host "ℹ Version gickers.sh : \$appVer"
 }
 
 \$dcArgs = @('compose')
