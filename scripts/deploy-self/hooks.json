@@ -1,0 +1,22 @@
+[
+  {
+    "id": "deploy-gickers",
+    "execute-command": "/opt/gickers.sh/scripts/deploy-self/deploy.sh",
+    "pass-arguments-to-command": [
+      {
+        "source": "payload",
+        "name": "ref"
+      }
+    ],
+    "trigger-rule": {
+      "match": {
+        "type": "payload-hmac-sha256",
+        "secret": "REMPLACER_PAR_SECRET_HMAC",
+        "parameter": {
+          "source": "header",
+          "name": "X-SoftServe-Signature"
+        }
+      }
+    }
+  }
+]

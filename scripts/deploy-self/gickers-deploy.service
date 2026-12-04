@@ -1,0 +1,12 @@
+[Unit]
+Description=Webhook listener for gickers.sh self-deployment
+After=network.target docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/webhook -hooks /opt/gickers.sh/scripts/deploy-self/hooks.json -ip 127.0.0.1 -port 9000 -verbose
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
