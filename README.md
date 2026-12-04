@@ -1,6 +1,6 @@
 # Gickers.sh
 <div class="text-center">
-  <img src="assets/logo - text.png" width="80%">
+  <img src="assets/logo - text.png" width="50%">
 </div>
 A terminal-first, self-hostable Git forge and isolated container deployment platform.
 
