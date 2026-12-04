@@ -1,5 +1,7 @@
 # Gickers.sh
-
+<div class="text-center">
+  <img src="assets/logo - text.png" width="80%">
+</div>
 A terminal-first, self-hostable Git forge and isolated container deployment platform.
 
 Inspired by [Charmbracelet Soft Serve](https://github.com/charmbracelet/soft-serve), **gickers.sh** combines a pure-Go SSH gateway (`gickers-ssh`) with a modular **PHP 8.4+ / Symfony 8.1** application, **Doctrine ORM** (SQLite WAL or PostgreSQL 16), **FrankenPHP / Caddy**, a reactive **Terminal UI** (`symfony/tui` + Termstrap FFI), and a **gVisor-sandboxed Docker Compose deployment engine**.
