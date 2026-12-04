@@ -22,7 +22,7 @@ gum_input() {
         if [ -z "$input" ]; then
             printf "${BG_INPUT} %s%s %s${ESC}[%dD" "$C_DIM" "$placeholder" "$C_RESET" "$(( ${#placeholder} + 2 ))"
         else
-            printf "${BG_INPUT} %s%s %s" "$C_GOLD" "$input" "$C_RESET"
+            printf "${BG_INPUT} %s%s %s${ESC}[1D" "$C_GOLD" "$input" "$C_RESET"
         fi
     }
 
@@ -80,7 +80,7 @@ gum_password() {
             for (( i=0; i<${#input}; i++ )); do
                 bullets+="•"
             done
-            printf "${BG_INPUT} %s%s %s" "$C_PINK" "$bullets" "$C_RESET"
+            printf "${BG_INPUT} %s%s %s${ESC}[1D" "$C_PINK" "$bullets" "$C_RESET"
         fi
     }
 

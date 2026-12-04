@@ -575,11 +575,34 @@ if [ "$SETUP_PW_CHOICE" -eq 1 ]; then
     BACKUP_PW=""
     if prompt_backup_password_with_confirm "Mot de passe de secours" BACKUP_PW; then
         if [ -n "$BACKUP_PW" ]; then
-            if ssh $PORT_OPT "$USERNAME@$HOST" user password --stdin <<< "$BACKUP_PW" >/dev/null 2>&1; then
+            PW_ERR=$(ssh $PORT_OPT "$USERNAME@$HOST" user password --stdin <<< "$BACKUP_PW" 2>&1 >/dev/null) && PW_RC=0 || PW_RC=$?
+            if [ "$PW_RC" -eq 0 ]; then
                 printf "  %s✔%s %sMot de passe de secours configuré avec succès pour @%s%s\n" "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$USERNAME" "$C_RESET"
                 printf "    %sEn cas de perte de clé, restaurez votre compte avec : %sssh -t%s %s@%s recover%s\n" "$C_MUTED" "$C_CYAN" "$PORT_OPT" "$USERNAME" "$HOST" "$C_RESET"
+            elif echo "$PW_ERR" | grep -qiE "old-password|already|current password"; then
+                printf "  %s!%s %sUn mot de passe de secours existe déjà pour @%s%s\n" "$C_GOLD" "$C_RESET" "$C_MUTED" "$USERNAME" "$C_RESET"
+                if gum_confirm "Souhaitez-vous le remplacer ?" 1; then
+                    OLD_PW=""
+                    if gum_password "Ancien mot de passe de secours" OLD_PW "(mot de passe actuel)" && [ -n "$OLD_PW" ]; then
+                        UPDATE_ERR=$(ssh $PORT_OPT "$USERNAME@$HOST" user password --old-password="$OLD_PW" --stdin <<< "$BACKUP_PW" 2>&1 >/dev/null) && UPDATE_RC=0 || UPDATE_RC=$?
+                        if [ "$UPDATE_RC" -eq 0 ]; then
+                            printf "  %s✔%s %sMot de passe de secours mis à jour avec succès pour @%s%s\n" "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$USERNAME" "$C_RESET"
+                            printf "    %sEn cas de perte de clé, restaurez votre compte avec : %sssh -t%s %s@%s recover%s\n" "$C_MUTED" "$C_CYAN" "$PORT_OPT" "$USERNAME" "$HOST" "$C_RESET"
+                        else
+                            printf "  %s!%s %sAncien mot de passe incorrect ou impossible de mettre à jour%s\n" "$C_GOLD" "$C_RESET" "$C_MUTED" "$C_RESET"
+                            if [ -n "$UPDATE_ERR" ]; then
+                                printf "    %s%s%s\n" "$C_DIM" "$UPDATE_ERR" "$C_RESET"
+                            fi
+                        fi
+                    fi
+                else
+                    printf "  %s•%s %sMot de passe de secours conservé%s\n" "$C_MUTED" "$C_RESET" "$C_MUTED" "$C_RESET"
+                fi
             else
                 printf "  %s!%s %sImpossible d'enregistrer le mot de passe via SSH%s\n" "$C_GOLD" "$C_RESET" "$C_MUTED" "$C_RESET"
+                if [ -n "$PW_ERR" ]; then
+                    printf "    %s%s%s\n" "$C_DIM" "$PW_ERR" "$C_RESET"
+                fi
             fi
         fi
     fi
