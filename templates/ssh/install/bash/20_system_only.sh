@@ -105,10 +105,10 @@ fi
 
 
     # 2. Docker si non installé
-    install_docker_if_missing "/tmp/gickers_system_docker.log" "Installation officielle de Docker & Compose" 1 ""
+    install_docker_if_missing "$(gickers_log_path system_docker)" "Installation officielle de Docker & Compose" 1 ""
 
     # 3. Bascule OpenSSH vers 2222
-    switch_host_sshd_to_2222 "/tmp/gickers_system_sshd.log" "Bascule de OpenSSH hôte sur le port 2222 (port 22 libéré)"
+    switch_host_sshd_to_2222 "$(gickers_log_path system_sshd)" "Bascule de OpenSSH hôte sur le port 2222 (port 22 libéré)"
 
     # Mise à jour du port dans .env.docker
     if [ -f "$INSTALL_DIR/.env.docker" ]; then
@@ -118,7 +118,7 @@ fi
 
 
     # 4. Pare-feu UFW
-    configure_ufw_firewall "/tmp/gickers_system_ufw.log" "Installation et application des règles UFW (80, 443, 22, 2222)" 80 443 22 0
+    configure_ufw_firewall "$(gickers_log_path system_ufw)" "Installation et application des règles UFW (80, 443, 22, 2222)" 80 443 22 0
 
     # 5. Service systemd
     local systemd_user_line=""
@@ -127,7 +127,7 @@ fi
 Group=${SYSTEM_USER}"
     fi
 
-    run_logged_step "Enregistrement et activation de gickers.service" "/tmp/gickers_system_service.log" "$PWD" \
+    run_logged_step "Enregistrement et activation de gickers.service" "$(gickers_log_path system_service)" "$PWD" \
         bash -c "
             echo '[Unit]
 Description=Gickers.sh Git Forge & Container Platform
@@ -154,7 +154,7 @@ WantedBy=multi-user.target' | $EXEC_SUDO tee /etc/systemd/system/gickers.service
 
     # Recharger les conteneurs pour appliquer le port 22
     if command -v docker >/dev/null 2>&1; then
-        run_logged_step "Actualisation des conteneurs pour le port 22" "/tmp/gickers_system_containers.log" "$INSTALL_DIR" \
+        run_logged_step "Actualisation des conteneurs pour le port 22" "$(gickers_log_path system_containers)" "$INSTALL_DIR" \
             docker compose --env-file .env.docker up -d
     fi
 

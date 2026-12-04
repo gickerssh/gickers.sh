@@ -24,7 +24,7 @@ if [ "$IS_ROOT" -eq 1 ] || [ -n "$EXEC_SUDO" ]; then
 fi
 
 if [ "$STEP_DOCKER" = "auto" ] && [ -n "$EXEC_SUDO" -o "$IS_ROOT" -eq 1 ]; then
-    install_docker_if_missing "/tmp/gickers_docker_install.log" "Installation et configuration de Docker & Compose" 0 "openssl tar"
+    install_docker_if_missing "$(gickers_log_path docker_install)" "Installation et configuration de Docker & Compose" 0 "openssl tar"
     if [ "$SYSTEM_USER" != "root" ] && id -u "$SYSTEM_USER" >/dev/null 2>&1; then
         if [ "$PKG_MGR" = "apk" ]; then
             $EXEC_SUDO addgroup "$SYSTEM_USER" docker 2>/dev/null || true
@@ -51,14 +51,14 @@ fi
 
 # B. Bascule OpenSSH hôte vers le port 2222
 if [ "$STEP_SSHD" = "auto" ] && [ -n "$EXEC_SUDO" -o "$IS_ROOT" -eq 1 ]; then
-    switch_host_sshd_to_2222 "/tmp/gickers_sshd_switch.log" "Bascule sécurisée de OpenSSH hôte vers le port 2222 (port 22 libéré)"
+    switch_host_sshd_to_2222 "$(gickers_log_path sshd_switch)" "Bascule sécurisée de OpenSSH hôte vers le port 2222 (port 22 libéré)"
     printf "\n  %s!%s %s[IMPORTANT] OpenSSH hôte écoute désormais sur le port 2222 :%s\n" "$C_GOLD" "$C_RESET" "$C_BOLD$C_WHITE" "$C_RESET"
     printf "    %sssh -p 2222 $(whoami)@<IP_VPS>%s\n\n" "$C_CYAN" "$C_RESET"
 fi
 
 # C. Règles de pare-feu UFW
 if [ "$STEP_FIREWALL" = "auto" ] && [ -n "$EXEC_SUDO" -o "$IS_ROOT" -eq 1 ]; then
-    configure_ufw_firewall "/tmp/gickers_ufw.log" "Installation et configuration des règles de pare-feu UFW" "$HTTP_PORT" "$HTTPS_PORT" "$SSH_PORT" 1
+    configure_ufw_firewall "$(gickers_log_path ufw)" "Installation et configuration des règles de pare-feu UFW" "$HTTP_PORT" "$HTTPS_PORT" "$SSH_PORT" 1
 fi
 # ------------------------------------------------------------------------------
 # 5. Répertoire Applicatif et Synchronisation du Projet
@@ -91,15 +91,15 @@ if [ "${SKIP_APP_DEPLOY:-0}" -eq 0 ]; then
     git config --global --add safe.directory "$INSTALL_DIR" 2>/dev/null || true
 
     if [ -d "$INSTALL_DIR/.git" ]; then
-        sync_git_repo "$INSTALL_DIR" "/tmp/gickers_git_pull.log" "Mise à jour du projet gickers.sh vers la dernière version" 1
+        sync_git_repo "$INSTALL_DIR" "$(gickers_log_path git_pull)" "Mise à jour du projet gickers.sh vers la dernière version" 1
     elif [ ! -f "$INSTALL_DIR/compose.yaml" ]; then
         if [ -n "$PROJECT_ROOT" ] && [ -f "$PROJECT_ROOT/compose.yaml" ] && [ "$PROJECT_ROOT" != "$INSTALL_DIR" ]; then
-            run_logged_step "Copie des fichiers sources vers $INSTALL_DIR" "/tmp/gickers_source_copy.log" "$INSTALL_DIR" \
+            run_logged_step "Copie des fichiers sources vers $INSTALL_DIR" "$(gickers_log_path source_copy)" "$INSTALL_DIR" \
                 bash -c "tar --exclude='.git' --exclude='.data' --exclude='var' -cf - -C '$PROJECT_ROOT' . | tar -xf - -C '$INSTALL_DIR'"
         else
             local repo_url
             repo_url="$(resolve_gickers_repo_url)"
-            run_logged_step "Téléchargement du projet gickers.sh" "/tmp/gickers_git_clone.log" "$INSTALL_DIR" \
+            run_logged_step "Téléchargement du projet gickers.sh" "$(gickers_log_path git_clone)" "$INSTALL_DIR" \
                 bash -c "
                     command -v git >/dev/null 2>&1 || { echo 'git introuvable pour cloner le projet'; exit 1; }
                     if [ -d .git ]; then
@@ -190,7 +190,7 @@ EOF
         # ----------------------------------------------------------------------
         # 7. Build et Démarrage Natif
         # ----------------------------------------------------------------------
-        deploy_log="/tmp/gickers_deploy.log"
+        deploy_log="$(gickers_log_path deploy)"
         : > "$deploy_log"
 
         (
@@ -284,7 +284,7 @@ EOF
         # ----------------------------------------------------------------------
         # 7. Build et Déploiement Docker Compose
         # ----------------------------------------------------------------------
-        deploy_log="/tmp/gickers_deploy.log"
+        deploy_log="$(gickers_log_path deploy)"
 
         # A. Build des conteneurs avec affichage complet BuildKit & live streaming
         run_logged_step "Construction des conteneurs Docker (PHP, gickers-ssh, FrankenPHP)" "$deploy_log" "$INSTALL_DIR" \

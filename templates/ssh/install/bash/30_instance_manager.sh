@@ -1,6 +1,7 @@
 manage_instance_update() {
     local dir="$1"
-    local log_file="/tmp/gickers_update.log"
+    local log_file
+    log_file="$(gickers_log_path update)"
     printf "\n  %s🔄 Mise à jour de l'instance gickers.sh : %s%s\n\n" "$C_BOLD$C_CYAN" "$dir" "$C_RESET"
 
     if [ -d "$dir/.git" ]; then
@@ -44,7 +45,8 @@ manage_instance_update() {
 
 manage_instance_restart() {
     local dir="$1"
-    local log_file="/tmp/gickers_restart.log"
+    local log_file
+    log_file="$(gickers_log_path restart)"
     printf "\n  %s🔁 Redémarrage des services : %s%s\n\n" "$C_BOLD$C_CYAN" "$dir" "$C_RESET"
 
     if [ -f "$dir/compose.yaml" ] && command -v docker >/dev/null 2>&1; then
@@ -61,7 +63,8 @@ manage_instance_restart() {
 
 manage_instance_rebuild() {
     local dir="$1"
-    local log_file="/tmp/gickers_rebuild.log"
+    local log_file
+    log_file="$(gickers_log_path rebuild)"
     printf "\n  %s🏗️  Reconstruction complète des conteneurs : %s%s\n\n" "$C_BOLD$C_CYAN" "$dir" "$C_RESET"
 
     if [ -f "$dir/compose.yaml" ] && command -v docker >/dev/null 2>&1; then
@@ -77,7 +80,8 @@ manage_instance_rebuild() {
 
 manage_instance_redeploy() {
     local dir="$1"
-    local log_file="/tmp/gickers_redeploy.log"
+    local log_file
+    log_file="$(gickers_log_path redeploy)"
     printf "\n  %s🚀 Redéploiement (cache, migrations & stack) : %s%s\n\n" "$C_BOLD$C_CYAN" "$dir" "$C_RESET"
 
     if [ -f "$dir/compose.yaml" ] && command -v docker >/dev/null 2>&1; then
@@ -137,7 +141,7 @@ manage_instance_edit() {
     printf "\n  %s✔%s %sConfiguration mise à jour dans %s%s\n" "$C_GREEN" "$C_RESET" "$C_BOLD$C_WHITE" "$env_file" "$C_RESET"
 
     if [ -f "$dir/compose.yaml" ] && command -v docker >/dev/null 2>&1; then
-        run_logged_step "Application de la nouvelle configuration aux conteneurs" "/tmp/gickers_edit_apply.log" "$dir" \
+        run_logged_step "Application de la nouvelle configuration aux conteneurs" "$(gickers_log_path edit_apply)" "$dir" \
             docker compose --env-file .env.docker up -d
     fi
 
@@ -180,7 +184,7 @@ manage_instance_delete() {
     printf "\n  %s🗑️  Suppression définitive en cours pour %s...%s\n" "$C_BOLD$C_PINK" "$dom" "$C_RESET"
 
     if [ -d "$dir" ] && command -v docker >/dev/null 2>&1; then
-        run_logged_step "Arrêt et destruction des conteneurs et volumes Docker" "/tmp/gickers_delete_docker.log" "$dir" \
+        run_logged_step "Arrêt et destruction des conteneurs et volumes Docker" "$(gickers_log_path delete_docker)" "$dir" \
             bash -c "docker compose --env-file .env.docker down -v --remove-orphans || docker compose down -v --remove-orphans || true"
     fi
 
@@ -192,7 +196,7 @@ manage_instance_delete() {
         case "$PWD" in
             "$dir"|"$dir"/*) cd /tmp ;;
         esac
-        run_logged_step "Suppression du répertoire $dir" "/tmp/gickers_delete_fs.log" "/tmp" \
+        run_logged_step "Suppression du répertoire $dir" "$(gickers_log_path delete_fs)" "/tmp" \
             rm -rf "$dir"
     fi
 

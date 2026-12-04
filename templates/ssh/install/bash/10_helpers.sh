@@ -1,3 +1,9 @@
+# Return a user-scoped log file path in /tmp so root and non-root runs never collide on sticky /tmp permissions.
+gickers_log_path() {
+    local name="$1"
+    printf "/tmp/gickers_%s_%s.log" "${EUID:-$(id -u)}" "$name"
+}
+
 # Package Name Resolver per Package Manager
 pkg_resolve() {
     local generic_pkg="$1"
