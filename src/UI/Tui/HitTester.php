@@ -6,6 +6,7 @@ namespace App\UI\Tui;
 
 use App\UI\Tui\Debug\TuiDebugTracer;
 use App\UI\Tui\Format\HoverBlock;
+use App\UI\Tui\Render\TerminalCapabilities;
 use App\UI\Tui\Widget\Clickable;
 use App\UI\Tui\Widget\Hoverable;
 use Symfony\Component\Tui\Render\Renderer;
@@ -74,7 +75,7 @@ final class HitTester
                 $prevRev = $this->hovered->getRenderRevision();
                 $this->hovered->hoverLeave();
                 $clearPrev = method_exists($this->hovered, 'consumeKittyHoverClear') && $this->hovered->consumeKittyHoverClear();
-                if ($clearPrev) {
+                if ($clearPrev && TerminalCapabilities::detect()->kittyGraphics) {
                     $this->tui->getTerminal()->write(HoverBlock::kittyClearSequence());
                 }
                 if ($clearPrev || $this->hovered->getRenderRevision() !== $prevRev) {
@@ -99,7 +100,7 @@ final class HitTester
             $revBefore = $best->getRenderRevision();
             $pointer = $best->hover($rel['row'], $rel['col']);
             $clearBest = method_exists($best, 'consumeKittyHoverClear') && $best->consumeKittyHoverClear();
-            if ($clearBest) {
+            if ($clearBest && TerminalCapabilities::detect()->kittyGraphics) {
                 $this->tui->getTerminal()->write(HoverBlock::kittyClearSequence());
             }
             if ($clearBest || $best->getRenderRevision() !== $revBefore) {
@@ -135,7 +136,7 @@ final class HitTester
             $prevRev = $this->hovered->getRenderRevision();
             $this->hovered->hoverLeave();
             $clearPrev = method_exists($this->hovered, 'consumeKittyHoverClear') && $this->hovered->consumeKittyHoverClear();
-            if ($clearPrev) {
+            if ($clearPrev && TerminalCapabilities::detect()->kittyGraphics) {
                 $this->tui->getTerminal()->write(HoverBlock::kittyClearSequence());
             }
             if ($clearPrev || $this->hovered->getRenderRevision() !== $prevRev) {

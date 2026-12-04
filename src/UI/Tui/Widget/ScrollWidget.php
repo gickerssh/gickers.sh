@@ -128,7 +128,7 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
         }
 
         if (!self::sameBlock($this->hoverBlock, $block)) {
-            if (null !== $this->hoverBlock && HoverBlock::TYPE_CODE === $this->hoverBlock['type']) {
+            if (null !== $this->hoverBlock && HoverBlock::TYPE_CODE === $this->hoverBlock['type'] && $this->blockUsesKitty($this->hoverBlock)) {
                 $this->needsKittyHoverClear = true;
             }
             $this->hoverBlock = $block;
@@ -162,7 +162,7 @@ final class ScrollWidget extends AbstractWidget implements FocusableInterface, V
     public function hoverLeave(): void
     {
         if (null !== $this->hover || null !== $this->hoverBlock || null !== $this->hoverRow || null !== $this->hoverCol) {
-            if (null !== $this->hoverBlock && HoverBlock::TYPE_CODE === $this->hoverBlock['type']) {
+            if (null !== $this->hoverBlock && HoverBlock::TYPE_CODE === $this->hoverBlock['type'] && $this->blockUsesKitty($this->hoverBlock)) {
                 $this->needsKittyHoverClear = true;
             }
             $this->hover = null;
