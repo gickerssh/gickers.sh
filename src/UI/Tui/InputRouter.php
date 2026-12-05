@@ -28,6 +28,7 @@ final class InputRouter
 {
     /** @var \WeakMap<View, array{shortcuts: array<string, list<string>>, bindings: Keybindings}> */
     private \WeakMap $viewKeybindings;
+    private ?string $selectionScrollInterval = null;
 
     public function __construct(
         private readonly TuiApp $app,
@@ -40,6 +41,9 @@ final class InputRouter
             $motion = MouseEvent::tryParseMotion($data);
             if (null !== $motion) {
                 $this->hitTester->hover($motion['x'], $motion['y']);
+                if ($this->hitTester->updateSelection($motion['x'], $motion['y'])) {
+                    $this->app->tui()->requestRender();
+                }
                 $event->stopPropagation();
 
                 return;
@@ -59,6 +63,21 @@ final class InputRouter
 
         $mouse = MouseEvent::tryParse($data);
         if (null !== $mouse) {
+            if ($mouse->press && MouseEvent::BUTTON_LEFT === $mouse->button) {
+                if ($this->hitTester->beginSelection($mouse->x, $mouse->y)) {
+                    $this->selectionScrollInterval ??= $this->app->tui()->scheduleInterval(function (): void {
+                        if ($this->hitTester->autoScrollSelection()) {
+                            $this->app->tui()->requestRender();
+                        }
+                    }, 0.05);
+                }
+            } elseif (!$mouse->press && MouseEvent::BUTTON_LEFT === $mouse->button) {
+                $this->hitTester->endSelection();
+                if (null !== $this->selectionScrollInterval) {
+                    $this->app->tui()->cancelInterval($this->selectionScrollInterval);
+                    $this->selectionScrollInterval = null;
+                }
+            }
             $this->mouse($mouse);
 
             return true;
@@ -117,6 +136,15 @@ final class InputRouter
             }
         }
 
+        if ('c' === $data || 'c' === $this->parser->decodePrintable($data)) {
+            $selected = $this->hitTester->selectedText();
+            if (null !== $selected) {
+                $this->app->tui()->getTerminal()->write(TerminalEnhancer::osc52Copy($selected));
+
+                return true;
+            }
+        }
+
         if ('m' === $data || 'm' === $this->parser->decodePrintable($data)) {
             $this->app->toggleMouse();
             $chrome?->refresh();
@@ -155,12 +183,12 @@ final class InputRouter
         if (!$event->press) {
             return;
         }
-        // Symbol navigation: Ctrl/Alt/Cmd+left-click, or a middle/right click,
-        // mirror the Go ctrl+click go-to-definition gesture.
+        // Symbol navigation: Ctrl/Alt/Cmd+left-click or a middle click. A plain
+        // left click is intentionally left to the terminal's native text
+        // selection, and right click has no TUI meaning.
         $nav = (MouseEvent::BUTTON_LEFT === $event->button && ($event->ctrl || $event->alt || $event->shift))
-            || MouseEvent::BUTTON_MIDDLE === $event->button
-            || MouseEvent::BUTTON_RIGHT === $event->button;
-        if (MouseEvent::BUTTON_LEFT === $event->button || $nav) {
+            || MouseEvent::BUTTON_MIDDLE === $event->button;
+        if ($nav) {
             $this->hitTester->click($event->x, $event->y, $nav);
         }
     }

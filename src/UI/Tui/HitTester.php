@@ -9,6 +9,7 @@ use App\UI\Tui\Format\HoverBlock;
 use App\UI\Tui\Render\TerminalCapabilities;
 use App\UI\Tui\Widget\Clickable;
 use App\UI\Tui\Widget\Hoverable;
+use App\UI\Tui\Widget\Selectable;
 use Symfony\Component\Tui\Render\Renderer;
 use Symfony\Component\Tui\Tui;
 use Symfony\Component\Tui\Widget\AbstractWidget;
@@ -29,6 +30,11 @@ final class HitTester
     private bool $pointer = false;
     private ?int $lastRow = null;
     private ?int $lastCol = null;
+    private ?Selectable $selecting = null;
+    private ?\Symfony\Component\Tui\Render\WidgetRect $selectionRect = null;
+    private ?int $selectionX = null;
+    private ?int $selectionY = null;
+    private ?string $lastSelectedText = null;
 
     public function __construct(
         private readonly Renderer $renderer,
@@ -182,6 +188,70 @@ final class HitTester
         return $handled;
     }
 
+    public function beginSelection(int $x, int $y): bool
+    {
+        $hit = $this->findSelectableAt($x, $y);
+        if (null === $hit) {
+            return false;
+        }
+        $this->selecting = $hit['widget'];
+        $this->lastSelectedText = null;
+        $this->selectionRect = $hit['rect'];
+        $this->selectionX = $x;
+        $this->selectionY = $y;
+        $relative = $hit['rect']->toRelative($y - 1, $x - 1);
+
+        return $this->selecting->beginSelection($relative['row'], $relative['col']);
+    }
+
+
+    public function updateSelection(int $x, int $y): bool
+    {
+        if (null === $this->selecting || null === $this->selectionRect) {
+            return false;
+        }
+        $this->selectionX = $x;
+        $this->selectionY = $y;
+        $row = max(0, min($y - 1 - $this->selectionRect->row, $this->selectionRect->rows - 1));
+        $col = max(0, $x - 1 - $this->selectionRect->col);
+
+        return $this->selecting->updateSelection($row, $col);
+    }
+
+    public function endSelection(): void
+    {
+        if (null !== $this->selecting) {
+            $this->selecting->endSelection();
+            $this->lastSelectedText = $this->selecting->selectedText();
+        }
+        $this->selecting = null;
+        $this->selectionRect = null;
+        $this->selectionX = null;
+        $this->selectionY = null;
+    }
+
+    public function selectedText(): ?string
+    {
+        return $this->selecting?->selectedText() ?? $this->lastSelectedText;
+    }
+
+    public function autoScrollSelection(): bool
+    {
+        if (null === $this->selecting || null === $this->selectionRect || null === $this->selectionY) {
+            return false;
+        }
+        $delta = $this->selectionY - 1 < $this->selectionRect->row
+            ? -1
+            : ($this->selectionY - 1 >= $this->selectionRect->row + $this->selectionRect->rows ? 1 : 0);
+        if (0 === $delta || !$this->selecting instanceof \App\UI\Tui\Widget\ScrollWidget) {
+            return false;
+        }
+        $this->selecting->setScroll($this->selecting->scroll() + $delta);
+        $row = $delta < 0 ? 0 : $this->selectionRect->rows - 1;
+
+        return $this->selecting->updateSelection($row, max(0, $this->selectionX - 1 - $this->selectionRect->col));
+    }
+
     /**
      * Resolves the deepest widget at given terminal coordinates (1-based),
      * returning [widget => AbstractWidget, rect => WidgetRect] or null.
@@ -214,6 +284,29 @@ final class HitTester
         }
 
         return ['widget' => $best, 'rect' => $bestRect];
+    }
+
+    /** @return array{widget: Selectable, rect: \Symfony\Component\Tui\Render\WidgetRect}|null */
+    private function findSelectableAt(int $x, int $y): ?array
+    {
+        $row = $y - 1;
+        $col = $x - 1;
+        $best = null;
+        $bestDepth = -1;
+        $bestRect = null;
+        $this->walk($this->navigator->top(), 0, function (AbstractWidget $w, int $depth) use ($row, $col, &$best, &$bestDepth, &$bestRect): void {
+            if (!$w instanceof Selectable || $depth <= $bestDepth) {
+                return;
+            }
+            $rect = $this->renderer->getWidgetRect($w);
+            if (null !== $rect && $rect->contains($row, $col)) {
+                $best = $w;
+                $bestDepth = $depth;
+                $bestRect = $rect;
+            }
+        });
+
+        return null === $best || null === $bestRect ? null : ['widget' => $best, 'rect' => $bestRect];
     }
 
     /**

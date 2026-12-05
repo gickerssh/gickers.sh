@@ -106,7 +106,7 @@ final class AboutPane extends View
             'half_down' => ['d'],
             'top' => [Key::HOME, 'g'],
             'bottom' => [Key::END, 'shift+g'],
-            'copy' => ['y', 'c'],
+            'copy' => ['c'],
             'reload' => ['r'],
         ];
     }
@@ -119,7 +119,11 @@ final class AboutPane extends View
 
         if ('copy' === $action) {
             $scroll = $this->doc->scrollWidget();
-            $code = TerminalEnhancer::extractFirstCodeBlock($scroll->lines(), $scroll->scroll())
+            if ($this->doc->copySelection()) {
+                return true;
+            }
+            $code = $this->doc->hoveredCode()
+                ?? TerminalEnhancer::extractFirstCodeBlock($scroll->lines(), $scroll->scroll())
                 ?? TerminalEnhancer::extractFirstCodeBlock($scroll->lines(), 0);
             if (null !== $code) {
                 $this->copyToClipboard($code);
@@ -160,7 +164,7 @@ final class AboutPane extends View
         return [
             ['↑↓', 'navigate'],
             ['tab', 'section'],
-            ['y', 'copy cmd'],
+            ['c', 'copy cmd'],
             ['m', 'select'],
             ['r', 'refresh'],
             ['q', 'quit'],

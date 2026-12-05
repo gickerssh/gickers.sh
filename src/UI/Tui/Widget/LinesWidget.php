@@ -14,7 +14,7 @@ use Symfony\Component\Tui\Widget\AbstractWidget;
  * and returns the rows to show (headers with right-aligned segments, status
  * bars, blank spacer rows). Lines wider than the space are truncated.
  */
-final class LinesWidget extends AbstractWidget implements Clickable, Hoverable
+final class LinesWidget extends AbstractWidget implements Clickable, Hoverable, Selectable
 {
     /** @var \Closure(int): list<string> */
     private \Closure $painter;
@@ -37,6 +37,10 @@ final class LinesWidget extends AbstractWidget implements Clickable, Hoverable
 
     /** @var array{line: int, start: int, end: int}|null */
     private ?array $hover = null;
+    /** @var array{line: int, col: int}|null */
+    private ?array $selectionAnchor = null;
+    /** @var array{line: int, col: int}|null */
+    private ?array $selectionFocus = null;
 
     /**
      * @param (\Closure(int $cols): list<string>)|list<string> $painter
@@ -150,6 +154,66 @@ final class LinesWidget extends AbstractWidget implements Clickable, Hoverable
         }
     }
 
+    public function beginSelection(int $row, int $col): bool
+    {
+        if (!isset(($this->lastPaintedLines ?? [])[$row])) {
+            return false;
+        }
+        $this->selectionAnchor = ['line' => $row, 'col' => max(0, $col)];
+        $this->selectionFocus = $this->selectionAnchor;
+        $this->invalidate();
+
+        return true;
+    }
+
+    public function updateSelection(int $row, int $col): bool
+    {
+        if (null === $this->selectionAnchor) {
+            return false;
+        }
+        $lines = $this->lastPaintedLines ?? [];
+        $row = max(0, min($row, max(0, \count($lines) - 1)));
+        $this->selectionFocus = ['line' => $row, 'col' => max(0, $col)];
+        $this->invalidate();
+
+        return true;
+    }
+
+    public function endSelection(): void
+    {
+        $this->invalidate();
+    }
+
+    public function selectionActive(): bool
+    {
+        return null !== $this->selectionAnchor;
+    }
+
+    public function selectedText(): ?string
+    {
+        if (null === $this->selectionAnchor || null === $this->selectionFocus) {
+            return null;
+        }
+        $start = $this->selectionAnchor;
+        $end = $this->selectionFocus;
+        if ($start['line'] > $end['line'] || ($start['line'] === $end['line'] && $start['col'] > $end['col'])) {
+            [$start, $end] = [$end, $start];
+        }
+        $lines = $this->lastPaintedLines ?? [];
+        $selected = [];
+        for ($line = $start['line']; $line <= $end['line']; ++$line) {
+            $plain = AnsiUtils::stripAnsiCodes($lines[$line] ?? '');
+            $from = $line === $start['line'] ? $start['col'] : 0;
+            $to = $line === $end['line'] ? $end['col'] : AnsiUtils::visibleWidth($plain);
+            $chars = preg_split('//u', $plain, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $selected[] = implode('', array_slice($chars, $from, max(0, $to - $from)));
+        }
+
+        $text = rtrim(implode("\n", $selected));
+
+        return '' === $text ? null : $text;
+    }
+
     public function render(RenderContext $context): array
     {
         $cols = max(1, $context->getColumns());
@@ -167,6 +231,27 @@ final class LinesWidget extends AbstractWidget implements Clickable, Hoverable
         if (null !== $this->hover && isset($out[$this->hover['line']]) && !str_contains($out[$this->hover['line']], "\x1b_G")) {
             $hovered = Hover::range($out[$this->hover['line']], $this->hover['start'], $this->hover['end']);
             $out[$this->hover['line']] = AnsiUtils::truncateToWidth($hovered, $cols, '');
+        }
+
+        if (null !== $this->selectionAnchor && null !== $this->selectionFocus) {
+            $start = $this->selectionAnchor;
+            $end = $this->selectionFocus;
+            if ($start['line'] > $end['line'] || ($start['line'] === $end['line'] && $start['col'] > $end['col'])) {
+                [$start, $end] = [$end, $start];
+            }
+            for ($line = $start['line']; $line <= $end['line']; ++$line) {
+                if (!isset($out[$line])) {
+                    continue;
+                }
+                $plain = AnsiUtils::stripAnsiCodes($out[$line]);
+                $width = AnsiUtils::visibleWidth($plain);
+                $from = $line === $start['line'] ? min($start['col'], $width) : 0;
+                $to = $line === $end['line'] ? min(max($from, $end['col']), $width) : $width;
+                $chars = preg_split('//u', $plain, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                $out[$line] = implode('', array_slice($chars, 0, $from))
+                    . "\e[7m" . implode('', array_slice($chars, $from, $to - $from)) . "\e[27m"
+                    . implode('', array_slice($chars, $to));
+            }
         }
 
         return $out;

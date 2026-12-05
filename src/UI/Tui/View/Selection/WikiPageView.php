@@ -181,6 +181,7 @@ final class WikiPageView extends View
             'half_down' => ['d'],
             'top' => [Key::HOME, 'g'],
             'bottom' => [Key::END, 'shift+g'],
+            'copy' => ['c'],
             'reload' => ['r'],
         ];
     }
@@ -199,6 +200,10 @@ final class WikiPageView extends View
 
         if ($this->doc->isLoading()) {
             return false;
+        }
+
+        if ('copy' === $action) {
+            return $this->doc->copySelection() || $this->doc->copyHoveredCode();
         }
 
         $scroll = $this->doc->scrollWidget();
@@ -243,6 +248,7 @@ final class WikiPageView extends View
             ['↑↓', 'scroll'],
             ['f/b', 'page down/up'],
             ['g/G', 'top/bottom'],
+            ['c', 'copy command'],
             ['r', 'refresh'],
             ['esc', 'back to wiki'],
             ['?', 'toggle help'],

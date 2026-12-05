@@ -56,43 +56,6 @@ final class DocumentWidget extends ContainerWidget
 
                 return true;
             }
-            if (null !== $this->onCopyCode) {
-                $range = $this->scroll->consumePendingCopyRange();
-                if (null !== $range) {
-                    $selected = [];
-                    for ($r = $range[0]; $r <= $range[1]; ++$r) {
-                        if (isset($lines[$r]) && TerminalEnhancer::isCodeBlockLine($lines[$r])) {
-                            $selected[] = ScrollWidget::extractCodeLineText($lines[$r]);
-                        }
-                    }
-                    if ([] !== $selected) {
-                        ($this->onCopyCode)(implode("\n", $selected));
-
-                        return true;
-                    }
-                }
-                if (isset($lines[$line]) && TerminalEnhancer::isCodeBlockLine($lines[$line])) {
-                    [$start, $end] = ScrollWidget::resolveSmartCodeRange($lines, $line);
-                    $selected = [];
-                    for ($r = $start; $r <= $end; ++$r) {
-                        if (isset($lines[$r]) && TerminalEnhancer::isCodeBlockLine($lines[$r])) {
-                            $selected[] = ScrollWidget::extractCodeLineText($lines[$r]);
-                        }
-                    }
-                    if ([] !== $selected) {
-                        ($this->onCopyCode)(implode("\n", $selected));
-
-                        return true;
-                    }
-                }
-                $code = TerminalEnhancer::extractCodeBlockAt($lines, $line, true);
-                if (null !== $code) {
-                    ($this->onCopyCode)($code);
-
-                    return true;
-                }
-            }
-
             return false;
         });
         $this->scroll->onHoverSpan(function (int $line, int $col): ?array {
@@ -111,6 +74,50 @@ final class DocumentWidget extends ContainerWidget
     public function scrollWidget(): ScrollWidget
     {
         return $this->scroll;
+    }
+
+    public function hoveredCode(): ?string
+    {
+        return $this->scroll->hoveredCode();
+    }
+
+    public function copySelection(): bool
+    {
+        $text = $this->scroll->selectedText();
+        if (null === $text || null === $this->onCopyCode) {
+            return false;
+        }
+
+        ($this->onCopyCode)($text);
+
+        return true;
+    }
+
+    public function beginSelection(int $row, int $col): bool
+    {
+        return $this->scroll->beginSelection($row, $col);
+    }
+
+    public function updateSelection(int $row, int $col): bool
+    {
+        return $this->scroll->updateSelection($row, $col);
+    }
+
+    public function endSelection(): void
+    {
+        $this->scroll->endSelection();
+    }
+
+    public function copyHoveredCode(): bool
+    {
+        $code = $this->hoveredCode();
+        if (null === $code || null === $this->onCopyCode) {
+            return false;
+        }
+
+        ($this->onCopyCode)($code);
+
+        return true;
     }
 
     /**
@@ -134,7 +141,8 @@ final class DocumentWidget extends ContainerWidget
     }
 
     /**
-     * Called when the user clicks a line inside a rendered code block.
+     * Called when the user presses the copy shortcut while a code block is
+     * hovered.
      *
      * @param \Closure(string $code): void $fn
      */

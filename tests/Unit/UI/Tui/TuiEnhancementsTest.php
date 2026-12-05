@@ -133,20 +133,18 @@ final class TuiEnhancementsTest extends TestCase
         $scroll->onClickLine(static fn (int $line, int $col, bool $nav): bool => true);
         $scroll->setLines($lines);
 
-        // Hover first code line: foreground highlight + simple "Click to copy" tooltip
+        // Hover first code line: copy tooltip below the pointer
         self::assertTrue($scroll->hover(1, 5));
         $rendered = $scroll->render(new RenderContext(80, 6));
         self::assertStringContainsString('38;2;125;207;255m', $rendered[1]);
         $tooltipLine = AnsiUtils::stripAnsiCodes($rendered[2]);
-        self::assertStringContainsString('Click to copy', $tooltipLine);
-        self::assertStringNotContainsString('ssh gickers.sh install', $tooltipLine);
+        self::assertStringContainsString('Press c to copy', $tooltipLine);
 
-        // Multi-line selection: Shift+click line 1, hover line 2
-        self::assertTrue($scroll->click(1, 5, true));
-        self::assertTrue($scroll->hover(2, 5));
-        $renderedMulti = $scroll->render(new RenderContext(80, 6));
-        $multiTooltip = AnsiUtils::stripAnsiCodes($renderedMulti[3]);
-        self::assertStringContainsString('Click to copy (2 lines)', $multiTooltip);
+        self::assertSame('ssh gickers.sh install', $scroll->hoveredCode());
+
+        self::assertTrue($scroll->beginSelection(0, 0));
+        self::assertTrue($scroll->updateSelection(2, 8));
+        self::assertStringContainsString('ssh gickers.sh install', $scroll->selectedText());
     }
 
     public function testSmartCodeRangeResolvesShellContinuationsAndHtmlTags(): void

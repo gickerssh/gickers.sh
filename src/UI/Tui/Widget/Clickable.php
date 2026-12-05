@@ -8,8 +8,8 @@ namespace App\UI\Tui\Widget;
  * A widget reacting to mouse presses. Coordinates are 0-based and relative to
  * the widget's rendered rect (chrome included).
  *
- * $nav marks the "go to definition" gesture: Ctrl/Alt/Shift+left click, or a
- * middle/right click.
+ * $nav marks the "go to definition" gesture: Ctrl/Alt/Shift+left click or a
+ * middle click. Plain left and right clicks belong to terminal selection.
  */
 interface Clickable
 {
