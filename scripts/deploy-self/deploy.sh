@@ -26,4 +26,16 @@ cd "$DEPLOY_DIR"
 git fetch --tags --force
 git checkout -f "tags/$TAG"
 echo "$TAG" > "$CURRENT_TAG_FILE"
-docker compose up -d --build
+
+export APP_VERSION="$TAG"
+DC=(docker compose)
+if [[ -f ".env.docker" ]]; then
+  if grep -q '^APP_VERSION=' .env.docker 2>/dev/null; then
+    sed -i.bak "s|^APP_VERSION=.*|APP_VERSION=${TAG}|" .env.docker && rm -f .env.docker.bak
+  else
+    echo "APP_VERSION=${TAG}" >> .env.docker
+  fi
+  DC+=(--env-file .env.docker)
+fi
+
+"${DC[@]}" up -d --build

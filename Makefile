@@ -127,12 +127,33 @@ browse: build
 docker-env:
 	@test -f $(DOCKER_ENV_FILE) || { cp .env.docker.example $(DOCKER_ENV_FILE); echo ">> $(DOCKER_ENV_FILE) créé depuis .env.docker.example — édite APP_SECRET et SOFT_SERVE_INITIAL_ADMIN_KEYS"; }
 
+## docker-version: Sync APP_VERSION in .env.docker from host git tag/commit
+docker-version: docker-env
+	@ver="$$(git describe --tags --exact-match HEAD 2>/dev/null | tr -d '\r\n' || true)"; \
+	if [ -z "$$ver" ]; then \
+		short_hash="$$(git rev-parse --short HEAD 2>/dev/null | tr -d '\r\n' || true)"; \
+		latest_tag="$$(git tag --sort=-v:refname 2>/dev/null | head -n 1 | tr -d '\r\n' || true)"; \
+		if [ -n "$$latest_tag" ] && [ -n "$$short_hash" ]; then \
+			ver="$${latest_tag}-$${short_hash}"; \
+		elif [ -n "$$short_hash" ]; then \
+			ver="$$short_hash"; \
+		else \
+			ver="dev"; \
+		fi; \
+	fi; \
+	if grep -q '^APP_VERSION=' $(DOCKER_ENV_FILE) 2>/dev/null; then \
+		sed -i.bak "s|^APP_VERSION=.*|APP_VERSION=$${ver}|" $(DOCKER_ENV_FILE) && rm -f $(DOCKER_ENV_FILE).bak; \
+	else \
+		echo "APP_VERSION=$${ver}" >> $(DOCKER_ENV_FILE); \
+	fi; \
+	echo ">> APP_VERSION=$${ver}"
+
 ## docker-build: Build the shared container image (Go gateway + PHP app)
-docker-build: docker-env
+docker-build: docker-version
 	$(DC) build init deploy-dockerd
 
 ## docker-up: Start the full stack (postgres, init, http, ssh, worker) in the background
-docker-up: docker-env
+docker-up: docker-version
 	$(DC) build init deploy-dockerd
 	$(DC) up -d --no-build --remove-orphans
 	@set -a; . ./$(DOCKER_ENV_FILE); set +a; \
@@ -140,7 +161,7 @@ docker-up: docker-env
 		echo ">> SSH:  $${SOFT_SERVE_SSH_PUBLIC_URL:-ssh://localhost:$${SSH_PORT:-2223}} (host port $${SSH_PORT:-2223})"
 
 ## docker-watch: Start stack and follow with docker compose watch for hot reload
-docker-watch: docker-env
+docker-watch: docker-version
 	@pgrep -f "docker compose.*watch" | grep -v "$$" | xargs kill 2>/dev/null || true
 	$(DC) build init deploy-dockerd
 	$(DC) up -d --no-build --remove-orphans
