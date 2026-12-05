@@ -42,12 +42,12 @@ if (Test-Path ".git") {
         if ($LASTEXITCODE -ne 0) {
             Invoke-QuietNative { git remote set-url origin $repoUrl }
         }
-        git fetch --depth 1 origin main
+        git fetch --depth 1 --tags --force origin main
         if ($LASTEXITCODE -ne 0) {
             Remove-Item -Recurse -Force ".git" -ErrorAction SilentlyContinue
             git init
             git remote add origin $repoUrl
-            git fetch --depth 1 origin main
+            git fetch --depth 1 --tags --force origin main
         }
         git reset --hard origin/main
         if ($LASTEXITCODE -ne 0) {
@@ -75,7 +75,7 @@ if (Test-Path ".git") {
         }
         git config --global --add safe.directory $installDir
         if (Test-Path ".git") {
-            git fetch --depth 1 origin main
+            git fetch --depth 1 --tags --force origin main
             git reset --hard origin/main
         } else {
             git clone --depth 1 $repoUrl . 2>$null
@@ -86,7 +86,7 @@ if (Test-Path ".git") {
                 if ($LASTEXITCODE -ne 0) {
                     git remote set-url origin $repoUrl
                 }
-                git fetch --depth 1 origin main
+                git fetch --depth 1 --tags --force origin main
                 git checkout -f -B main origin/main
             }
         }
@@ -165,6 +165,8 @@ DEPLOY_GVISOR_PLATFORM=systrap
 Write-Utf8NoBomFile -Path (Join-Path (Get-Location).Path ".env.docker") -Content ($envContent + "`n")
 
 Write-Host "  $escGreen✔$escReset $escBold$escWhite Configuration .env.docker initialisée.$escReset"
+
+Sync-AppVersionEnv -Dir $installDir
 
 Run-LoggedStep -StepLabel "Construction des conteneurs Docker (PHP, gickers-ssh, FrankenPHP)" -LogFile $deployLog -WorkDir $installDir -CommandBlock {
     docker compose --env-file .env.docker build

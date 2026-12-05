@@ -17,9 +17,12 @@ $sourceHost = "__SOURCE_HOST__"
 function Resolve-GickersRepoUrl {
     $candidateHost = if ($env:GICKERS_SOURCE_HOST) { $env:GICKERS_SOURCE_HOST } else { $sourceHost }
     $primaryMirrorUrl = "https://gickers.sh/gickers.sh.git"
+    $primaryMirrorSsh = "ssh://gickers.sh/gickers.sh.git"
     $fallbackUrl = "https://github.com/gickerssh/gickers.sh.git"
+    $sshCmd = "ssh -o BatchMode=yes -o ConnectTimeout=5"
 
     $prevPrompt = $env:GIT_TERMINAL_PROMPT
+    $prevSshCmd = $env:GIT_SSH_COMMAND
     $env:GIT_TERMINAL_PROMPT = "0"
     try {
         if ($candidateHost -and $candidateHost -notin @("github.com", "gickers.sh", "localhost", "127.0.0.1")) {
@@ -28,11 +31,24 @@ function Resolve-GickersRepoUrl {
             if ($LASTEXITCODE -eq 0) {
                 return $hostUrl
             }
+            $hostSsh = "ssh://$candidateHost/gickers.sh.git"
+            $env:GIT_SSH_COMMAND = $sshCmd
+            $null = & git ls-remote --exit-code $hostSsh HEAD 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                return $hostSsh
+            }
+            Remove-Item Env:GIT_SSH_COMMAND -ErrorAction SilentlyContinue
         }
 
         $null = & git ls-remote --exit-code $primaryMirrorUrl HEAD 2>$null
         if ($LASTEXITCODE -eq 0) {
             return $primaryMirrorUrl
+        }
+
+        $env:GIT_SSH_COMMAND = $sshCmd
+        $null = & git ls-remote --exit-code $primaryMirrorSsh HEAD 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            return $primaryMirrorSsh
         }
     } finally {
         if ($null -eq $prevPrompt) {
@@ -40,9 +56,44 @@ function Resolve-GickersRepoUrl {
         } else {
             $env:GIT_TERMINAL_PROMPT = $prevPrompt
         }
+        if ($null -eq $prevSshCmd) {
+            Remove-Item Env:GIT_SSH_COMMAND -ErrorAction SilentlyContinue
+        } else {
+            $env:GIT_SSH_COMMAND = $prevSshCmd
+        }
     }
 
     return $fallbackUrl
+}
+
+function Sync-AppVersionEnv {
+    param([string]$Dir)
+    $envFile = Join-Path $Dir ".env.docker"
+    if (-not (Test-Path $envFile)) { return }
+
+    $ver = ""
+    if ((Test-Path (Join-Path $Dir ".git")) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+        $ver = (& git -C $Dir describe --tags --exact-match HEAD 2>$null | Out-String).Trim()
+        if ([string]::IsNullOrWhiteSpace($ver)) {
+            $shortHash = (& git -C $Dir rev-parse --short HEAD 2>$null | Out-String).Trim()
+            $latestTag = (& git -C $Dir tag --sort=-v:refname 2>$null | Select-Object -First 1 | Out-String).Trim()
+            if ($latestTag -and $shortHash) {
+                $ver = "$latestTag-$shortHash"
+            } elseif ($shortHash) {
+                $ver = $shortHash
+            }
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($ver)) { $ver = "dev" }
+
+    Write-Host "  $escCyanℹ$escReset Version gickers.sh : $escBold${escWhite}$ver$escReset"
+    $lines = Get-Content $envFile -ErrorAction SilentlyContinue
+    if ($lines -match '^APP_VERSION=') {
+        $lines = $lines -replace '^APP_VERSION=.*', "APP_VERSION=$ver"
+    } else {
+        $lines += "APP_VERSION=$ver"
+    }
+    Set-Content -Path $envFile -Value $lines
 }
 $appName = "__APP_NAME__"
 $acmeEmail = "__ACME_EMAIL__"

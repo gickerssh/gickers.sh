@@ -70,12 +70,12 @@ function Manage-InstanceUpdate {
             if ($LASTEXITCODE -ne 0) {
                 Invoke-QuietNative { git remote set-url origin $repoUrl }
             }
-            git fetch --depth 1 origin main
+            git fetch --depth 1 --tags --force origin main
             if ($LASTEXITCODE -ne 0) {
                 Remove-Item -Recurse -Force (Join-Path $Dir ".git") -ErrorAction SilentlyContinue
                 git init
                 git remote add origin $repoUrl
-                git fetch --depth 1 origin main
+                git fetch --depth 1 --tags --force origin main
             }
             git reset --hard origin/main
             if ($LASTEXITCODE -ne 0) {
@@ -95,6 +95,8 @@ function Manage-InstanceUpdate {
             }
         }
 
+        Sync-AppVersionEnv -Dir $Dir
+
         Run-LoggedStep -StepLabel "Construction / Mise à jour des images Docker" -LogFile $logFile -WorkDir $Dir -CommandBlock {
             docker compose --env-file .env.docker build
         }
@@ -102,7 +104,7 @@ function Manage-InstanceUpdate {
             docker compose --env-file .env.docker run -T --rm init
         }
         Run-LoggedStep -StepLabel "Redémarrage de la stack applicative" -LogFile $logFile -WorkDir $Dir -CommandBlock {
-            docker compose --env-file .env.docker up -d
+            docker compose --env-file .env.docker up -d --force-recreate --remove-orphans
         }
 
         # Vérification SSL / HTTP et émission automatique Let's Encrypt / ZeroSSL
