@@ -247,6 +247,15 @@ final readonly class WikiController
 
         $interpolatedContent = $this->interpolator->interpolate($page->content(), $host, $sshPrefix, $port, $user?->username(), $this->settings->name ?: $host);
         $renderedHtml = $this->readmeRenderer->render($interpolatedContent);
+        $renderedHtmlStr = (string) $renderedHtml;
+        $displayTitle = $page->title();
+        if (1 === preg_match('/^\s*<h1\b[^>]*>(.*?)<\/h1>\s*/is', $renderedHtmlStr, $h1Match)) {
+            $extracted = trim(html_entity_decode(strip_tags($h1Match[1]), \ENT_QUOTES | \ENT_HTML5, 'UTF-8'));
+            if ('' !== $extracted) {
+                $displayTitle = $extracted;
+            }
+            $renderedHtml = new \Twig\Markup(substr($renderedHtmlStr, \strlen($h1Match[0])), 'UTF-8');
+        }
 
         $prevPage = null;
         $nextPage = null;
@@ -266,6 +275,7 @@ final readonly class WikiController
             'groupedPages' => $grouped,
             'totalPages' => \count($allPages),
             'activePage' => $page,
+            'displayTitle' => $displayTitle,
             'primaryCategory' => $this->wikiQuery->primaryCategory($page, $categoryCounts),
             'renderedHtml' => $renderedHtml,
             'prevPage' => $prevPage,
