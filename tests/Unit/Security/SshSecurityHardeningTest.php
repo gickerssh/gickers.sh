@@ -341,8 +341,19 @@ YAML, new DeployQuota());
         // Allowed for admin
         $policy->assertCanClaimName($admin, RepoName::fromInput('.soft-serve'));
         $policy->assertCanClaimName($admin, RepoName::fromInput('global-repo'));
-        $policy->assertCanClaimName($admin, RepoName::fromInput('alice/admin-created'));
-        $this->addToAssertionCount(3);
+        $policy->assertCanClaimName($admin, RepoName::fromInput('admin/admin-created'));
+        $policy->assertCanClaimName($admin, RepoName::fromInput('admin/.hidden'));
+        $this->addToAssertionCount(4);
+
+        // Denied for admin (cannot claim another user's or arbitrary prefix)
+        foreach (['alice/admin-created', 'acme/project', 'bob/nested/repo'] as $forbiddenAdmin) {
+            try {
+                $policy->assertCanClaimName($admin, RepoName::fromInput($forbiddenAdmin));
+                self::fail('Expected AccessDenied for admin claiming: '.$forbiddenAdmin);
+            } catch (AccessDenied) {
+                $this->addToAssertionCount(1);
+            }
+        }
 
         // Denied for non-admin
         foreach (['.soft-serve', 'alice/.hidden', 'unscoped-repo', 'bob/stolen', 'alice'] as $forbidden) {
