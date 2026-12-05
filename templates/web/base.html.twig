@@ -1,39 +1,46 @@
 {% import 'macros/ui.html.twig' as ui %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}{{ serverName }} - Git server for the command line{% endblock %}</title>
     <link rel="icon" href="{{ asset('/favicon.ico') }}" sizes="any">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap" rel="stylesheet">
     {% block styles %}
+        <link rel="stylesheet" href="{{ asset('/css/bootstrap.min.css') }}">
         <link rel="stylesheet" href="{{ asset('/css/repo-web.css') }}">
     {% endblock %}
     {% block extra_head %}{% endblock %}
 </head>
 <body>
     {% block content %}
-        <main>
+        <main class="container-fluid app-main">
             {% block header %}
-                <header class="repo-head home-header">
-                    <div class="identity">
+                <header class="row g-3 align-items-center justify-content-between repo-head home-header mx-0">
+                    <div class="col-12 col-lg identity px-0">
                         {% block header_identity %}{% endblock %}
                     </div>
-                    {% block header_nav %}
-                        {{ ui.user_nav(currentUsername|default(null), sshPrefix|default(''), nav_page|default('home')) }}
-                    {% endblock %}
+                    <div class="col-12 col-lg-auto px-0">
+                        {% block header_nav %}
+                            {{ ui.user_nav(currentUsername|default(null), sshPrefix|default(''), nav_page|default('home')) }}
+                        {% endblock %}
+                    </div>
                 </header>
             {% endblock %}
 
             {% block main %}{% endblock %}
 
             {% block footer %}
-                <footer class="status{% block footer_class %}{% endblock %}"{% block footer_attrs %}{% endblock %}><span class="status-name">{% block footer_name %}{{ serverName }}{% endblock %}</span><span class="status-summary"{% block footer_summary_attrs %}{% endblock %}>{% block footer_summary %}{% endblock %}</span><span class="status-meta">{% block footer_meta %}HTTP · {{ serverName }}{% endblock %} · {{ app_version|default('dev') }}</span></footer>
+                <footer class="status {% block footer_class %}{% endblock %}"{% block footer_attrs %}{% endblock %}><span class="status-name">{% block footer_name %}{{ serverName }}{% endblock %}</span><span class="status-summary"{% block footer_summary_attrs %}{% endblock %}>{% block footer_summary %}{% endblock %}</span><span class="status-meta">{% block footer_meta %}HTTP · {{ serverName }}{% endblock %} · {{ app_version|default('dev') }}</span></footer>
             {% endblock %}
         </main>
     {% endblock %}
 </body>
 {% block javascript %}
+    <script src="{{ asset('/js/bootstrap.bundle.min.js') }}" defer></script>
     <script src="{{ asset('/js/repo-web.js') }}" defer></script>
 {% endblock %}
 </html>

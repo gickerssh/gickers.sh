@@ -25,105 +25,121 @@
 {% endblock %}
 
 {% block main %}
-    <div class="wiki-dir-shell">
-        <section class="wiki-dir-controls" aria-label="Search and filter wiki pages">
-            <div class="wiki-dir-search-row">
-                <form action="/wiki" method="get" class="wiki-dir-search-form" role="search">
-                    <div class="wiki-search-input-wrap wiki-dir-search-wrap">
-                        <span class="wiki-search-icon">&gt;_</span>
-                        <input
-                            type="search"
-                            name="q"
-                            value="{{ searchQuery }}"
-                            placeholder="Search wiki pages by title, category, slug, or content..."
-                            class="cli-search wiki-search-input"
-                            id="wiki-dir-search"
-                            aria-label="Search wiki pages"
-                            autocomplete="off"
-                        >
-                        <span class="wiki-search-hint" title="Press / to focus search"><kbd>/</kbd></span>
-                    </div>
-                    <button type="submit" class="home-btn">Search</button>
-                    {% if searchQuery is not empty %}
-                        <a href="/wiki" class="home-btn home-btn-subtle">Clear</a>
-                    {% endif %}
-                </form>
+    <div class="container-xl px-0 wiki-dir-shell">
+        <section class="card wiki-dir-controls" aria-label="Search and filter wiki pages">
+            <div class="row g-2 align-items-center justify-content-between">
+                <div class="col-12 col-lg">
+                    <form action="/wiki" method="get" class="wiki-dir-search-form" role="search">
+                        <div class="wiki-search-input-wrap wiki-dir-search-wrap">
+                            <span class="wiki-search-icon">&gt;_</span>
+                            <input
+                                type="search"
+                                name="q"
+                                value="{{ searchQuery }}"
+                                placeholder="Search wiki pages by title, category, slug, or content..."
+                                class="cli-search wiki-search-input"
+                                id="wiki-dir-search"
+                                aria-label="Search wiki pages"
+                                autocomplete="off"
+                            >
+                            <span class="wiki-search-hint" title="Press / to focus search"><kbd>/</kbd></span>
+                        </div>
+                        <button type="submit" class="home-btn">Search</button>
+                        {% if searchQuery is not empty %}
+                            <a href="/wiki" class="home-btn home-btn-subtle">Clear</a>
+                        {% endif %}
+                    </form>
+                </div>
 
-                <div class="wiki-toolbar-actions">
-                    <div class="clone-box" title="List wiki pages from terminal">
-                        <code class="clone-code">{{ sshPrefix }} wiki list</code>
-                        {{ ui.copy_btn(sshPrefix ~ ' wiki list', null, 'copy-btn-sm', 'Copy SSH wiki command') }}
+                <div class="col-12 col-lg-auto">
+                    <div class="wiki-toolbar-actions">
+                        <div class="clone-box" title="List wiki pages from terminal">
+                            <code class="clone-code">{{ sshPrefix }} wiki list</code>
+                            {{ ui.copy_btn(sshPrefix ~ ' wiki list', null, 'copy-btn-sm', 'Copy SSH wiki command') }}
+                        </div>
+                        <a href="/docs" class="home-btn home-btn-subtle" title="Browse SSH command reference">CLI Docs &rarr;</a>
+                        {% if isAdmin %}
+                            <a href="/wiki/new" class="home-btn">+ New Page</a>
+                        {% endif %}
                     </div>
-                    <a href="/docs" class="home-btn home-btn-subtle" title="Browse SSH command reference">CLI Docs &rarr;</a>
-                    {% if isAdmin %}
-                        <a href="/wiki/new" class="home-btn">+ New Page</a>
-                    {% endif %}
                 </div>
             </div>
 
             {% if searchResults is null and groupedPages is not empty %}
-                <div class="wiki-dir-filter-row">
-                    <div class="wiki-cat-tabs" role="tablist" aria-label="Filter by category">
-                        <button type="button" class="cli-tab wiki-cat-tab active" data-category="all" aria-pressed="true">
-                            All <span class="wiki-cat-tab-count">{{ totalPages }}</span>
-                        </button>
-                        {% for category, pages in groupedPages %}
-                            <button type="button" class="cli-tab wiki-cat-tab" data-category="{{ category|lower }}" aria-pressed="false">
-                                {{ catIcons[category]|default('📁') }} {{ category }} <span class="wiki-cat-tab-count">{{ pages|length }}</span>
+                <div class="row g-2 align-items-center justify-content-between wiki-dir-filter-row mx-0">
+                    <div class="col-12 col-md px-0">
+                        <div class="wiki-cat-tabs" role="tablist" aria-label="Filter by category">
+                            <button type="button" class="cli-tab wiki-cat-tab active" data-category="all" aria-pressed="true">
+                                All <span class="wiki-cat-tab-count">{{ totalPages }}</span>
                             </button>
-                        {% endfor %}
+                            {% for category, pages in groupedPages %}
+                                <button type="button" class="cli-tab wiki-cat-tab" data-category="{{ category|lower }}" aria-pressed="false">
+                                    {{ catIcons[category]|default('📁') }} {{ category }} <span class="wiki-cat-tab-count">{{ pages|length }}</span>
+                                </button>
+                            {% endfor %}
+                        </div>
                     </div>
-                    <span class="wiki-dir-count" id="wiki-dir-count" aria-live="polite">
-                        {{ totalPages }} page{{ totalPages == 1 ? '' : 's' }} in {{ groupedPages|length }} categor{{ groupedPages|length == 1 ? 'y' : 'ies' }}
-                    </span>
+                    <div class="col-12 col-md-auto px-0">
+                        <span class="wiki-dir-count" id="wiki-dir-count" aria-live="polite">
+                            {{ totalPages }} page{{ totalPages == 1 ? '' : 's' }} in {{ groupedPages|length }} categor{{ groupedPages|length == 1 ? 'y' : 'ies' }}
+                        </span>
+                    </div>
                 </div>
             {% endif %}
         </section>
 
         {% if searchResults is not null %}
             <section class="wiki-dir-results" aria-label="Search results">
-                <div class="wiki-dir-results-header">
-                    <div>
+                <div class="row g-2 align-items-end justify-content-between wiki-dir-results-header mx-0">
+                    <div class="col-12 col-md px-0">
                         <div class="wiki-breadcrumbs">
                             <a href="/wiki">Wiki</a> &rsaquo; <span>Search</span>
                         </div>
                         <h2 class="wiki-dir-results-title">Search results for "{{ searchQuery }}"</h2>
                         <p class="wiki-dir-results-meta">{{ searchResults|length }} matching page{{ searchResults|length == 1 ? '' : 's' }}</p>
                     </div>
-                    <a href="/wiki" class="doc-back-btn">&larr; All Wiki Pages</a>
+                    <div class="col-12 col-md-auto px-0">
+                        <a href="/wiki" class="doc-back-btn">&larr; All Wiki Pages</a>
+                    </div>
                 </div>
 
                 {% if searchResults is empty %}
-                    <div class="wiki-dir-empty-card">
+                    <div class="card wiki-dir-empty-card">
                         <p class="notice">No wiki pages matched <code>"{{ searchQuery }}"</code>.</p>
                         <a href="/wiki" class="home-btn home-btn-subtle">Browse all categories</a>
                     </div>
                 {% else %}
-                    <ul class="wiki-dir-list">
+                    <ul class="row g-2 list-unstyled mb-0 wiki-dir-list">
                         {% for hit in searchResults %}
-                            <li class="wiki-dir-item">
-                                <a href="/wiki/{{ hit.page.slugString }}" class="wiki-dir-link">
-                                    <div class="wiki-dir-item-top">
-                                        <span class="wiki-dir-item-title">{{ hit.page.title }}</span>
-                                        <span class="wiki-dir-item-meta">
-                                            {% for cat in hit.page.categories %}
-                                                <span class="doc-badge doc-badge-category">{{ catIcons[cat]|default('📁') }} {{ cat }}</span>
-                                            {% endfor %}
-                                            <code class="wiki-slug-pill">{{ hit.page.slugString }}</code>
-                                            <span class="wiki-dir-arrow" aria-hidden="true">&rarr;</span>
-                                        </span>
-                                    </div>
-                                    {% if hit.snippet %}
-                                        <p class="wiki-dir-item-excerpt">{{ hit.snippet }}</p>
-                                    {% endif %}
-                                </a>
+                            <li class="col-12 wiki-dir-col">
+                                <div class="card wiki-dir-item">
+                                    <a href="/wiki/{{ hit.page.slugString }}" class="wiki-dir-link">
+                                        <div class="row g-2 align-items-baseline justify-content-between">
+                                            <div class="col-12 col-md">
+                                                <span class="wiki-dir-item-title">{{ hit.page.title }}</span>
+                                            </div>
+                                            <div class="col-12 col-md-auto">
+                                                <span class="wiki-dir-item-meta">
+                                                    {% for cat in hit.page.categories %}
+                                                        <span class="doc-badge doc-badge-category">{{ catIcons[cat]|default('📁') }} {{ cat }}</span>
+                                                    {% endfor %}
+                                                    <code class="wiki-slug-pill">{{ hit.page.slugString }}</code>
+                                                    <span class="wiki-dir-arrow" aria-hidden="true">&rarr;</span>
+                                                </span>
+                                            </div>
+                                        </div>
+                                        {% if hit.snippet %}
+                                            <p class="wiki-dir-item-excerpt">{{ hit.snippet }}</p>
+                                        {% endif %}
+                                    </a>
+                                </div>
                             </li>
                         {% endfor %}
                     </ul>
                 {% endif %}
             </section>
         {% elseif groupedPages is empty %}
-            <section class="wiki-article-card wiki-empty-state">
+            <section class="card wiki-article-card wiki-empty-state">
                 <h2 class="wiki-article-title">Welcome to the {{ serverName }} Wiki</h2>
                 <p class="description">No wiki pages have been published yet.</p>
                 {% if isAdmin %}
@@ -162,30 +178,36 @@
                             <span class="section-count wiki-dir-cat-count">{{ pages|length }}</span>
                         </header>
 
-                        <ul class="wiki-dir-list">
+                        <ul class="row g-2 list-unstyled mb-0 wiki-dir-list">
                             {% for p in pages %}
                                 {% set excerpt = excerpts[p.slugString]|default('') %}
                                 {% set words = p.content|split(' ')|length %}
                                 {% set readMinutes = max(1, (words / 180)|round(0, 'ceil')) %}
-                                <li
-                                    class="wiki-dir-item"
-                                    data-slug="{{ p.slugString }}"
-                                    data-category="{{ category|lower }}"
-                                    data-search="{{ (p.title ~ ' ' ~ p.slugString ~ ' ' ~ p.categories|join(' ') ~ ' ' ~ excerpt)|lower }}"
-                                >
-                                    <a href="/wiki/{{ p.slugString }}" class="wiki-dir-link">
-                                        <div class="wiki-dir-item-top">
-                                            <span class="wiki-dir-item-title">{{ p.title }}</span>
-                                            <span class="wiki-dir-item-meta">
-                                                <code class="wiki-slug-pill">{{ p.slugString }}</code>
-                                                <span class="wiki-dir-read-time">{{ readMinutes }} min</span>
-                                                <span class="wiki-dir-arrow" aria-hidden="true">&rarr;</span>
-                                            </span>
-                                        </div>
-                                        {% if excerpt %}
-                                            <p class="wiki-dir-item-excerpt">{{ excerpt }}</p>
-                                        {% endif %}
-                                    </a>
+                                <li class="col-12 wiki-dir-col">
+                                    <div
+                                        class="card wiki-dir-item"
+                                        data-slug="{{ p.slugString }}"
+                                        data-category="{{ category|lower }}"
+                                        data-search="{{ (p.title ~ ' ' ~ p.slugString ~ ' ' ~ p.categories|join(' ') ~ ' ' ~ excerpt)|lower }}"
+                                    >
+                                        <a href="/wiki/{{ p.slugString }}" class="wiki-dir-link">
+                                            <div class="row g-2 align-items-baseline justify-content-between">
+                                                <div class="col-12 col-md">
+                                                    <span class="wiki-dir-item-title">{{ p.title }}</span>
+                                                </div>
+                                                <div class="col-12 col-md-auto">
+                                                    <span class="wiki-dir-item-meta">
+                                                        <code class="wiki-slug-pill">{{ p.slugString }}</code>
+                                                        <span class="wiki-dir-read-time">{{ readMinutes }} min</span>
+                                                        <span class="wiki-dir-arrow" aria-hidden="true">&rarr;</span>
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            {% if excerpt %}
+                                                <p class="wiki-dir-item-excerpt">{{ excerpt }}</p>
+                                            {% endif %}
+                                        </a>
+                                    </div>
                                 </li>
                             {% endfor %}
                         </ul>
@@ -193,7 +215,7 @@
                 {% endfor %}
             </div>
 
-            <div class="wiki-dir-empty-card wiki-dir-filter-empty" id="wiki-dir-filter-empty" hidden>
+            <div class="card wiki-dir-empty-card wiki-dir-filter-empty" id="wiki-dir-filter-empty" hidden>
                 <p class="notice">No pages match your current filter. Press <kbd>Enter</kbd> to search inside full page content.</p>
                 <button type="button" class="home-btn home-btn-subtle" id="wiki-dir-reset-btn">Reset filter</button>
             </div>

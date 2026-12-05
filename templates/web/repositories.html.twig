@@ -28,7 +28,7 @@
                 <p class="cli-login-hint">Create your first repository with <code>{{ sshPrefix }} repo create &lt;name&gt;</code> or push via Git.</p>
             </div>
         {% else %}
-            <ul class="repo-list">
+            <ul class="row g-2 list-unstyled mb-0 repo-list">
                 {% for repo in repositories %}
                     {% include 'components/repo_item.html.twig' with {
                         repo: repo,

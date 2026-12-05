@@ -1,5 +1,6 @@
 {% import 'macros/ui.html.twig' as ui %}
-<div class="cli-command-card"{% if category is defined and category %} data-category="{{ category }}"{% endif %}{% if base is defined and base %} data-base="{{ base }}"{% endif %}>
+<div class="col-12 col-md-6 col-xl-4 cli-col">
+<div class="cli-command-card card h-100"{% if category is defined and category %} data-category="{{ category }}"{% endif %}{% if base is defined and base %} data-base="{{ base }}"{% endif %}>
     <a href="{{ url }}" class="cli-card-info cli-card-link" title="View {{ title_text|default('documentation for ' ~ name) }}">
         <span class="cli-card-title">
             <code>{{ name }}</code>
@@ -19,4 +20,5 @@
         {% endif %}
         {{ ui.copy_btn(copy_command|default(command), btn_label|default('Copy'), 'copy-btn-sm', btn_title|default('Copy command to clipboard')) }}
     </div>
+</div>
 </div>

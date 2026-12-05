@@ -11,6 +11,7 @@
 
 {% block main %}
     <section class="section cli-palette-section" id="commands" aria-label="CLI Command Reference">
+        <div class="card cli-drawer">
         <div class="cli-drawer-header">
             <span class="cli-drawer-title">
                 <span class="cli-prompt">&gt;_</span> Command Catalog
@@ -21,25 +22,29 @@
             </span>
         </div>
         <div class="cli-drawer-body">
-            <div class="cli-filter-bar">
-                <div class="cli-tabs" role="tablist">
-                    <button type="button" class="cli-tab active" data-filter="all">All</button>
-                    <button type="button" class="cli-tab" data-filter="explore">Explore</button>
-                    <button type="button" class="cli-tab" data-filter="repo">Repositories</button>
-                    <button type="button" class="cli-tab" data-filter="wiki">Wiki</button>
-                    <button type="button" class="cli-tab" data-filter="keys">Keys &amp; Tokens</button>
-                    <button type="button" class="cli-tab" data-filter="identity">Identity</button>
-                    {% if isAdmin %}
-                        <button type="button" class="cli-tab" data-filter="admin">User Admin</button>
-                        <button type="button" class="cli-tab" data-filter="settings">Server Settings</button>
-                    {% endif %}
+            <div class="row g-2 align-items-center justify-content-between mb-3">
+                <div class="col-12 col-lg">
+                    <div class="cli-tabs" role="tablist">
+                        <button type="button" class="cli-tab active" data-filter="all">All</button>
+                        <button type="button" class="cli-tab" data-filter="explore">Explore</button>
+                        <button type="button" class="cli-tab" data-filter="repo">Repositories</button>
+                        <button type="button" class="cli-tab" data-filter="wiki">Wiki</button>
+                        <button type="button" class="cli-tab" data-filter="keys">Keys &amp; Tokens</button>
+                        <button type="button" class="cli-tab" data-filter="identity">Identity</button>
+                        {% if isAdmin %}
+                            <button type="button" class="cli-tab" data-filter="admin">User Admin</button>
+                            <button type="button" class="cli-tab" data-filter="settings">Server Settings</button>
+                        {% endif %}
+                    </div>
                 </div>
-                {% include 'components/filter_actions.html.twig' with {
-                    placeholder: 'Filter commands (e.g. branch, pubkey, token)...'
-                } only %}
+                <div class="col-12 col-lg-auto">
+                    {% include 'components/filter_actions.html.twig' with {
+                        placeholder: 'Filter commands (e.g. branch, pubkey, token)...'
+                    } only %}
+                </div>
             </div>
 
-            <div class="cli-command-grid" data-prefix="{{ sshPrefix }}">
+            <div class="row cli-command-grid" data-prefix="{{ sshPrefix }}">
                 {% for cmd in commands %}
                     {% include 'components/command_card.html.twig' with {
                         category: cmd.category,
@@ -56,6 +61,7 @@
                     } only %}
                 {% endfor %}
             </div>
+        </div>
         </div>
     </section>
 {% endblock %}

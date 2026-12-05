@@ -25,85 +25,93 @@
 {% endblock %}
 
 {% block main %}
-    <div class="doc-header-nav" style="margin-bottom: 1.25rem;">
+    <div class="doc-header-nav mb-3">
         <a href="/{{ repository }}#deployments" class="doc-back-btn">
             <span>&larr;</span> Back to repository deployments
         </a>
     </div>
 
     {# Environment Metadata Cards Grid #}
-    <div class="deploy-meta-grid">
-        <div class="deploy-info-card">
-            <span class="deploy-info-title">Environment</span>
-            <div class="deploy-info-value">
-                <strong>{{ ref }}</strong>
-                <span class="deploy-sub">{{ environment.refType.value }} &middot; {{ environment.isEnabled ? 'Enabled' : 'Disabled' }}</span>
-                {% if environment.deployedSha %}
-                    <span class="deploy-sub">Active commit: <code>{{ environment.deployedSha|slice(0, 7) }}</code></span>
-                {% endif %}
+    <div class="row g-3 my-3">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card h-100 deploy-info-card">
+                <span class="deploy-info-title">Environment</span>
+                <div class="deploy-info-value">
+                    <strong>{{ ref }}</strong>
+                    <span class="deploy-sub">{{ environment.refType.value }} &middot; {{ environment.isEnabled ? 'Enabled' : 'Disabled' }}</span>
+                    {% if environment.deployedSha %}
+                        <span class="deploy-sub">Active commit: <code>{{ environment.deployedSha|slice(0, 7) }}</code></span>
+                    {% endif %}
+                </div>
             </div>
         </div>
 
-        <div class="deploy-info-card">
-            <span class="deploy-info-title">Resource Quota</span>
-            <div class="deploy-info-value">
-                <strong>{{ quota.cpus }} CPU &middot; {{ quota.memoryMb }}MB RAM</strong>
-                <span class="deploy-sub">{{ quota.pids }} PIDs limit &middot; max {{ quota.maxServices }} services</span>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card h-100 deploy-info-card">
+                <span class="deploy-info-title">Resource Quota</span>
+                <div class="deploy-info-value">
+                    <strong>{{ quota.cpus }} CPU &middot; {{ quota.memoryMb }}MB RAM</strong>
+                    <span class="deploy-sub">{{ quota.pids }} PIDs limit &middot; max {{ quota.maxServices }} services</span>
+                </div>
             </div>
         </div>
 
-        <div class="deploy-info-card">
-            <span class="deploy-info-title">Domains ({{ domains|length }})</span>
-            <div class="deploy-info-value">
-                {% if domains is empty %}
-                    <span class="deploy-sub">No custom domains configured.</span>
-                {% else %}
-                    <ul class="deploy-mini-list">
-                        {% for d in domains %}
-                            <li>
-                                <a href="https://{{ d.domain }}" target="_blank" rel="noopener noreferrer">{{ d.domain }}</a>
-                                <span class="deploy-sub">&rarr; {{ d.serviceName }}:{{ d.targetPort }}</span>
-                            </li>
-                        {% endfor %}
-                    </ul>
-                {% endif %}
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card h-100 deploy-info-card">
+                <span class="deploy-info-title">Domains ({{ domains|length }})</span>
+                <div class="deploy-info-value">
+                    {% if domains is empty %}
+                        <span class="deploy-sub">No custom domains configured.</span>
+                    {% else %}
+                        <ul class="deploy-mini-list">
+                            {% for d in domains %}
+                                <li>
+                                    <a href="https://{{ d.domain }}" target="_blank" rel="noopener noreferrer">{{ d.domain }}</a>
+                                    <span class="deploy-sub">&rarr; {{ d.serviceName }}:{{ d.targetPort }}</span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                </div>
             </div>
         </div>
 
-        <div class="deploy-info-card">
-            <span class="deploy-info-title">Environment Variables ({{ envVars|length }})</span>
-            <div class="deploy-info-value">
-                {% if envVars is empty %}
-                    <span class="deploy-sub">No environment variables set.</span>
-                {% else %}
-                    <div class="deploy-env-tags">
-                        {% for ev in envVars %}
-                            <span class="deploy-env-tag"><code>{{ ev.name }}</code>=••••••••</span>
-                        {% endfor %}
-                    </div>
-                {% endif %}
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card h-100 deploy-info-card">
+                <span class="deploy-info-title">Environment Variables ({{ envVars|length }})</span>
+                <div class="deploy-info-value">
+                    {% if envVars is empty %}
+                        <span class="deploy-sub">No environment variables set.</span>
+                    {% else %}
+                        <div class="deploy-env-tags">
+                            {% for ev in envVars %}
+                                <span class="deploy-env-tag"><code>{{ ev.name }}</code>=••••••••</span>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>
 
     {# CLI Commands Helper #}
-    <div class="doc-lead-card" style="margin: 1.25rem 0;">
-        <span class="cli-drawer-title" style="font-size: 0.85rem; margin-bottom: 0.5rem; display: block;">
+    <div class="card doc-lead-card my-3">
+        <span class="cli-drawer-title d-block mb-2">
             <span class="cli-prompt">&gt;_</span> Manage via SSH CLI
         </span>
-        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+        <div class="d-flex flex-wrap gap-2">
             <div class="clone-box">
-                <span class="clone-label" style="display: none;">Redeploy</span>
+                <span class="clone-label d-none">Redeploy</span>
                 <code>{{ sshPrefix }} repo deploy redeploy {{ repository }} {{ ref }}</code>
                 {{ ui.copy_btn(sshPrefix ~ ' repo deploy redeploy ' ~ repository ~ ' ' ~ ref, null, 'copy-btn-sm') }}
             </div>
             <div class="clone-box">
-                <span class="clone-label" style="display: none;">Logs</span>
+                <span class="clone-label d-none">Logs</span>
                 <code>{{ sshPrefix }} repo deploy logs {{ repository }} {{ ref }}</code>
                 {{ ui.copy_btn(sshPrefix ~ ' repo deploy logs ' ~ repository ~ ' ' ~ ref, null, 'copy-btn-sm') }}
             </div>
             <div class="clone-box">
-                <span class="clone-label" style="display: none;">Restart</span>
+                <span class="clone-label d-none">Restart</span>
                 <code>{{ sshPrefix }} repo deploy restart {{ repository }} {{ ref }}</code>
                 {{ ui.copy_btn(sshPrefix ~ ' repo deploy restart ' ~ repository ~ ' ' ~ ref, null, 'copy-btn-sm') }}
             </div>
@@ -162,7 +170,7 @@
                                     {% if isSelected %}
                                         <span class="deploy-badge-viewing">Viewing Log</span>
                                     {% else %}
-                                        <a href="?release={{ r.id }}#logs" class="home-btn home-btn-subtle" style="font-size: 0.72rem; padding: 0.15rem 0.5rem;">View Log</a>
+                                        <a href="?release={{ r.id }}#logs" class="home-btn home-btn-subtle py-1 px-2">View Log</a>
                                     {% endif %}
                                 </td>
                             </tr>
@@ -174,12 +182,12 @@
     </section>
 
     {# Logs Section #}
-    <section id="logs" class="section" aria-label="Deployment Logs" style="margin-top: 2rem;">
+    <section id="logs" class="section mt-4" aria-label="Deployment Logs">
         <div class="section-header">
             <h2>
                 {% if activeRelease %}
                     Build Log &middot; Release #{{ activeRelease.id }}
-                    <span class="cli-tier cli-tier-{{ activeRelease.status.value == 'succeeded' ? 'public' : (activeRelease.status.value == 'failed' ? 'admin' : 'write') }}" style="font-size: 0.72rem; vertical-align: middle;">
+                    <span class="cli-tier cli-tier-{{ activeRelease.status.value == 'succeeded' ? 'public' : (activeRelease.status.value == 'failed' ? 'admin' : 'write') }} align-middle">
                         {{ activeRelease.status.value }}
                     </span>
                 {% else %}
@@ -197,7 +205,7 @@
                     </div>
                     {{ ui.copy_btn(activeRelease.buildLog, 'Copy Log', 'copy-btn-sm', 'Copy build log to clipboard') }}
                 </div>
-                <div class="doc-terminal-body" style="padding: 0;">
+                <div class="doc-terminal-body p-0">
                     <pre class="deployment-terminal-code">{{ activeRelease.buildLog }}</pre>
                 </div>
             </div>
@@ -206,7 +214,7 @@
         {% endif %}
 
         {% if runtimeLogs is not empty %}
-            <div style="margin-top: 1.5rem;">
+            <div class="mt-4">
                 <div class="section-header">
                     <h2>Container Runtime Logs</h2>
                 </div>
@@ -218,7 +226,7 @@
                         </div>
                         {{ ui.copy_btn(runtimeLogs, 'Copy Runtime Logs', 'copy-btn-sm', 'Copy runtime logs') }}
                     </div>
-                    <div class="doc-terminal-body" style="padding: 0;">
+                    <div class="doc-terminal-body p-0">
                         <pre class="deployment-terminal-code">{{ runtimeLogs }}</pre>
                     </div>
                 </div>

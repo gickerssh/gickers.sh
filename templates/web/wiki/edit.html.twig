@@ -21,7 +21,7 @@
     </div>
 
     {% if error %}
-        <div class="doc-callout doc-callout-notes" role="alert" style="margin-bottom: 1.25rem;">
+        <div class="alert doc-callout doc-callout-notes mb-3" role="alert">
             <span class="doc-callout-icon">⚠️</span>
             <div class="doc-callout-body">
                 <strong class="doc-callout-title">Validation Error</strong>
@@ -30,45 +30,53 @@
         </div>
     {% endif %}
 
-    <section class="wiki-article-card">
+    <section class="card wiki-article-card">
         <form action="/wiki/save" method="post" class="wiki-editor-form">
             <input type="hidden" name="_token" value="{{ csrfToken }}">
 
-            <div class="wiki-form-grid">
-                <div class="cli-field">
-                    <label for="wiki-slug" class="cli-field-label">
-                        <span>Slug <span class="cli-req">*</span></span>
-                        <span class="cli-field-token">URL identifier (e.g. <code>getting-started</code>, <code>guides/deploy</code>)</span>
-                    </label>
-                    <input type="text" id="wiki-slug" name="slug" value="{{ form.slug }}" required pattern="[a-zA-Z0-9._-]+(/[a-zA-Z0-9._-]+)*" placeholder="getting-started" class="cli-field-input wiki-input">
+            <div class="row g-3">
+                <div class="col-12 col-md-6 col-xl-3">
+                    <div class="cli-field">
+                        <label for="wiki-slug" class="cli-field-label">
+                            <span>Slug <span class="cli-req">*</span></span>
+                            <span class="cli-field-token">URL identifier (e.g. <code>getting-started</code>, <code>guides/deploy</code>)</span>
+                        </label>
+                        <input type="text" id="wiki-slug" name="slug" value="{{ form.slug }}" required pattern="[a-zA-Z0-9._-]+(/[a-zA-Z0-9._-]+)*" placeholder="getting-started" class="cli-field-input wiki-input">
+                    </div>
                 </div>
 
-                <div class="cli-field">
-                    <label for="wiki-title" class="cli-field-label">
-                        <span>Title</span>
-                        <span class="cli-field-token">Display title (defaults to first <code># Heading</code>)</span>
-                    </label>
-                    <input type="text" id="wiki-title" name="title" value="{{ form.title }}" placeholder="Getting Started" class="cli-field-input wiki-input">
+                <div class="col-12 col-md-6 col-xl-3">
+                    <div class="cli-field">
+                        <label for="wiki-title" class="cli-field-label">
+                            <span>Title</span>
+                            <span class="cli-field-token">Display title (defaults to first <code># Heading</code>)</span>
+                        </label>
+                        <input type="text" id="wiki-title" name="title" value="{{ form.title }}" placeholder="Getting Started" class="cli-field-input wiki-input">
+                    </div>
                 </div>
 
-                <div class="cli-field">
-                    <label for="wiki-category" class="cli-field-label">
-                        <span>Categories</span>
-                        <span class="cli-field-token">Comma-separated (e.g. <code>Repo, Deploy</code>)</span>
-                    </label>
-                    <input type="text" id="wiki-category" name="category" value="{{ form.category }}" placeholder="General" class="cli-field-input wiki-input">
+                <div class="col-12 col-md-6 col-xl-3">
+                    <div class="cli-field">
+                        <label for="wiki-category" class="cli-field-label">
+                            <span>Categories</span>
+                            <span class="cli-field-token">Comma-separated (e.g. <code>Repo, Deploy</code>)</span>
+                        </label>
+                        <input type="text" id="wiki-category" name="category" value="{{ form.category }}" placeholder="General" class="cli-field-input wiki-input">
+                    </div>
                 </div>
 
-                <div class="cli-field">
-                    <label for="wiki-position" class="cli-field-label">
-                        <span>Position</span>
-                        <span class="cli-field-token">Sort order (0 = first)</span>
-                    </label>
-                    <input type="number" id="wiki-position" name="position" value="{{ form.position }}" class="cli-field-input wiki-input">
+                <div class="col-12 col-md-6 col-xl-3">
+                    <div class="cli-field">
+                        <label for="wiki-position" class="cli-field-label">
+                            <span>Position</span>
+                            <span class="cli-field-token">Sort order (0 = first)</span>
+                        </label>
+                        <input type="number" id="wiki-position" name="position" value="{{ form.position }}" class="cli-field-input wiki-input">
+                    </div>
                 </div>
             </div>
 
-            <div class="cli-field" style="margin-top: 1.25rem;">
+            <div class="cli-field mt-3">
                 <label for="wiki-content" class="cli-field-label">
                     <span>Markdown Content <span class="cli-req">*</span></span>
                     <span class="cli-field-token">GitHub Flavored Markdown (rendered in Web, TUI &amp; SSH CLI via Termstrap)</span>
@@ -82,14 +90,14 @@
             </div>
         </form>
 
-        <details class="wiki-editor-cheatsheet" style="margin-top: 2rem;">
+        <details class="wiki-editor-cheatsheet mt-4">
             <summary class="wiki-editor-cheatsheet-summary">
                 <span>📘 Markdown Formatting Reference</span>
                 <span class="wiki-cheatsheet-hint">Click to expand</span>
             </summary>
             <div class="wiki-editor-cheatsheet-body">
-                <div class="wiki-cheatsheet-grid">
-                    <div class="wiki-cheatsheet-col">
+                <div class="row g-3 p-3 m-0 wiki-cheatsheet-grid">
+                    <div class="col-12 col-md-6 col-xl-4 wiki-cheatsheet-col">
                         <h4>Headings &amp; Text</h4>
                         <pre><code># Heading 1
 ## Heading 2
@@ -97,26 +105,26 @@
 **bold text**, *italic*, ~~strikethrough~~
 `inline code`</code></pre>
                     </div>
-                    <div class="wiki-cheatsheet-col">
+                    <div class="col-12 col-md-6 col-xl-4 wiki-cheatsheet-col">
                         <h4>Code Blocks</h4>
                         <pre><code>```bash
 {{ sshPrefix|default('ssh gickers.sh') }} info
 git status
 ```</code></pre>
                     </div>
-                    <div class="wiki-cheatsheet-col">
+                    <div class="col-12 col-md-6 col-xl-4 wiki-cheatsheet-col">
                         <h4>Dynamic Variables</h4>
                         <pre><code>{% verbatim %}{{ username|default('alice') }}
 {{ host }}
 {{ ssh }}
 {{ http }}{% endverbatim %}</code></pre>
                     </div>
-                    <div class="wiki-cheatsheet-col">
+                    <div class="col-12 col-md-6 col-xl-4 wiki-cheatsheet-col">
                         <h4>Blockquotes &amp; Notes</h4>
                         <pre><code>&gt; **Note:** Useful tip or information.
 &gt; **Warning:** Critical notice.</code></pre>
                     </div>
-                    <div class="wiki-cheatsheet-col">
+                    <div class="col-12 col-md-6 col-xl-4 wiki-cheatsheet-col">
                         <h4>Tables</h4>
                         <pre><code>| Header | Column |
 | :--- | :--- |

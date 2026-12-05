@@ -49,7 +49,7 @@
         </section>
     {% else %}
         <section class="section active" aria-label="Repositories list">
-            <ul class="repo-list">
+            <ul class="row g-2 list-unstyled mb-0 repo-list">
                 {% for repo in repositories %}
                     {% include 'components/repo_item.html.twig' with {
                         repo: repo

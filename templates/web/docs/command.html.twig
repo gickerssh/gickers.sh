@@ -49,7 +49,7 @@
 
     {% set leadText = cmd.doc.lead ?: (cmd.long != cmd.short ? cmd.long : '') %}
     {% if leadText is not empty %}
-        <div class="doc-lead-card">
+        <div class="card doc-lead-card">
             <p class="doc-lead-text">{{ leadText }}</p>
         </div>
     {% endif %}
@@ -74,7 +74,7 @@
                 {% if cmd.formalUse and cmd.synopsis and cmd.formalUse != cmd.synopsis %}
                     <div class="doc-term-alias">
                         <span class="doc-term-alias-label">Base command:</span>
-                        <code style="color: var(--cyan);">{{ cmd.synopsis }}</code>
+                        <code class="text-cyan">{{ cmd.synopsis }}</code>
                     </div>
                 {% endif %}
             </div>
@@ -87,11 +87,11 @@
                 <h2>Arguments</h2>
                 <span class="section-count">{{ cmd.doc.arguments|length }}</span>
             </div>
-            <div class="doc-params-card">
+            <div class="card doc-params-card">
                 <ul class="doc-params-list">
                     {% for arg in cmd.doc.arguments %}
-                        <li class="doc-param-item">
-                            <div class="doc-param-meta">
+                        <li class="row g-2 align-items-baseline doc-param-item mx-0">
+                            <div class="col-12 col-sm-4 col-md-3 px-0 doc-param-meta">
                                 <code class="doc-param-name">{{ arg.name }}</code>
                                 {% if arg.optional %}
                                     <span class="doc-param-badge opt">optional</span>
@@ -99,7 +99,7 @@
                                     <span class="doc-param-badge req">required</span>
                                 {% endif %}
                             </div>
-                            <div class="doc-param-desc">
+                            <div class="col-12 col-sm-8 col-md-9 px-0 doc-param-desc">
                                 {{ arg.description }}
                             </div>
                         </li>
@@ -115,17 +115,17 @@
                 <h2>Flags &amp; Options</h2>
                 <span class="section-count">{{ cmd.flags|length }}</span>
             </div>
-            <div class="doc-params-card">
+            <div class="card doc-params-card">
                 <ul class="doc-params-list">
                     {% for flag in cmd.flags %}
-                        <li class="doc-param-item">
-                            <div class="doc-param-meta">
+                        <li class="row g-2 align-items-baseline doc-param-item mx-0">
+                            <div class="col-12 col-sm-4 col-md-3 px-0 doc-param-meta">
                                 <code class="cli-flag-token">{% if flag.shorthand %}-{{ flag.shorthand }}, {% endif %}--{{ flag.name }}</code>
                                 {% if flag.varname %}
                                     <span class="cli-flag-type">&lt;{{ flag.varname }}&gt;</span>
                                 {% endif %}
                             </div>
-                            <div class="doc-param-desc">
+                            <div class="col-12 col-sm-8 col-md-9 px-0 doc-param-desc">
                                 <span>{{ flag.usage }}</span>
                                 {% if flag.default %}
                                     <span class="doc-param-default">(default: <code>{{ flag.default }}</code>)</span>
@@ -153,7 +153,7 @@
                 <h2>Subcommands</h2>
                 <span class="section-count">{{ cmd.subcommands|length }}</span>
             </div>
-            <div class="cli-command-grid">
+            <div class="row cli-command-grid">
                 {% for sub in cmd.subcommands %}
                     {% include 'components/command_card.html.twig' with {
                         url: sub.url,
@@ -183,7 +183,7 @@
                     </div>
                     {{ ui.copy_btn(cmd.example, 'Copy example', 'copy-btn-sm', 'Copy example to clipboard') }}
                 </div>
-                <div class="doc-terminal-body" style="padding: 0.85rem 1.15rem;">
+                <div class="doc-terminal-body py-2 px-3">
                     <pre class="doc-example-pre"><code>{% for line in cmd.example|split("\n") %}{% if line|trim starts with '#' %}<span class="doc-example-comment">{{ line }}</span>
 {% elseif line|trim is empty %}
 
@@ -218,14 +218,16 @@
                 <h2>Deep-Dive Guide &amp; Workflows</h2>
                 <span class="doc-badge doc-badge-category">{{ cmd.wiki.category }}</span>
             </div>
-            <div class="doc-wiki-card">
-                <div class="doc-wiki-header">
-                    <div>
+            <div class="card doc-wiki-card">
+                <div class="row g-3 align-items-start justify-content-between">
+                    <div class="col-12 col-md">
                         <div class="doc-wiki-eyebrow">Wiki Article · <code>{{ cmd.wiki.slug }}</code></div>
                         <h3 class="doc-wiki-title">{{ cmd.wiki.title }}</h3>
                         <p class="doc-wiki-desc">Read extended functional walkthroughs, pipe recipes, integrations, and troubleshooting tips across Web, CLI, and TUI.</p>
                     </div>
-                    <a href="{{ cmd.wiki.url }}" class="home-btn">Open Wiki Guide &rarr;</a>
+                    <div class="col-12 col-md-auto">
+                        <a href="{{ cmd.wiki.url }}" class="home-btn">Open Wiki Guide &rarr;</a>
+                    </div>
                 </div>
                 <div class="doc-wiki-channels">
                     <div class="doc-wiki-channel">
@@ -247,6 +249,6 @@
     {% endif %}
 {% endblock %}
 
-{% block footer_attrs %} style="margin-top: 2.5rem;"{% endblock %}
+{% block footer_class %}mt-5{% endblock %}
 {% block footer_summary %}{{ cmd.path }} reference{% endblock %}
 {% block footer_meta %}Centralized Catalog{% endblock %}

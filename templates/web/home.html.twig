@@ -25,46 +25,52 @@
                 <p>Manage, browse, and collaborate on Git repositories straight from your terminal. No passwords, zero friction.</p>
             </div>
 
-            <div class="cli-command-grid onboarding-grid">
-                <!-- 1. SIGNUP -->
-                <div class="cli-command-card onboarding-card highlight-signup">
-                    <div class="cli-card-info">
-                        <div style="display: flex; align-items: center; justify-content: space-between;">
-                            <span class="cli-card-title">1. Sign Up</span>
-                            <span class="onboarding-badge">Registration</span>
+            <div class="onboarding-grid">
+                <div class="row cli-command-grid">
+                    <!-- 1. SIGNUP -->
+                    <div class="col-12 col-md-6 col-xl-4">
+                        <div class="cli-command-card card h-100 onboarding-card highlight-signup">
+                            <div class="cli-card-info">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <span class="cli-card-title">1. Sign Up</span>
+                                    <span class="onboarding-badge">Registration</span>
+                                </div>
+                                <span class="cli-card-desc">
+                                    Unified registration &amp; client configuration in one command:
+                                </span>
+                            </div>
+                            <div class="cli-card-action" title="Click to copy signup command">
+                                <code class="cli-code">{{ sshSignupCommand }}</code>
+                                {{ ui.copy_btn(sshSignupCommand, 'Copy', 'copy-btn-sm', 'Copy signup command') }}
+                            </div>
+                            <div class="onboarding-tip">
+                                <span class="onboarding-tip-label">Windows (PowerShell):</span> <code>{{ sshSignupIexCommand }}</code>
+                                <span class="mx-1 opacity-50">&bull;</span>
+                                <span class="onboarding-tip-label">Custom handle:</span> <code>{{ sshSignupUserExample }}</code>
+                            </div>
                         </div>
-                        <span class="cli-card-desc">
-                            Unified registration &amp; client configuration in one command:
-                        </span>
                     </div>
-                    <div class="cli-card-action" title="Click to copy signup command">
-                        <code class="cli-code">{{ sshSignupCommand }}</code>
-                        {{ ui.copy_btn(sshSignupCommand, 'Copy', 'copy-btn-sm', 'Copy signup command') }}
-                    </div>
-                    <div class="onboarding-tip">
-                        <span class="onboarding-tip-label">Windows (PowerShell):</span> <code>{{ sshSignupIexCommand }}</code>
-                        <span style="margin: 0 6px; opacity: 0.5;">&bull;</span>
-                        <span class="onboarding-tip-label">Custom handle:</span> <code>{{ sshSignupUserExample }}</code>
-                    </div>
-                </div>
 
-                <!-- 2. CONNECT / TUI -->
-                <div class="cli-command-card onboarding-card highlight-connect">
-                    <div class="cli-card-info">
-                        <div style="display: flex; align-items: center; justify-content: space-between;">
-                            <span class="cli-card-title">2. Connect</span>
-                            <span class="onboarding-badge">Interactive TUI</span>
+                    <!-- 2. CONNECT / TUI -->
+                    <div class="col-12 col-md-6 col-xl-4">
+                        <div class="cli-command-card card h-100 onboarding-card highlight-connect">
+                            <div class="cli-card-info">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <span class="cli-card-title">2. Connect</span>
+                                    <span class="onboarding-badge">Interactive TUI</span>
+                                </div>
+                                <span class="cli-card-desc">
+                                    Launch the interactive keyboard-driven browser for repositories and branches:
+                                </span>
+                            </div>
+                            <div class="cli-card-action" title="Click to copy connect command">
+                                <code class="cli-code">{{ sshPrefix }}</code>
+                                {{ ui.copy_btn(sshPrefix, 'Copy', 'copy-btn-sm', 'Copy connect command') }}
+                            </div>
+                            <div class="onboarding-tip">
+                                <span class="onboarding-tip-label">Tip:</span> You can connect directly with your username: <code>{{ sshUserExample }}</code>
+                            </div>
                         </div>
-                        <span class="cli-card-desc">
-                            Launch the interactive keyboard-driven browser for repositories and branches:
-                        </span>
-                    </div>
-                    <div class="cli-card-action" title="Click to copy connect command">
-                        <code class="cli-code">{{ sshPrefix }}</code>
-                        {{ ui.copy_btn(sshPrefix, 'Copy', 'copy-btn-sm', 'Copy connect command') }}
-                    </div>
-                    <div class="onboarding-tip">
-                        <span class="onboarding-tip-label">Tip:</span> You can connect directly with your username: <code>{{ sshUserExample }}</code>
                     </div>
                 </div>
             </div>
@@ -77,57 +83,63 @@
             <h2>Explore {{ serverName }}</h2>
         </div>
 
-        <div class="cli-command-grid">
+        <div class="row cli-command-grid">
             <!-- Repositories Gateway Card -->
-            <a href="/repos" class="cli-command-card gateway-card" title="Browse all public repositories">
-                <div class="cli-card-info">
-                    <div style="display: flex; align-items: center;">
-                        <span class="cli-card-title">📦 Public Repositories</span>
-                        <span class="gateway-badge">{{ publicRepositoriesCount }} repositor{{ publicRepositoriesCount == 1 ? 'y' : 'ies' }}</span>
+            <div class="col-12 col-md-6 col-xl-4">
+                <a href="/repos" class="cli-command-card card h-100 gateway-card" title="Browse all public repositories">
+                    <div class="cli-card-info">
+                        <div class="d-flex align-items-center">
+                            <span class="cli-card-title">📦 Public Repositories</span>
+                            <span class="gateway-badge">{{ publicRepositoriesCount }} repositor{{ publicRepositoriesCount == 1 ? 'y' : 'ies' }}</span>
+                        </div>
+                        <span class="cli-card-desc">
+                            Explore all public git repositories hosted on {{ serverName }}. Browse file trees, read READMEs, inspect commit histories, and grab clone commands.
+                        </span>
                     </div>
-                    <span class="cli-card-desc">
-                        Explore all public git repositories hosted on {{ serverName }}. Browse file trees, read READMEs, inspect commit histories, and grab clone commands.
-                    </span>
-                </div>
-                <div class="gateway-action">
-                    <span>Browse Repositories</span>
-                    <span aria-hidden="true">&rarr;</span>
-                </div>
-            </a>
+                    <div class="gateway-action">
+                        <span>Browse Repositories</span>
+                        <span aria-hidden="true">&rarr;</span>
+                    </div>
+                </a>
+            </div>
 
             <!-- Documentation Gateway Card -->
-            <a href="/docs" class="cli-command-card gateway-card" title="Explore CLI and web documentation">
-                <div class="cli-card-info">
-                    <div style="display: flex; align-items: center;">
-                        <span class="cli-card-title">📖 CLI Documentation</span>
-                        <span class="gateway-badge">Command Catalog</span>
+            <div class="col-12 col-md-6 col-xl-4">
+                <a href="/docs" class="cli-command-card card h-100 gateway-card" title="Explore CLI and web documentation">
+                    <div class="cli-card-info">
+                        <div class="d-flex align-items-center">
+                            <span class="cli-card-title">📖 CLI Documentation</span>
+                            <span class="gateway-badge">Command Catalog</span>
+                        </div>
+                        <span class="cli-card-desc">
+                            Detailed reference for all SSH commands, repository settings, branch protection, SSH key management, personal access tokens, and webhooks.
+                        </span>
                     </div>
-                    <span class="cli-card-desc">
-                        Detailed reference for all SSH commands, repository settings, branch protection, SSH key management, personal access tokens, and webhooks.
-                    </span>
-                </div>
-                <div class="gateway-action">
-                    <span>Explore CLI Docs</span>
-                    <span aria-hidden="true">&rarr;</span>
-                </div>
-            </a>
+                    <div class="gateway-action">
+                        <span>Explore CLI Docs</span>
+                        <span aria-hidden="true">&rarr;</span>
+                    </div>
+                </a>
+            </div>
 
             <!-- Wiki Gateway Card -->
-            <a href="/wiki" class="cli-command-card gateway-card" title="Browse the server Wiki knowledge base">
-                <div class="cli-card-info">
-                    <div style="display: flex; align-items: center;">
-                        <span class="cli-card-title">📚 Server Wiki</span>
-                        <span class="gateway-badge">Knowledge Base</span>
+            <div class="col-12 col-md-6 col-xl-4">
+                <a href="/wiki" class="cli-command-card card h-100 gateway-card" title="Browse the server Wiki knowledge base">
+                    <div class="cli-card-info">
+                        <div class="d-flex align-items-center">
+                            <span class="cli-card-title">📚 Server Wiki</span>
+                            <span class="gateway-badge">Knowledge Base</span>
+                        </div>
+                        <span class="cli-card-desc">
+                            Read server guides, architecture notes, and documentation in the web browser, over SSH CLI (<code>{{ sshPrefix }} wiki</code>), or inside the interactive TUI.
+                        </span>
                     </div>
-                    <span class="cli-card-desc">
-                        Read server guides, architecture notes, and documentation in the web browser, over SSH CLI (<code>{{ sshPrefix }} wiki</code>), or inside the interactive TUI.
-                    </span>
-                </div>
-                <div class="gateway-action">
-                    <span>Open Wiki</span>
-                    <span aria-hidden="true">&rarr;</span>
-                </div>
-            </a>
+                    <div class="gateway-action">
+                        <span>Open Wiki</span>
+                        <span aria-hidden="true">&rarr;</span>
+                    </div>
+                </a>
+            </div>
         </div>
     </section>
 
@@ -137,48 +149,56 @@
             <h2>Developer Workflow</h2>
         </div>
 
-        <div class="cli-command-grid">
-            <div class="cli-command-card">
-                <div class="cli-card-info">
-                    <span class="cli-card-title">✨ 1. Self-Service Signup</span>
-                    <span class="cli-card-desc">Unified registration &amp; client onboarding. Run <code>{{ sshSignupCommand }}</code> (or <code>{{ sshSignupIexCommand }}</code> on Windows).</span>
-                </div>
-                <div class="cli-card-action">
-                    <code class="cli-code">{{ sshSignupCommand }}</code>
-                    {{ ui.copy_btn(sshSignupCommand, 'Copy', 'copy-btn-sm', 'Copy signup command') }}
-                </div>
-            </div>
-
-            <div class="cli-command-card">
-                <div class="cli-card-info">
-                    <span class="cli-card-title">💻 2. Terminal TUI &amp; Anonymous Access</span>
-                    <span class="cli-card-desc">Browse code with arrow keys, vim bindings, and search without leaving your shell. You can also connect as <code>{{ sshUserExample }}</code>.</span>
-                </div>
-                <div class="cli-card-action">
-                    <code class="cli-code">{{ sshPrefix }}</code>
-                    {{ ui.copy_btn(sshPrefix, 'Copy', 'copy-btn-sm', 'Copy connect command') }}
+        <div class="row cli-command-grid">
+            <div class="col-12 col-md-6 col-xl-4">
+                <div class="cli-command-card card h-100">
+                    <div class="cli-card-info">
+                        <span class="cli-card-title">✨ 1. Self-Service Signup</span>
+                        <span class="cli-card-desc">Unified registration &amp; client onboarding. Run <code>{{ sshSignupCommand }}</code> (or <code>{{ sshSignupIexCommand }}</code> on Windows).</span>
+                    </div>
+                    <div class="cli-card-action">
+                        <code class="cli-code">{{ sshSignupCommand }}</code>
+                        {{ ui.copy_btn(sshSignupCommand, 'Copy', 'copy-btn-sm', 'Copy signup command') }}
+                    </div>
                 </div>
             </div>
 
-            <div class="cli-command-card">
-                <div class="cli-card-info">
-                    <span class="cli-card-title">📦 3. Create &amp; Push Repositories</span>
-                    <span class="cli-card-desc">Spin up new repositories in a flash from your terminal or push on demand via Git.</span>
-                </div>
-                <div class="cli-card-action">
-                    <code class="cli-code">{{ sshPrefix }} repo create &lt;name&gt;</code>
-                    {{ ui.copy_btn(sshPrefix ~ ' repo create <name>', 'Copy', 'copy-btn-sm', 'Copy repo create command') }}
+            <div class="col-12 col-md-6 col-xl-4">
+                <div class="cli-command-card card h-100">
+                    <div class="cli-card-info">
+                        <span class="cli-card-title">💻 2. Terminal TUI &amp; Anonymous Access</span>
+                        <span class="cli-card-desc">Browse code with arrow keys, vim bindings, and search without leaving your shell. You can also connect as <code>{{ sshUserExample }}</code>.</span>
+                    </div>
+                    <div class="cli-card-action">
+                        <code class="cli-code">{{ sshPrefix }}</code>
+                        {{ ui.copy_btn(sshPrefix, 'Copy', 'copy-btn-sm', 'Copy connect command') }}
+                    </div>
                 </div>
             </div>
 
-            <div class="cli-command-card">
-                <div class="cli-card-info">
-                    <span class="cli-card-title">🔑 4. Zero-Password Web Login</span>
-                    <span class="cli-card-desc">Sign in to the web interface with a cryptographically signed magic link from your SSH session.</span>
+            <div class="col-12 col-md-6 col-xl-4">
+                <div class="cli-command-card card h-100">
+                    <div class="cli-card-info">
+                        <span class="cli-card-title">📦 3. Create &amp; Push Repositories</span>
+                        <span class="cli-card-desc">Spin up new repositories in a flash from your terminal or push on demand via Git.</span>
+                    </div>
+                    <div class="cli-card-action">
+                        <code class="cli-code">{{ sshPrefix }} repo create &lt;name&gt;</code>
+                        {{ ui.copy_btn(sshPrefix ~ ' repo create <name>', 'Copy', 'copy-btn-sm', 'Copy repo create command') }}
+                    </div>
                 </div>
-                <div class="cli-card-action">
-                    <code class="cli-code">{{ sshPrefix }} web login</code>
-                    {{ ui.copy_btn(sshPrefix ~ ' web login', 'Copy', 'copy-btn-sm', 'Copy web login command') }}
+            </div>
+
+            <div class="col-12 col-md-6 col-xl-4">
+                <div class="cli-command-card card h-100">
+                    <div class="cli-card-info">
+                        <span class="cli-card-title">🔑 4. Zero-Password Web Login</span>
+                        <span class="cli-card-desc">Sign in to the web interface with a cryptographically signed magic link from your SSH session.</span>
+                    </div>
+                    <div class="cli-card-action">
+                        <code class="cli-code">{{ sshPrefix }} web login</code>
+                        {{ ui.copy_btn(sshPrefix ~ ' web login', 'Copy', 'copy-btn-sm', 'Copy web login command') }}
+                    </div>
                 </div>
             </div>
         </div>

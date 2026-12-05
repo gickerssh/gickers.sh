@@ -140,11 +140,14 @@
 
         const matchesFilter = activeFilter === 'all' || category === activeFilter;
         const matchesSearch = !searchQuery || text.includes(searchQuery);
+        const col = card.parentElement && card.parentElement.classList.contains('cli-col') ? card.parentElement : null;
 
         if (matchesFilter && matchesSearch) {
           card.classList.remove('hidden');
+          if (col) col.classList.remove('d-none');
         } else {
           card.classList.add('hidden');
+          if (col) col.classList.add('d-none');
         }
       });
     };
@@ -334,7 +337,10 @@
 
     const headings = article.querySelectorAll('h2, h3');
     if (headings.length === 0) {
-      if (tocAside) tocAside.style.display = 'none';
+      if (tocAside) {
+        tocAside.classList.remove('d-xl-block');
+        tocAside.classList.add('d-none');
+      }
       return;
     }
 
@@ -461,6 +467,8 @@
           const haystack = item.dataset.search || '';
           const matches = catMatches && (q === '' || haystack.includes(q));
           item.hidden = !matches;
+          const col = item.closest('.wiki-dir-col');
+          if (col) col.classList.toggle('d-none', !matches);
           if (matches) {
             catVisibleCount += 1;
             visibleSlugs.add(item.dataset.slug || item);
