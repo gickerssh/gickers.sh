@@ -16,6 +16,7 @@ services:
     App\Shared\Infrastructure\Config\ServerSettings:
         arguments:
             $name: '%env(SOFT_SERVE_NAME)%'
+            $version: '%env(APP_VERSION)%'
             $dataPath: '%env(resolve:SOFT_SERVE_DATA_PATH)%'
             $sshListenAddr: '%env(SOFT_SERVE_SSH_LISTEN_ADDR)%'
             $sshPublicUrl: '%env(SOFT_SERVE_SSH_PUBLIC_URL)%'

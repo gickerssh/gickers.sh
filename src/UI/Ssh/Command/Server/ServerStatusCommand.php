@@ -56,6 +56,7 @@ final class ServerStatusCommand extends AbstractSshCommand
 
         $this->line($output, $this->formatHeader($output, '⚡ Server & Platform Status'));
         $this->line($output, $this->formatKeyValue($output, 'Server Name', $this->serverSettings->name, \App\UI\Tui\Render\Theme::CYAN, true));
+        $this->line($output, $this->formatKeyValue($output, 'Gickers.sh Version', $this->serverSettings->version));
         $this->line($output, $this->formatKeyValue($output, 'SSH Public URL', $this->serverSettings->sshPublicUrl));
         $this->line($output, $this->formatKeyValue($output, 'HTTP Public URL', $this->serverSettings->httpPublicUrl));
         $this->line($output, $this->formatKeyValue($output, 'Data Directory', $this->serverSettings->dataPath));

@@ -51,6 +51,7 @@ final class ServerStatusCommand extends Command
         $systemTable->setHeaders(['Property', 'Value']);
         $systemTable->setRows([
             ['Server Name', $this->serverSettings->name],
+            ['Gickers.sh Version', $this->serverSettings->version],
             ['SSH Public URL', $this->serverSettings->sshPublicUrl],
             ['HTTP Public URL', $this->serverSettings->httpPublicUrl],
             ['Data Directory', $this->serverSettings->dataPath],

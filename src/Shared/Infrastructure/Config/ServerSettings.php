@@ -14,6 +14,7 @@ final readonly class ServerSettings
 
     public function __construct(
         public string $name,
+        public string $version,
         public string $dataPath,
         public string $sshListenAddr,
         public string $sshPublicUrl,
@@ -76,6 +77,7 @@ final readonly class ServerSettings
     {
         return [
             'SOFT_SERVE_NAME' => $this->name,
+            'APP_VERSION' => $this->version,
             'SOFT_SERVE_DATA_PATH' => $this->dataPath,
             'SOFT_SERVE_SSH_LISTEN_ADDR' => $this->sshListenAddr,
             'SOFT_SERVE_SSH_PUBLIC_URL' => $this->sshPublicUrl,
