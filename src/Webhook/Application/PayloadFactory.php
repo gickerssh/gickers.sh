@@ -125,11 +125,15 @@ final readonly class PayloadFactory
      */
     private function commonPayload(Repo $repo, ?User $sender, WebhookEvent $event): array
     {
+        $httpUrl = $this->repoHttpUrl($repo);
+        $webUrl = rtrim($this->serverSettings->httpPublicUrl, '/').'/'.$repo->nameString();
+
         return [
             'event' => $event->value,
             'repository' => [
                 'id' => $repo->id(),
                 'name' => $repo->nameString(),
+                'full_name' => $repo->nameString(),
                 'project_name' => $repo->projectName(),
                 'description' => $repo->description(),
                 'default_branch' => $this->defaultBranch($repo),
@@ -138,7 +142,10 @@ final readonly class PayloadFactory
                     'id' => $repo->owner()->id(),
                     'username' => $repo->owner()->username(),
                 ],
-                'http_url' => $this->repoHttpUrl($repo),
+                'url' => $webUrl,
+                'html_url' => $webUrl,
+                'clone_url' => $httpUrl,
+                'http_url' => $httpUrl,
                 'ssh_url' => $this->repoSshUrl($repo),
                 'git_url' => $this->repoGitUrl($repo),
                 'created_at' => $this->formatDate($repo->createdAt()),
