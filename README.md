@@ -485,7 +485,8 @@ ssh -p 2223 localhost -t alice/my-app
 
 - **Selection view tabs:** `About`, `Feed`, `My Repositories`, `Profile`, `Wiki`
 - **Repository view tabs (`1`–`8`):** `Readme`, `Files`, `Commits`, `Branches`, `Tags`, `Deployments`, `Profile`, `Settings`
-- **Shortcuts:** `tab` / `shift+tab` (switch tabs), `1`–`8` (jump to repo tab), `j`/`k`/`↑`/`↓` (navigate), `g`/`G` (top/bottom), `/` (fuzzy search), `w` (open contextual Wiki guide), `m` (toggle mouse mode vs native terminal text selection), `?` (help overlay), `q`/`esc` (back/quit).
+- **Shortcuts:** `tab` / `shift+tab` (switch tabs), `1`–`8` (jump to repo tab), `j`/`k`/`↑`/`↓` (navigate), `g`/`G` (top/bottom), `c` (copy the mouse selection or hovered command), `/` (fuzzy search), `w` (open contextual Wiki guide), `m` (toggle mouse mode vs native terminal text selection), `?` (help overlay), `q`/`esc` (back/quit).
+- **Text selection:** click-drag inside document content to select arbitrary text across lines; moving beyond the viewport automatically scrolls the document while the selection continues.
 - **Rendering:** Tokyo Night styling, persistent Termstrap FFI render worker for Markdown/CSV/TSV/HTML, syntax highlighting (`tempest/highlight`), Kitty graphics/border overlays where supported, and OSC 52 clipboard copying.
 
 ### Web Interface
