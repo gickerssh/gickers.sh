@@ -59,7 +59,7 @@ final class WikiSearchCommand extends AbstractSshCommand
             foreach ($hits as $hit) {
                 $page = $hit['page'];
                 $slugCol = \App\UI\Tui\Render\Theme::style(sprintf('%-20s', $page->slugString()), \App\UI\Tui\Render\Theme::CYAN, bold: true);
-                $catCol = \App\UI\Tui\Render\Theme::style(sprintf('%-15s', $page->category()), \App\UI\Tui\Render\Theme::TEAL);
+                $catCol = \App\UI\Tui\Render\Theme::style(sprintf('%-15s', implode(', ', $page->categories())), \App\UI\Tui\Render\Theme::TEAL);
                 $titleCol = \App\UI\Tui\Render\Theme::style(sprintf('%-25s', $page->title()), \App\UI\Tui\Render\Theme::FG, bold: true);
                 $snippetCol = \App\UI\Tui\Render\Theme::style($hit['snippet'], \App\UI\Tui\Render\Theme::FG_DIM);
                 $this->line($output, sprintf('%s %s %s %s', $slugCol, $catCol, $titleCol, $snippetCol));
@@ -70,7 +70,7 @@ final class WikiSearchCommand extends AbstractSshCommand
                 $this->line($output, sprintf(
                     "%s\t%s\t%s\t%s",
                     $page->slugString(),
-                    $page->category(),
+                    implode(', ', $page->categories()),
                     $page->title(),
                     $hit['snippet'],
                 ));

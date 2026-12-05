@@ -38,6 +38,8 @@ final class SandboxedMarkdownTwigRenderer
         'domain',
         'app_domain',
         'ssh',
+        'ssh_t',
+        'ssht',
         'sshprefix',
         'ssh_prefix',
         'ssh_base',

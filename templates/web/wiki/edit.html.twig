@@ -6,8 +6,8 @@
 
 {% block header_identity %}
     <h1 class="home-title">
-        <a href="/" style="text-decoration: none; color: inherit;"><span class="cli-prompt">&gt;_</span> {{ serverName }}</a>
-        <span class="cli-host">/ <a href="/wiki" style="text-decoration: none; color: inherit;">wiki</a> / {% if page %}edit / {{ page.slugString }}{% else %}new{% endif %}</span>
+        <a href="/"><span class="cli-prompt">&gt;_</span> {{ serverName }}</a>
+        <span class="cli-host">/ <a href="/wiki">wiki</a> / {% if page %}edit / {{ page.slugString }}{% else %}new{% endif %}</span>
     </h1>
     <p class="description">Server Administrator Wiki Editor (Markdown).</p>
 {% endblock %}
@@ -53,8 +53,8 @@
 
                 <div class="cli-field">
                     <label for="wiki-category" class="cli-field-label">
-                        <span>Category</span>
-                        <span class="cli-field-token">Sidebar group section</span>
+                        <span>Categories</span>
+                        <span class="cli-field-token">Comma-separated (e.g. <code>Repo, Deploy</code>)</span>
                     </label>
                     <input type="text" id="wiki-category" name="category" value="{{ form.category }}" placeholder="General" class="cli-field-input wiki-input">
                 </div>

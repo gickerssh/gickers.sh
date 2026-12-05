@@ -33,7 +33,7 @@ final readonly class WikiQuery
 
         return array_values(array_filter(
             $pages,
-            static fn (WikiPage $p): bool => strtolower($p->category()) === $needle,
+            static fn (WikiPage $p): bool => $p->hasCategory($needle),
         ));
     }
 
@@ -58,10 +58,57 @@ final readonly class WikiQuery
     {
         $groups = [];
         foreach ($this->all() as $page) {
-            $groups[$page->category()][] = $page;
+            foreach ($page->categories() as $cat) {
+                $groups[$cat][] = $page;
+            }
         }
 
         return $groups;
+    }
+
+    /**
+     * Returns the number of wiki pages in each category.
+     *
+     * @return array<string, int>
+     */
+    public function categoryCounts(): array
+    {
+        $counts = [];
+        foreach ($this->all() as $page) {
+            foreach ($page->categories() as $cat) {
+                $counts[$cat] = ($counts[$cat] ?? 0) + 1;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Resolves the primary category of a wiki page as the one among its categories
+     * that contains the most wiki pages (tie-breaking by the page's category order).
+     *
+     * @param array<string, int>|null $categoryCounts
+     */
+    public function primaryCategory(WikiPage $page, ?array $categoryCounts = null): string
+    {
+        $categories = $page->categories();
+        if (\count($categories) <= 1) {
+            return $categories[0];
+        }
+
+        $counts = $categoryCounts ?? $this->categoryCounts();
+        $best = $categories[0];
+        $bestCount = $counts[$best] ?? 0;
+
+        foreach ($categories as $cat) {
+            $count = $counts[$cat] ?? 0;
+            if ($count > $bestCount) {
+                $best = $cat;
+                $bestCount = $count;
+            }
+        }
+
+        return $best;
     }
 
     /**
@@ -83,7 +130,13 @@ final readonly class WikiQuery
         foreach ($this->all() as $page) {
             $inTitle = str_contains(mb_strtolower($page->title()), $lowerQ);
             $inSlug = str_contains(mb_strtolower($page->slugString()), $lowerQ);
-            $inCat = str_contains(mb_strtolower($page->category()), $lowerQ);
+            $inCat = false;
+            foreach ($page->categories() as $cat) {
+                if (str_contains(mb_strtolower($cat), $lowerQ)) {
+                    $inCat = true;
+                    break;
+                }
+            }
             $inContent = str_contains(mb_strtolower($page->content()), $lowerQ);
 
             if (!$inTitle && !$inSlug && !$inCat && !$inContent) {
@@ -97,6 +150,44 @@ final readonly class WikiQuery
         }
 
         return $results;
+    }
+
+    /**
+     * Extracts a clean, plain-text summary excerpt from a wiki page's Markdown content.
+     */
+    public function excerpt(WikiPage $page, int $maxLength = 160): string
+    {
+        $inCodeBlock = false;
+        foreach (preg_split('/\r\n|\r|\n/', $page->content()) ?: [] as $line) {
+            $trimmed = trim($line);
+            if (str_starts_with($trimmed, '```')) {
+                $inCodeBlock = !$inCodeBlock;
+                continue;
+            }
+            if ($inCodeBlock || '' === $trimmed) {
+                continue;
+            }
+            // Skip headings, horizontal rules, table borders, and list-only markers
+            if (str_starts_with($trimmed, '#') || 1 === preg_match('/^[-*_]{3,}$/', $trimmed) || str_starts_with($trimmed, '|')) {
+                continue;
+            }
+
+            // Strip common Markdown syntax for clean plain-text presentation
+            $plain = (string) preg_replace('/^>\s*/', '', $trimmed);
+            $plain = (string) preg_replace('/^[-*+]\s+/', '', $plain);
+            $plain = (string) preg_replace('/\[([^\]]+)\]\([^)]+\)/', '$1', $plain);
+            $plain = (string) preg_replace('/(\*\*|__|\*|_|~~|`)/', '', $plain);
+            $plain = (string) preg_replace('/\{\{[^}]+\}\}/', '', $plain);
+            $plain = trim((string) preg_replace('/\s+/', ' ', $plain));
+
+            if ('' === $plain) {
+                continue;
+            }
+
+            return mb_strlen($plain) > $maxLength ? mb_substr($plain, 0, $maxLength - 3).'...' : $plain;
+        }
+
+        return '';
     }
 
     private static function extractSnippet(string $content, string $lowerQuery): string

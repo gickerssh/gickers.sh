@@ -1,0 +1,88 @@
+# Repository Webhooks & Integrations
+
+**gickers.sh** supports outgoing HTTP `POST` webhooks triggered automatically on repository events (`post-receive` and governance events). Use webhooks to notify **Packagist**, trigger CI/CD pipelines, or integrate with external automation tools.
+
+---
+
+## 1. How Webhooks Work
+
+When a subscribed event occurs on a repository, **gickers.sh** dispatches an HTTP `POST` request to each active webhook URL:
+
+- **Payload format**: `json` (default) or `form` (`-c json` / `-c form`).
+- **Security**: Optional HMAC-SHA256 payload signing via `-s "your-secret"`.
+- **Available events** (`-e`):
+  - `push` — commits pushed to any branch
+  - `branch_tag_create` — new branch or tag created
+  - `branch_tag_delete` — branch or tag deleted
+  - `collaborator` — collaborator added, updated, or removed
+  - `repository` — repository metadata updated
+  - `repository_visibility_change` — visibility changed (`public` / `private`)
+
+> **Tip:** If `-e` / `--events` is omitted, the webhook subscribes to **all** events.
+
+---
+
+## 2. Managing Webhooks (`repo webhook`)
+
+```bash
+# List all webhooks configured on a repository
+{{ ssh }} repo webhook list my-app
+
+# Create a webhook for push events with an HMAC-SHA256 secret
+{{ ssh }} repo webhook create my-app https://ci.example.com/webhook \
+  -s "my-secret-key" \
+  -e push
+
+# Delete a webhook by its numeric ID
+{{ ssh }} repo webhook delete my-app 2
+```
+
+---
+
+## 3. Example: Auto-Update a Package on Packagist
+
+When you host a PHP library on **gickers.sh** and publish it on [Packagist](https://packagist.org), you can configure a webhook so Packagist automatically refreshes your package whenever you push commits or tag a new release.
+
+### Step 1: Ensure your repository is public
+Packagist needs read access over HTTPS to fetch your `composer.json` and tags:
+
+```bash
+{{ ssh }} repo visibility my-php-lib public
+```
+
+### Step 2: Get your Packagist API Token
+1. Log in to **Packagist** and open your **[Profile](https://packagist.org/profile/)** settings.
+2. Copy your **API Token** (under *Show API Token*).
+3. Your update webhook URL is:
+   `https://packagist.org/api/update-package?username=YOUR_PACKAGIST_USER&apiToken=YOUR_API_TOKEN`
+
+### Step 3: Register the webhook on gickers.sh
+Subscribe to `push` and `branch_tag_create` (so new version tags like `v1.2.0` trigger an immediate update):
+
+```bash
+{{ ssh }} repo webhook create my-php-lib \
+  "https://packagist.org/api/update-package?username=YOUR_PACKAGIST_USER&apiToken=YOUR_API_TOKEN" \
+  -e push,branch_tag_create \
+  -c json
+```
+
+Verify the webhook is active:
+
+```bash
+{{ ssh }} repo webhook list my-php-lib
+```
+
+From now on, every `git push` or `git push --tags` to `my-php-lib` will automatically notify Packagist.
+
+---
+
+## 4. Example: Secured CI/CD Webhook
+
+For custom CI runners or deployment servers, always pass `-s` to sign payloads with HMAC-SHA256:
+
+```bash
+{{ ssh }} repo webhook create my-app https://ci.example.com/hooks/gickers \
+  -s "super-secret-token" \
+  -e push,branch_tag_create \
+  -c json
+```

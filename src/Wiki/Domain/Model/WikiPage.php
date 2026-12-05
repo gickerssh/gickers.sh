@@ -25,14 +25,20 @@ class WikiPage
     #[ORM\Column]
     private \DateTimeImmutable $updatedAt;
 
+    #[ORM\Column(length: 128)]
+    private string $category;
+
+    /** @var list<string> */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $categories = [];
+
     public function __construct(
         WikiSlug $slug,
         #[ORM\Column(length: 255)]
         private string $title,
         #[ORM\Column(type: 'text')]
         private string $content,
-        #[ORM\Column(length: 128)]
-        private string $category,
+        string $category,
         #[ORM\Column]
         private int $position,
         #[ORM\ManyToOne(targetEntity: User::class)]
@@ -40,9 +46,13 @@ class WikiPage
         private ?User $author,
         #[ORM\Column]
         private \DateTimeImmutable $createdAt,
+        array $categories = [],
     ) {
         $this->slug = $slug->value;
         $this->updatedAt = $createdAt;
+        $normalized = self::normalizeCategories([] !== $categories ? $categories : [$category]);
+        $this->category = $normalized[0];
+        $this->categories = $normalized;
     }
 
     public function id(): int
@@ -72,7 +82,35 @@ class WikiPage
 
     public function category(): string
     {
-        return $this->category;
+        return $this->categories()[0];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function categories(): array
+    {
+        if ([] === $this->categories) {
+            return [$this->category];
+        }
+
+        return self::normalizeCategories($this->categories);
+    }
+
+    public function hasCategory(string $category): bool
+    {
+        $needle = mb_strtolower(trim($category));
+        if ('' === $needle) {
+            return false;
+        }
+
+        foreach ($this->categories() as $cat) {
+            if (mb_strtolower($cat) === $needle) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function position(): int
@@ -95,6 +133,9 @@ class WikiPage
         return $this->updatedAt;
     }
 
+    /**
+     * @param list<string>|null $categories
+     */
     public function update(
         string $title,
         string $content,
@@ -102,12 +143,43 @@ class WikiPage
         int $position,
         ?User $author,
         \DateTimeImmutable $now,
+        ?array $categories = null,
     ): void {
         $this->title = $title;
         $this->content = $content;
-        $this->category = $category;
+        $normalized = self::normalizeCategories(null !== $categories && [] !== $categories ? $categories : [$category]);
+        $this->category = $normalized[0];
+        $this->categories = $normalized;
         $this->position = $position;
         $this->author = $author;
         $this->updatedAt = $now;
+    }
+
+    /**
+     * @param array<array-key, mixed> $raw
+     *
+     * @return list<string>
+     */
+    private static function normalizeCategories(array $raw): array
+    {
+        $result = [];
+        $seen = [];
+        foreach ($raw as $item) {
+            if (!\is_string($item)) {
+                continue;
+            }
+            $trimmed = trim($item);
+            if ('' === $trimmed) {
+                continue;
+            }
+            $key = mb_strtolower($trimmed);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $result[] = $trimmed;
+        }
+
+        return [] !== $result ? $result : ['General'];
     }
 }

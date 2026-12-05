@@ -129,14 +129,23 @@ final class WikiFeatureTest extends KernelTestCase
             0,
         );
 
-        // 1. Anonymous user can view /wiki and /wiki/home, without admin controls
+        // 1. Anonymous user can view /wiki directory and /wiki/home article, without admin controls
         $anonRes = $this->handleHttp(Request::create('/wiki', 'GET'));
         self::assertSame(200, $anonRes->getStatusCode());
         $anonHtml = (string) $anonRes->getContent();
+        self::assertStringContainsString('wiki-directory', $anonHtml);
+        self::assertStringContainsString('Overview', $anonHtml);
         self::assertStringContainsString('Welcome to the Wiki', $anonHtml);
-        self::assertStringContainsString('Documentation for <strong>gickers.sh</strong>.', $anonHtml);
+        self::assertStringContainsString('Documentation for gickers.sh.', $anonHtml);
         self::assertStringNotContainsString('+ New Page', $anonHtml);
         self::assertStringNotContainsString('Edit Page', $anonHtml);
+
+        $anonHomeRes = $this->handleHttp(Request::create('/wiki/home', 'GET'));
+        self::assertSame(200, $anonHomeRes->getStatusCode());
+        $anonHomeHtml = (string) $anonHomeRes->getContent();
+        self::assertStringContainsString('Welcome to the Wiki', $anonHomeHtml);
+        self::assertStringContainsString('Documentation for <strong>gickers.sh</strong>.', $anonHomeHtml);
+        self::assertStringNotContainsString('Edit Page', $anonHomeHtml);
 
         // 2. Anonymous and non-admin users are rejected on /wiki/new, /wiki/edit/home, /wiki/save, /wiki/delete/home
         $anonNew = $this->handleHttp(Request::create('/wiki/new', 'GET'));
@@ -160,7 +169,11 @@ final class WikiFeatureTest extends KernelTestCase
         $adminIndex = $this->handleHttp(Request::create('/wiki', 'GET', [], $adminCookie));
         self::assertSame(200, $adminIndex->getStatusCode());
         self::assertStringContainsString('+ New Page', (string) $adminIndex->getContent());
-        self::assertStringContainsString('Edit Page', (string) $adminIndex->getContent());
+
+        $adminHome = $this->handleHttp(Request::create('/wiki/home', 'GET', [], $adminCookie));
+        self::assertSame(200, $adminHome->getStatusCode());
+        self::assertStringContainsString('+ New Page', (string) $adminHome->getContent());
+        self::assertStringContainsString('Edit Page', (string) $adminHome->getContent());
 
         $newFormRes = $this->handleHttp(Request::create('/wiki/new', 'GET', [], $adminCookie));
         self::assertSame(200, $newFormRes->getStatusCode());
@@ -369,6 +382,52 @@ final class WikiFeatureTest extends KernelTestCase
         self::assertSame(0, $sshTester->getStatusCode());
         $sshOutput = $sshTester->getDisplay();
         self::assertStringContainsString('Welcome ' . $freshUser->username() . '!', $sshOutput);
+    }
+
+    public function testMultiCategoryWikiSshModifiersAndPrimaryCategoryBreadcrumb(): void
+    {
+        // Create two pages in "PopularCat" so it has more pages than "SmallCat"
+        ($this->saveWikiPage)($this->admin, 'pop-1', 'Pop One', '# Pop One', 'PopularCat', 1);
+        ($this->saveWikiPage)($this->admin, 'pop-2', 'Pop Two', '# Pop Two', 'PopularCat', 2);
+
+        // Create a multi-category page via SSH using repeated -c flags
+        $create = $this->dispatchSsh(
+            'wiki set multi-cat "# Multi Cat\n\nBelongs to multiple categories." -t "Multi Cat Page" -c SmallCat -c PopularCat',
+            $this->admin,
+        );
+        self::assertSame(Command::SUCCESS, $create->getStatusCode());
+
+        $page = $this->wikiQuery->find('multi-cat');
+        self::assertNotNull($page);
+        self::assertSame(['SmallCat', 'PopularCat'], $page->categories());
+
+        // Partial update via SSH without re-specifying content: +AddedCat and -SmallCat
+        $patch = $this->dispatchSsh('wiki set multi-cat -c +AddedCat -c=-SmallCat', $this->admin);
+        self::assertSame(Command::SUCCESS, $patch->getStatusCode());
+
+        $updated = $this->wikiQuery->find('multi-cat');
+        self::assertNotNull($updated);
+        self::assertSame(['PopularCat', 'AddedCat'], $updated->categories());
+        self::assertStringContainsString('Belongs to multiple categories.', $updated->content());
+
+        // Add SmallCat back with +SmallCat so we can verify primary category resolution (PopularCat has 3 pages vs SmallCat 1)
+        $patchBack = $this->dispatchSsh('wiki set multi-cat -c +SmallCat -c=-AddedCat', $this->admin);
+        self::assertSame(Command::SUCCESS, $patchBack->getStatusCode());
+
+        // /wiki directory lists the page under both SmallCat and PopularCat
+        $indexRes = $this->handleHttp(Request::create('/wiki', 'GET'));
+        self::assertSame(200, $indexRes->getStatusCode());
+        $indexHtml = (string) $indexRes->getContent();
+        self::assertStringContainsString('data-category="smallcat"', $indexHtml);
+        self::assertStringContainsString('data-category="popularcat"', $indexHtml);
+
+        // /wiki/multi-cat breadcrumb uses PopularCat (most pages) while showing all category badges
+        $showRes = $this->handleHttp(Request::create('/wiki/multi-cat', 'GET'));
+        self::assertSame(200, $showRes->getStatusCode());
+        $showHtml = (string) $showRes->getContent();
+        self::assertStringContainsString('<span class="wiki-breadcrumb-cat">PopularCat</span>', $showHtml);
+        self::assertStringContainsString('SmallCat', $showHtml);
+        self::assertStringContainsString('PopularCat', $showHtml);
     }
 
     private function tickUntilSettled(Tui $tui, VirtualTerminal $vt, int $maxTicks = 120): string

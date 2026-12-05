@@ -27,7 +27,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * Global server Wiki web interface (`/wiki`):
- * - `GET /wiki`: Wiki home (shows `home` page or first page, sidebar by category, and search results when `?q=` is given)
+ * - `GET /wiki`: Wiki directory organized by categories with live & full-text search (`?q=`)
  * - `GET /wiki/new` & `POST /wiki/save`: Admin-only creation/update of Markdown wiki pages
  * - `GET /wiki/edit/{slug}`: Admin-only edit form for an existing wiki page
  * - `POST /wiki/delete/{slug}`: Admin-only deletion of a wiki page
@@ -64,7 +64,6 @@ final readonly class WikiController
         $isAdmin = $user?->isAdmin() ?? false;
         $host = $this->resolveHost($request);
         $sshPrefix = $this->sshPrefix($request);
-        $port = $this->resolvePort();
 
         $searchQuery = trim((string) $request->query->get('q', ''));
         $searchResults = '' !== $searchQuery ? $this->wikiQuery->search($searchQuery) : null;
@@ -72,25 +71,10 @@ final readonly class WikiController
         $allPages = $this->wikiQuery->all();
         $grouped = $this->wikiQuery->groupedByCategory();
 
-        $activePage = null;
-        if (null === $searchResults && [] !== $allPages) {
-            $activePage = $this->wikiQuery->find('home') ?? $allPages[0];
+        $excerpts = [];
+        foreach ($allPages as $page) {
+            $excerpts[$page->slugString()] = $this->wikiQuery->excerpt($page);
         }
-
-        $prevPage = null;
-        $nextPage = null;
-        if (null !== $activePage) {
-            foreach ($allPages as $idx => $p) {
-                if ($p->slugString() === $activePage->slugString()) {
-                    $prevPage = $allPages[$idx - 1] ?? null;
-                    $nextPage = $allPages[$idx + 1] ?? null;
-                    break;
-                }
-            }
-        }
-
-        $interpolatedContent = null !== $activePage ? $this->interpolator->interpolate($activePage->content(), $host, $sshPrefix, $port, $user?->username(), $this->settings->name ?: $host) : null;
-        $renderedHtml = null !== $interpolatedContent ? $this->readmeRenderer->render($interpolatedContent) : null;
 
         return $this->htmlResponse($this->twig->render('wiki/index.html.twig', [
             'serverName' => $this->settings->name ?: $host,
@@ -98,14 +82,10 @@ final readonly class WikiController
             'isAdmin' => $isAdmin,
             'sshPrefix' => $sshPrefix,
             'groupedPages' => $grouped,
+            'excerpts' => $excerpts,
             'totalPages' => \count($allPages),
-            'activePage' => $activePage,
-            'renderedHtml' => $renderedHtml,
-            'prevPage' => $prevPage,
-            'nextPage' => $nextPage,
             'searchQuery' => $searchQuery,
             'searchResults' => $searchResults,
-            'csrfToken' => null !== $user && $user->isAdmin() ? $this->csrfToken($user, $request) : '',
         ]));
     }
 
@@ -158,7 +138,7 @@ final readonly class WikiController
             'form' => [
                 'slug' => $page->slugString(),
                 'title' => $page->title(),
-                'category' => $page->category(),
+                'category' => implode(', ', $page->categories()),
                 'position' => $page->position(),
                 'content' => $page->content(),
             ],
@@ -263,6 +243,7 @@ final readonly class WikiController
 
         $allPages = $this->wikiQuery->all();
         $grouped = $this->wikiQuery->groupedByCategory();
+        $categoryCounts = array_map(static fn (array $list): int => \count($list), $grouped);
 
         $interpolatedContent = $this->interpolator->interpolate($page->content(), $host, $sshPrefix, $port, $user?->username(), $this->settings->name ?: $host);
         $renderedHtml = $this->readmeRenderer->render($interpolatedContent);
@@ -277,7 +258,7 @@ final readonly class WikiController
             }
         }
 
-        return $this->htmlResponse($this->twig->render('wiki/index.html.twig', [
+        return $this->htmlResponse($this->twig->render('wiki/show.html.twig', [
             'serverName' => $this->settings->name ?: $host,
             'currentUsername' => $user?->username(),
             'isAdmin' => $isAdmin,
@@ -285,11 +266,13 @@ final readonly class WikiController
             'groupedPages' => $grouped,
             'totalPages' => \count($allPages),
             'activePage' => $page,
+            'primaryCategory' => $this->wikiQuery->primaryCategory($page, $categoryCounts),
             'renderedHtml' => $renderedHtml,
             'prevPage' => $prevPage,
+            'prevPrimaryCategory' => null !== $prevPage ? $this->wikiQuery->primaryCategory($prevPage, $categoryCounts) : null,
             'nextPage' => $nextPage,
+            'nextPrimaryCategory' => null !== $nextPage ? $this->wikiQuery->primaryCategory($nextPage, $categoryCounts) : null,
             'searchQuery' => '',
-            'searchResults' => null,
             'csrfToken' => null !== $user && $user->isAdmin() ? $this->csrfToken($user, $request) : '',
         ]));
     }

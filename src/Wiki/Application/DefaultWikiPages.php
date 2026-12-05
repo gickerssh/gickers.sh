@@ -50,6 +50,12 @@ final class DefaultWikiPages
             'position' => 35,
         ],
         [
+            'slug' => 'webhooks',
+            'title' => 'Repository Webhooks & Integrations (Packagist, CI/CD)',
+            'category' => 'Repo',
+            'position' => 36,
+        ],
+        [
             'slug' => 'deploy-guide',
             'title' => 'Container Deployment Engine & Custom Domains',
             'category' => 'Deploy',

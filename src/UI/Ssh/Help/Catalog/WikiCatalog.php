@@ -135,22 +135,25 @@ Scope:
 
 Arguments:
   SLUG       Unique URL-friendly slug (e.g. "getting-started", "guides/deploy").
-  CONTENT    Markdown body (or omit and pipe via stdin).
+  CONTENT    Markdown body (optional when updating an existing page; or pipe via stdin).
 
 Flags:
-  -c, --category string    Category name (defaults to General).
+  -c, --category string    Categories (repeatable -c A -c B, comma-separated, or +Cat/-Cat).
   -p, --position int       Display sort order position (defaults to 0).
   -t, --title string       Page title (defaults to first # Heading or formatted slug).
 DESC;
             $setExample = <<<'EX'
-  # Create or update a wiki page inline
-  {ssh} wiki set getting-started "# Getting Started\n\nWelcome to gickers.sh!" --title "Getting Started" --category "Guides"
+  # Create or update a wiki page with multiple categories
+  {ssh} wiki set getting-started "# Getting Started\n\nWelcome to gickers.sh!" -t "Getting Started" -c Guides -c Overview
+
+  # Add or remove a category on an existing page without rewriting content
+  {ssh} wiki set getting-started -c +Onboarding -c=-Overview
 
   # Pipe a local Markdown file into the wiki
   cat docs/guide.md | {ssh} wiki set guides/deploy --title "Deployment Guide" --category "Operations"
 EX;
             $wiki->addChild($this->factory->leaf('set SLUG [CONTENT]', 'Create or update a wiki page', $setLong, ['edit', 'create', 'save', 'write'], [
-                new FlagSpec('c', 'category', 'string', 'page category (defaults to General)'),
+                new FlagSpec('c', 'category', 'string', 'page categories (repeatable, comma-separated, or +Cat/-Cat)'),
                 new FlagSpec('p', 'position', 'int', 'display sort order position'),
                 new FlagSpec('t', 'title', 'string', 'page title'),
             ], $setExample)->withUi(

@@ -42,7 +42,7 @@ final class WikiSetCommand extends AbstractSshCommand
             ->addArgument('slug', InputArgument::REQUIRED, 'Wiki page slug (e.g. getting-started)')
             ->addArgument('content', InputArgument::IS_ARRAY, 'Markdown content (or pipe via stdin)')
             ->addOption('title', 't', InputOption::VALUE_REQUIRED, 'Page title (defaults to # Heading or slug)')
-            ->addOption('category', 'c', InputOption::VALUE_REQUIRED, 'Page category (defaults to General)')
+            ->addOption('category', 'c', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Page categories (repeatable, comma-separated, or +Cat/-Cat)')
             ->addOption('position', 'p', InputOption::VALUE_REQUIRED, 'Display sort order position (integer)');
     }
 
@@ -55,7 +55,12 @@ final class WikiSetCommand extends AbstractSshCommand
 
         $slug = $this->stringArgument($input, 'slug');
         $title = $this->nullableStringOption($input, 'title');
-        $category = $this->nullableStringOption($input, 'category');
+        /** @var list<string> $rawCategories */
+        $rawCategories = array_values(array_filter(
+            array_map('strval', (array) $input->getOption('category')),
+            static fn (string $v): bool => '' !== trim($v),
+        ));
+        $category = [] !== $rawCategories ? $rawCategories : null;
         $posOpt = $this->nullableStringOption($input, 'position');
         $position = null !== $posOpt ? (int) $posOpt : null;
 
@@ -73,15 +78,13 @@ final class WikiSetCommand extends AbstractSshCommand
             }
         }
 
-        if ('' === trim($content)) {
-            throw new InvalidInput('wiki page content cannot be empty');
-        }
+        $resolvedContent = '' !== trim($content) ? $content : null;
 
         ($this->saveWikiPage)(
             actor: $this->actor(),
             slug: $slug,
             title: $title,
-            content: $content,
+            content: $resolvedContent,
             category: $category,
             position: $position,
         );

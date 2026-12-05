@@ -55,7 +55,7 @@ final class WikiListCommand extends AbstractSshCommand
             $this->line($output, \App\UI\Tui\Render\Theme::style($header, \App\UI\Tui\Render\Theme::BLUE, bold: true, underline: true));
             foreach ($pages as $page) {
                 $slugCol = \App\UI\Tui\Render\Theme::style(sprintf('%-20s', $page->slugString()), \App\UI\Tui\Render\Theme::CYAN, bold: true);
-                $catCol = \App\UI\Tui\Render\Theme::style(sprintf('%-15s', $page->category()), \App\UI\Tui\Render\Theme::TEAL);
+                $catCol = \App\UI\Tui\Render\Theme::style(sprintf('%-15s', implode(', ', $page->categories())), \App\UI\Tui\Render\Theme::TEAL);
                 $titleCol = \App\UI\Tui\Render\Theme::style(sprintf('%-30s', $page->title()), \App\UI\Tui\Render\Theme::FG);
                 $dateCol = \App\UI\Tui\Render\Theme::style($page->updatedAt()->format('Y-m-d H:i:s'), \App\UI\Tui\Render\Theme::MUTED);
                 $this->line($output, sprintf('%s %s %s %s', $slugCol, $catCol, $titleCol, $dateCol));
@@ -65,7 +65,7 @@ final class WikiListCommand extends AbstractSshCommand
                 $this->line($output, sprintf(
                     "%s\t%s\t%s\t%s",
                     $page->slugString(),
-                    $page->category(),
+                    implode(', ', $page->categories()),
                     $page->title(),
                     $page->updatedAt()->format('Y-m-d H:i:s'),
                 ));

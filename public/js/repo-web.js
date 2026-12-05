@@ -433,6 +433,91 @@
     });
   };
 
+  const initWikiDirectory = () => {
+    const directory = document.querySelector('#wiki-directory');
+    if (!directory) return;
+
+    const searchInput = document.querySelector('#wiki-dir-search');
+    const catTabs = Array.from(document.querySelectorAll('.wiki-cat-tab'));
+    const categories = Array.from(directory.querySelectorAll('.wiki-dir-category'));
+    const countLabel = document.querySelector('#wiki-dir-count');
+    const emptyState = document.querySelector('#wiki-dir-filter-empty');
+    const resetBtn = document.querySelector('#wiki-dir-reset-btn');
+
+    let activeCategory = 'all';
+
+    const applyFilter = () => {
+      const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      const visibleSlugs = new Set();
+      let visibleCategories = 0;
+
+      categories.forEach((catEl) => {
+        const catKey = catEl.dataset.category || '';
+        const catMatches = activeCategory === 'all' || catKey === activeCategory;
+        const items = Array.from(catEl.querySelectorAll('.wiki-dir-item'));
+        let catVisibleCount = 0;
+
+        items.forEach((item) => {
+          const haystack = item.dataset.search || '';
+          const matches = catMatches && (q === '' || haystack.includes(q));
+          item.hidden = !matches;
+          if (matches) {
+            catVisibleCount += 1;
+            visibleSlugs.add(item.dataset.slug || item);
+          }
+        });
+
+        catEl.hidden = catVisibleCount === 0;
+        if (catVisibleCount > 0) {
+          visibleCategories += 1;
+          const badge = catEl.querySelector('.wiki-dir-cat-count');
+          if (badge) badge.textContent = String(catVisibleCount);
+        }
+      });
+
+      const visiblePages = visibleSlugs.size;
+      if (countLabel) {
+        const pageWord = visiblePages === 1 ? 'page' : 'pages';
+        const catWord = visibleCategories === 1 ? 'category' : 'categories';
+        countLabel.textContent = `${visiblePages} ${pageWord} in ${visibleCategories} ${catWord}`;
+      }
+
+      if (emptyState) {
+        emptyState.hidden = visiblePages > 0;
+      }
+    };
+
+    catTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        activeCategory = tab.dataset.category || 'all';
+        catTabs.forEach((t) => {
+          const isCurrent = t === tab;
+          t.classList.toggle('active', isCurrent);
+          t.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+        });
+        applyFilter();
+      });
+    });
+
+    if (searchInput) {
+      searchInput.addEventListener('input', applyFilter);
+    }
+
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        if (searchInput) searchInput.value = '';
+        activeCategory = 'all';
+        catTabs.forEach((t) => {
+          const isAll = (t.dataset.category || 'all') === 'all';
+          t.classList.toggle('active', isAll);
+          t.setAttribute('aria-pressed', isAll ? 'true' : 'false');
+        });
+        applyFilter();
+        if (searchInput) searchInput.focus();
+      });
+    }
+  };
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       initCopyButtons();
@@ -442,6 +527,7 @@
       initViewTabs();
       initWikiShortcuts();
       initWikiToc();
+      initWikiDirectory();
     });
   } else {
     initCopyButtons();
@@ -451,5 +537,6 @@
     initViewTabs();
     initWikiShortcuts();
     initWikiToc();
+    initWikiDirectory();
   }
 })();
